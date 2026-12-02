@@ -39,6 +39,12 @@ func officialVideoPreset(provider, modelName string) *VideoCapabilityConfig {
 		profile, ok = videoModelPresets[[2]string{provider, ""}]
 	}
 	if !ok {
+		profile, ok = videoModelPresets[[2]string{provider, "*"}]
+	}
+	if !ok && provider == "volcengine-ark-seedance-25" {
+		profile, ok = videoModelPresets[[2]string{provider, ""}]
+	}
+	if !ok {
 		return nil
 	}
 	profile.Ratios = slices.Clone(profile.Ratios)

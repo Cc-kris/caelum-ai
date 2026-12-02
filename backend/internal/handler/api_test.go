@@ -32,6 +32,8 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"GET /api/workbench/tasks":                                          false,
 		"POST /api/workbench/tasks":                                         false,
 		"GET /api/projects":                                                 false,
+		"POST /api/dramas/:id/jobs/:jobId/cancel":                           false,
+		"POST /api/dramas/:id/episodes/:episodeId/rewrite":                  false,
 		"GET /api/teams":                                                    false,
 		"GET /api/teams/credit-overview":                                    false,
 		"POST /api/teams/:teamId/groups":                                    false,
@@ -46,6 +48,9 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"GET /api/resources":                                                false,
 		"GET /api/skills/presets":                                           false,
 		"GET /api/agent/skills/usage":                                       false,
+		"GET /api/admin/request-protocols":                                  false,
+		"POST /api/admin/request-protocols":                                 false,
+		"POST /api/admin/request-protocols/check":                           false,
 	}
 	for _, route := range router.Routes() {
 		key := route.Method + " " + route.Path
