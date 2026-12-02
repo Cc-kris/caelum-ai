@@ -143,7 +143,7 @@ func TestPluginRuntimeRefreshesExistingOfficialPackageDocumentation(t *testing.T
 
 func TestSeedanceUpgradeRetainsInstalledRelease(t *testing.T) {
 	const id = "seedance-videos-compatible"
-	const deployedDigest = "8d61bc8635c3becf7fdd59e38dd763e2ee160a2287f0bded4494135aeb626e4d"
+	const deployedDigest = "2bc5fec854424a598d818c8bcd362aef93a37f714d35dd24a1777b8480b125f1"
 	for _, test := range []struct{ fixture, digest, status string }{
 		{"seedance-2.0.1", "1d875310d9ccffdbe7272a452761d3f5e268c3719cdff643298cc24146c5ac91", "disabled"},
 		{"seedance-2.0.1-v1.8.7.2", "a95060565059b023c3d0d413bb746bc777f2056b4cc3b7b2a14e953bdcc8baa3", "enabled"},
