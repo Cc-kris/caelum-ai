@@ -249,8 +249,9 @@ func TestSourcesMirrorDigestsAndComposeEnvironment(t *testing.T) {
 	m := sourceManager(t)
 	sources := Sources{"direct", "nju"}
 	images := sources.images(m.config.Repository, "v2.0.0")
+	owner := strings.SplitN(m.config.Repository, "/", 2)[0]
 	for _, image := range []string{images.backend, images.web, images.agent} {
-		if !strings.HasPrefix(image, "ghcr.nju.edu.cn/ddcat-ai/") || !strings.HasSuffix(image, ":2.0.0") {
+		if !strings.HasPrefix(image, "ghcr.nju.edu.cn/"+owner+"/") || !strings.HasSuffix(image, ":2.0.0") {
 			t.Fatal(image)
 		}
 	}
