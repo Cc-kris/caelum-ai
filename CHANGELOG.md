@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+## v1.3.3
+
+- 首屏 HTML 骨架（`web/index.html`）改为英文 SEO 元信息：`lang="en"`，description / keywords / og:title / og:description / twitter:* 全部英文，与后台 appearance 设置一致；同时补上骨架层 keywords。
+- 骨架文案保持**品牌中立**（不写内置品牌名，品牌仍由后台 appearance 在运行时注入），仅用于让不执行 JS 的搜索爬虫与社交分享抓取读到正确的英文描述，不再被判定为中文站。
+- 同步更新 `appearance-bootstrap` 测试期望：断言骨架为英文且不含品牌名与中文旧文案。
+
 ## v1.3.2
 
 - 首屏 HTML 骨架（`web/index.html`）改为英文 SEO 元信息：`lang="en"`，description / keywords / og:title / og:description / og:site_name / twitter:* 全部英文，与后台 appearance 设置一致；同时补上骨架层 keywords 与 og:site_name。修复不执行 JS 的搜索爬虫与社交分享抓取只能读到中文旧文案、且被判定为中文站的问题。

@@ -9,10 +9,14 @@ test("initial HTML exposes crawlable default metadata before the public appearan
     expect(html).not.toContain("Caelum AI");
     expect(html).not.toContain("影策");
     expect(html).toContain("<title>正在加载</title>");
-    expect(html).toContain('<meta name="description" content="AI 影视与短剧创作工作台" />');
+    expect(html).toContain('<html lang="en"');
+    expect(html).toContain('<meta name="description" content="An all-in-one AI canvas studio for video and image creation');
+    expect(html).toContain('name="keywords"');
     expect(html).toContain('<meta name="robots" content="index,follow" />');
     expect(html).toContain('<link rel="canonical" href="/" vite-ignore />');
     expect(html).toContain('<link rel="sitemap" type="application/xml" href="/sitemap.xml" />');
+    expect(html).not.toContain("影视");
+    expect(html).not.toContain("短剧");
     expect(mainSource).toContain("bootstrapAppearance()");
     expect(mainSource).toContain('import("./application")');
     expect(mainSource.indexOf("bootstrapAppearance()")).toBeLessThan(mainSource.indexOf('import("./application")'));
