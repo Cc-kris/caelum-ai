@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+## v1.3.2
+
+- 首屏 HTML 骨架（`web/index.html`）改为英文 SEO 元信息：`lang="en"`，description / keywords / og:title / og:description / og:site_name / twitter:* 全部英文，与后台 appearance 设置一致；同时补上骨架层 keywords 与 og:site_name。修复不执行 JS 的搜索爬虫与社交分享抓取只能读到中文旧文案、且被判定为中文站的问题。
+- 页面挂载后仍由 `use-appearance-store` 按后台配置覆盖元信息，行为不变。
+
 ## v1.3.1
 
 - 恢复侧栏「电商板块」独立分组（含电商入口，以及图像、视频工作台的独立分组展示）；该定制在上游 `v1.9.2` 同步时被并入其他分组。
