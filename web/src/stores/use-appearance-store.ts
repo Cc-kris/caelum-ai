@@ -73,7 +73,11 @@ export function normalizePublicAppearance(value?: Partial<PublicAppearance> | nu
     const darkLogoUrl = safeAppearanceURL(value?.darkLogoUrl, logoUrl);
     const resolvedBrandName = brandName || DEFAULT_PUBLIC_APPEARANCE.brandName;
     const seoTitle = normalizeAppearanceCopy(value?.seoTitle, resolvedBrandName);
-    const seoDescription = normalizeAppearanceCopy(value?.seoDescription, `${resolvedBrandName} is an all-in-one AI canvas studio for video and image creation, from AI product photography and fashion model shots to UGC videos, storyboards and tattoo designs.`, true);
+    const seoDescription = normalizeAppearanceCopy(
+        value?.seoDescription,
+        `${resolvedBrandName} is an all-in-one AI canvas studio for video and image creation, from AI product photography and fashion model shots to UGC videos, storyboards and tattoo designs.`,
+        true,
+    );
     const seoKeywords = normalizeAppearanceCopy(value?.seoKeywords, "", true);
     const footerCopyright = normalizeAppearanceCopy(value?.footerCopyright, `© ${new Date().getFullYear()} ${resolvedBrandName}. All rights reserved.`);
     const icpFilingNumber = normalizeAppearanceCopy(value?.icpFilingNumber, "", true);
