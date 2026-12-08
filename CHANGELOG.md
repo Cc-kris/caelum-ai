@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+## v1.3.4
+
+- 后台 SEO 描述改为英文品牌文案（`Caelum AI`），覆盖 AI 电商生图、AI 模特、商品视频、分镜、纹身设计等场景，面向英文市场；改由后台 appearance 设置下发，前端文案随之更新。
+- `robots.txt` 不再 `Disallow: /assets`，允许爬虫抓取构建产物（JS/CSS/字体/图片），修复页面无法完整渲染的问题。
+- `sitemap.xml` 移除 `/login`、`/register` 等登录类页面，只保留可公开收录的页面。
+- `use-appearance-store` 的兜底文案由中文改为英文并带品牌名。
+
 ## v1.3.3
 
 - 首屏 HTML 骨架（`web/index.html`）改为英文 SEO 元信息：`lang="en"`，description / keywords / og:title / og:description / twitter:* 全部英文，与后台 appearance 设置一致；同时补上骨架层 keywords。
