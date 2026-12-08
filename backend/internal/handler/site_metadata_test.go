@@ -28,4 +28,10 @@ func TestBuildRobots(t *testing.T) {
 			t.Fatalf("robots missing %q: %s", want, text)
 		}
 	}
+	// /assets 是前端构建产物目录，屏蔽会阻断 Googlebot 抓取 JS/CSS。
+	for _, unwanted := range []string{"Disallow: /assets", "Disallow: /login", "Disallow: /register"} {
+		if strings.Contains(text, unwanted) {
+			t.Fatalf("robots should not contain %q: %s", unwanted, text)
+		}
+	}
 }

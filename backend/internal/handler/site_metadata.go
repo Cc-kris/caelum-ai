@@ -33,7 +33,8 @@ func RegisterSiteMetadataRoutes(r *gin.Engine, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		paths := []string{"/", "/create", "/login", "/register"}
+		// 登录/注册页无需被搜索引擎收录，只放出有搜索价值的公开落地页。
+		paths := []string{"/", "/create"}
 		if features.WelcomeEnabled {
 			paths = append(paths, "/welcome")
 		}
@@ -67,7 +68,9 @@ func requestOrigin(c *gin.Context) string {
 func buildRobots(origin string) string {
 	var builder strings.Builder
 	builder.WriteString("User-agent: *\nAllow: /\n")
-	for _, path := range []string{"/api/", "/admin", "/assets", "/canvas", "/projects", "/teams", "/tasks", "/settings", "/plugins", "/skills", "/wallet", "/referral"} {
+	// 注意：不能屏蔽 /assets —— 它是前端构建产物的静态目录（/assets/index-<hash>.js 等），
+	// 屏蔽会让 Googlebot 无法抓取 JS/CSS，进而影响渲染与收录。
+	for _, path := range []string{"/api/", "/admin", "/canvas", "/projects", "/teams", "/tasks", "/settings", "/plugins", "/skills", "/wallet", "/referral"} {
 		builder.WriteString("Disallow: ")
 		builder.WriteString(path)
 		builder.WriteByte('\n')

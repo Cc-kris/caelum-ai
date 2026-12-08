@@ -25,7 +25,7 @@ export const DEFAULT_PUBLIC_APPEARANCE: PublicAppearance = {
     skinId: "classic",
     activeSkin: DEFAULT_CLASSIC_SKIN,
     seoTitle: "Caelum AI",
-    seoDescription: "Caelum AI，面向 AI 影视与短剧创作的工作台。",
+    seoDescription: "Caelum AI is an all-in-one AI canvas studio for video and image creation, from AI product photography and fashion model shots to UGC videos, storyboards and tattoo designs.",
     seoKeywords: "",
     footerCopyright: `© ${new Date().getFullYear()} Caelum AI. All rights reserved.`,
     icpFilingEnabled: false,
@@ -73,7 +73,7 @@ export function normalizePublicAppearance(value?: Partial<PublicAppearance> | nu
     const darkLogoUrl = safeAppearanceURL(value?.darkLogoUrl, logoUrl);
     const resolvedBrandName = brandName || DEFAULT_PUBLIC_APPEARANCE.brandName;
     const seoTitle = normalizeAppearanceCopy(value?.seoTitle, resolvedBrandName);
-    const seoDescription = normalizeAppearanceCopy(value?.seoDescription, `${resolvedBrandName}，面向 AI 影视与短剧创作的工作台。`, true);
+    const seoDescription = normalizeAppearanceCopy(value?.seoDescription, `${resolvedBrandName} is an all-in-one AI canvas studio for video and image creation, from AI product photography and fashion model shots to UGC videos, storyboards and tattoo designs.`, true);
     const seoKeywords = normalizeAppearanceCopy(value?.seoKeywords, "", true);
     const footerCopyright = normalizeAppearanceCopy(value?.footerCopyright, `© ${new Date().getFullYear()} ${resolvedBrandName}. All rights reserved.`);
     const icpFilingNumber = normalizeAppearanceCopy(value?.icpFilingNumber, "", true);
