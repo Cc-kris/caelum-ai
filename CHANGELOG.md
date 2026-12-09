@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+## v1.3.5
+
+- 品牌文案统一：把所有页面里硬编码的旧 Agent 名「小影」改为「CC」，不影响后台可配置的品牌名。
+- 画布 Agent 面板的启动按钮、无障碍标签与输入框占位提示（`问问<页面名>怎么用，或告诉CC你要做什么…`）；剧本编辑器与短剧制作台的「CC讨论镜头」按钮、短剧总览的「CC制作助手」标题、创作首页能力卡。
+- 后端 `agent_workspace_pages.json`（喂给 Agent 的页面指南）与渠道审批审计记录文案同步改为「CC」。
+- 补齐 `web/test/fixtures/canvas-script-editor.harness.tsx` 中的新文案断言。
+
 ## v1.3.4
 
 - 后台 SEO 描述改为英文品牌文案（`Caelum AI`），覆盖 AI 电商生图、AI 模特、商品视频、分镜、纹身设计等场景，面向英文市场；改由后台 appearance 设置下发，前端文案随之更新。
