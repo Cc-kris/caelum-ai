@@ -136,7 +136,7 @@ export default function DramaStudioPage() {
     const shots = useMemo(() => detail?.shots || [], [detail]);
     const currentShot = shots.find((shot) => shot.id === shotParam);
 
-    // 短剧制作台向全局小影助手发布当前页面的资源身份。正文始终由服务端读取，
+    // 短剧制作台向全局CC助手发布当前页面的资源身份。正文始终由服务端读取，
     // 页面只冻结项目、集和镜头 ID，避免助手拿到切页前的旧脚本继续写入。
     const agentView = view === "production" ? (isOverview ? "overview" : tab) : view;
     const agentShot = routeEpisodeId && (agentView === "script" || agentView === "board") ? shotParam : "";
