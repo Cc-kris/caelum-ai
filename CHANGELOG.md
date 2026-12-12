@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+## v1.4.0
+
+- 同步上游 open-ai-canvas `v1.9.2` → `main`（2026-12-09 ~ 2026-12-11，28 个提交 / 369 个文件），这是上游自 v1.9.2 之后的一次大版本前进。
+- 账号认证：接入短信注册、登录、找回密码与手机号绑定（#1238）；登录注册接入极验第四代并统一人机验证配置（#1201）。
+- 画布：Nano Banana 3 分层生成（渠道开关、提示词直出图层、图层管理）；画布迁移支持双模式导入导出与团队资产转交（#1208）；支持从画布点选参考节点（#1206）；视频节点播放右偏/黑边修复、保存时等待新素材入库、团队画布生图后保持上下文。
+- 协议插件：新增 Atlas Cloud 图片/视频插件、阿里云百炼 HappyWan 视频插件、火山方舟 Seed-Audio 音频插件（#1218）；HaryAI 插件升到 1.1.0 并新增 HappyWan 视频协议（#1237）；Google Gemini Image 升到 2.1.1。
+- 运维：数据库支持加密定时备份与独立对象存储；素材清理按任务素材引用索引查询；支付宝对账修复长订单号写入失败并自动补跑。
+- 站点及外观：首页 SEO 与图标改由后端按后台配置服务端渲染（#1219），`index.html` 的 `<!--site-metadata:start/end-->` 块内不再放空 data URL，改为真实可抓取的 favicon / apple-touch-icon；骨架文案仍保持品牌中立（不写内置品牌名）。
+- 数据库 Schema 由 121 升至 126（v1.9.3 ~ main 期间共 5 个迁移），升级前需备份并跑 `migrate-schema up` / `verify`；基线校验和保持 `sha256:caelum-ai-schema-v1-20260830`，旧库的 `caelun-ai` 历史指纹继续被接受。
+- 品牌策略沿用：新增/更新的协议插件包与文档统一把作者、正文里的上游品牌名改为 `Caelum AI`；`docker-compose.deploy.yml` 保留 `caelum-ai` 的 updater socket 目录名，同时接入上游新增的 `web-data:/srv/web:ro` 只读挂载。
+- 恢复上游误删但本地仍在引用的文档 `docs/content/docs/plugins/payment-plugin-runtime.mdx`（品牌已替换）。
+- 画布 Agent 输入框占位提示改回上游写法，使用后台可配置的助手名称（`告诉${agentName}你要做什么…`），默认名仍为 `Caelum AI`。
+- 版本号 v1.3.5 → v1.4.0。
+
 ## v1.3.5
 
 - 品牌文案统一：把所有页面里硬编码的旧 Agent 名「小影」改为「CC」，不影响后台可配置的品牌名。
