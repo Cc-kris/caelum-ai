@@ -569,12 +569,34 @@ func arrayValue(value any) []any {
 
 func firstPathValue(payload map[string]any, paths ...string) string {
 	for _, path := range paths {
-		value := pathValue(payload, path)
-		if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
-			return strings.TrimSpace(text)
+		if text := manifestPathText(pathValue(payload, path)); text != "" {
+			return text
 		}
 	}
 	return ""
+}
+
+// manifestPathText 把路径取到的值转成文本。
+// 数组（如 OpenAI Responses 的 output[].content[].text）按顺序拼接，
+// 单值走 manifestString，保证同一套 textPaths 同时兼容分段与整体两种响应形态。
+func manifestPathText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case []any:
+		parts := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if text := manifestPathText(item); text != "" {
+				parts = append(parts, text)
+			}
+		}
+		return strings.TrimSpace(strings.Join(parts, ""))
+	default:
+		if text, ok := typed.(string); ok {
+			return strings.TrimSpace(text)
+		}
+		return ""
+	}
 }
 
 // manifestSplitDataURL 解析 data:<mime>;base64,<data> 形式的内嵌媒体，

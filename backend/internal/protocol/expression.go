@@ -566,11 +566,40 @@ func manifestPathValue(root any, path string) any {
 		case map[string]any:
 			value = current[part]
 		case []any:
-			index, err := strconv.Atoi(part)
-			if err != nil || index < 0 || index >= len(current) {
+			if index, err := strconv.Atoi(part); err == nil {
+				if index < 0 || index >= len(current) {
+					return nil
+				}
+				value = current[index]
+				continue
+			}
+			if part == "*" {
+				value = current
+				continue
+			}
+			// 字段名：逐个元素取该键并展开（`output.content.text` 这类分段结构）。
+			// 取到的值本身是数组时摊平一层，让 output[].content[].text 直接落到文本列表；
+			// 缺席元素跳过，避免某一段缺字段让整条路径失效。
+			expanded := make([]any, 0, len(current))
+			for _, item := range current {
+				object, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				next, exists := object[part]
+				if !exists || next == nil {
+					continue
+				}
+				if nested, isArray := next.([]any); isArray {
+					expanded = append(expanded, nested...)
+					continue
+				}
+				expanded = append(expanded, next)
+			}
+			if len(expanded) == 0 {
 				return nil
 			}
-			value = current[index]
+			value = expanded
 		default:
 			return nil
 		}
