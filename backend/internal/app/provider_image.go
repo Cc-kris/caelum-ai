@@ -178,6 +178,15 @@ func normalizeLayerDescriptions(value interface{}, layerCount int) ([]string, er
 	if value == nil {
 		return nil, nil
 	}
+	// 自动规划时前端省略 layerDescriptions，JSON 反序列化得到 nil []string；
+	// 装进 interface{} 后它是 typed nil，`value == nil` 不成立，必须先按长度归空，
+	// 否则会被当成「已填写 0 项」而报错。
+	if list, ok := value.([]string); ok && len(list) == 0 {
+		return nil, nil
+	}
+	if list, ok := value.([]interface{}); ok && len(list) == 0 {
+		return nil, nil
+	}
 	values, ok := value.([]string)
 	if !ok {
 		raw, rawOK := value.([]interface{})

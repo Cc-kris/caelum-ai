@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+## v1.4.1
+
+- 修复画布「分层生成」选择「自动规划」后仍被要求逐层填写描述的问题：自动规划时前端只提交层数、不提交 `layerDescriptions`，后端把它读成空切片后误判为「已填写但项数不符」并报「指定图层须按背景到前景填写 N 项」。现在缺省、空数组、全空描述都按自动规划处理。
+- 前端 `parseLayeredGenerationMetadata` 同步放宽：`layerDescriptions` 为空数组时直接按自动规划放行，不再提前在中途拦下请求。
+- 补充回归测试：后端 `TestLayeredGenerationAutoPlanAcceptsMissingOrEmptyDescriptions`，前端 `canvas-image-layers.test.ts` 增加缺省字段与空数组两条断言。
+- 版本号 v1.4.0 → v1.4.1。
+
 ## v1.4.0
 
 - 同步上游 open-ai-canvas `v1.9.2` → `main`（2026-12-09 ~ 2026-12-11，28 个提交 / 369 个文件），这是上游自 v1.9.2 之后的一次大版本前进。

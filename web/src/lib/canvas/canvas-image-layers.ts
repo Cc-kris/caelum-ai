@@ -37,8 +37,11 @@ export function parseLayeredGenerationMetadata(value: unknown, capability: Image
     if (!capability) throw new Error("当前图片模型未启用分层生成");
     const layerCount = Math.floor(Number(settings.layerCount));
     if (!Number.isSafeInteger(layerCount) || layerCount < capability.minLayers || layerCount > capability.maxLayers) throw new Error(`分层生成图层数须为 ${capability.minLayers}–${capability.maxLayers}`);
+    // 自动规划：字段缺省，或历史节点残留空数组/全空描述，都交给模型规划。
     if (settings.layerDescriptions === undefined) return { layerCount };
-    if (!Array.isArray(settings.layerDescriptions) || settings.layerDescriptions.length !== layerCount) throw new Error(`指定图层须按背景到前景填写 ${layerCount} 项`);
+    if (!Array.isArray(settings.layerDescriptions)) throw new Error(`指定图层须按背景到前景填写 ${layerCount} 项`);
+    if (settings.layerDescriptions.length === 0) return { layerCount };
+    if (settings.layerDescriptions.length !== layerCount) throw new Error(`指定图层须按背景到前景填写 ${layerCount} 项`);
     const layerDescriptions = settings.layerDescriptions.map((item) => {
         if (typeof item !== "string") throw new Error("图层描述必须是文本");
         const value = item.trim();

@@ -68,6 +68,9 @@ describe("独立透明图层验收", () => {
             layerDescriptions: ["客厅背景", "猫", "", "标题"],
         });
         expect(parseLayeredGenerationMetadata({ enabled: true, layerCount: 4, layerDescriptions: ["", "", "", ""] }, capability)).toEqual({ layerCount: 4 });
+        // 自动规划：字段缺省或残留空数组都必须放行，否则用户选了自动规划仍被要求逐层填写。
+        expect(parseLayeredGenerationMetadata({ enabled: true, layerCount: 4 }, capability)).toEqual({ layerCount: 4 });
+        expect(parseLayeredGenerationMetadata({ enabled: true, layerCount: 4, layerDescriptions: [] }, capability)).toEqual({ layerCount: 4 });
         expect(() => parseLayeredGenerationMetadata({ enabled: true, layerCount: 2 }, capability)).toThrow("3–6");
         expect(() => parseLayeredGenerationMetadata({ enabled: true, layerCount: 4, layerDescriptions: ["背景", "猫"] }, capability)).toThrow("4 项");
     });

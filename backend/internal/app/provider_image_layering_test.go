@@ -72,6 +72,35 @@ func TestLayeredGenerationAcceptsLegacyMetadataAndRejectsTwoLayers(t *testing.T)
 	}
 }
 
+func TestLayeredGenerationAutoPlanAcceptsMissingOrEmptyDescriptions(t *testing.T) {
+	profile := &ImageCapabilityConfig{
+		LayeredGeneration: ImageLayeringCapabilityConfig{
+			Supported:     true,
+			MinLayers:     3,
+			MaxLayers:     6,
+			DefaultLayers: 4,
+		},
+	}
+	// 自动规划：前端省略 layerDescriptions，反序列化后是 nil []string。
+	for name, descriptions := range map[string][]string{
+		"nil":   nil,
+		"empty": {},
+	} {
+		input := canvasGenerationInput{
+			Mode:            "image",
+			ImageCapability: profile,
+			Layering:        &canvasImageLayering{LayerCount: 4, LayerDescriptions: descriptions},
+		}
+		plan, layered, err := layeredGenerationRequest(input)
+		if err != nil || !layered {
+			t.Fatalf("%s descriptions rejected: %#v, %v, %v", name, plan, layered, err)
+		}
+		if plan.LayerCount != 4 || plan.LayerDescriptions != nil {
+			t.Fatalf("%s descriptions plan = %#v", name, plan)
+		}
+	}
+}
+
 func TestTaskInputDerivesLayeredGenerationOperation(t *testing.T) {
 	input := map[string]any{
 		"mode": "image",
