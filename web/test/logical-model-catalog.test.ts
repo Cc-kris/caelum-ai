@@ -45,10 +45,7 @@ function logicalModel(overrides: Partial<PublicLogicalModel> = {}): PublicLogica
 
 describe("前台模型目录转换为前端渠道", () => {
     test("多个逻辑模型合并为一个平台渠道，模型按排序值排列", () => {
-        const channels = logicalModelCatalogChannels([
-            logicalModel({ id: "logical-b", code: "veo", name: "Veo 3", capability: "video", sortOrder: 20 }),
-            logicalModel(),
-        ]);
+        const channels = logicalModelCatalogChannels([logicalModel({ id: "logical-b", code: "veo", name: "Veo 3", capability: "video", sortOrder: 20 }), logicalModel()]);
 
         expect(channels).toHaveLength(1);
         const [channel] = channels;
