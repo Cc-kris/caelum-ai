@@ -11,8 +11,9 @@ import (
 
 func TestDramaTextCatalogReturnsEachModelsConfiguredIcon(t *testing.T) {
 	service, db, _, _ := creationTestService(t)
+	// 开关关闭时目录走系统渠道，开关打开后只发布前台逻辑模型：两段分别验证各自图标的来源。
 	features := defaultFeatureAvailability()
-	features.FrontendModelsEnabled = true
+	features.FrontendModelsEnabled = false
 	saveAdmissionFeatures(t, service, features)
 	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("icon", "openai").Error; err != nil {
 		t.Fatal(err)
@@ -32,17 +33,38 @@ func TestDramaTextCatalogReturnsEachModelsConfiguredIcon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var directIcon, logicalIcon string
+	// 开关关闭：目录只有系统渠道，渠道图标来自渠道模型自身配置。
+	var directIcon string
 	for _, option := range catalog.Options["text"] {
-		switch {
-		case option.Choice.ChannelID == "channel" && option.Choice.ModelKey == "text-test":
+		if option.Choice.ChannelID == "channel" && option.Choice.ModelKey == "text-test" {
 			directIcon = option.Icon
-		case option.Choice.LogicalModelID == logical.ID:
+		}
+		if option.Choice.LogicalModelID != "" {
+			t.Fatalf("关闭前台模型时不应发布逻辑模型选项：%+v", option.Choice)
+		}
+	}
+	if directIcon != "openai" {
+		t.Fatalf("channel icon = %q, want openai", directIcon)
+	}
+
+	// 开关打开：目录只发布前台逻辑模型，图标来自逻辑模型自身配置。
+	features.FrontendModelsEnabled = true
+	saveAdmissionFeatures(t, service, features)
+	catalog, err = service.DramaModelCatalog("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logicalIcon string
+	for _, option := range catalog.Options["text"] {
+		if option.Choice.ChannelID != "" {
+			t.Fatalf("打开前台模型后不应再发布上游渠道选项：%+v", option.Choice)
+		}
+		if option.Choice.LogicalModelID == logical.ID {
 			logicalIcon = option.Icon
 		}
 	}
-	if directIcon != "openai" || logicalIcon != "gemini" {
-		t.Fatalf("channel icon = %q, logical model icon = %q", directIcon, logicalIcon)
+	if logicalIcon != "gemini" {
+		t.Fatalf("logical model icon = %q, want gemini", logicalIcon)
 	}
 }
 

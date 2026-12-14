@@ -83,16 +83,22 @@ func TestCreditCostSnapshotPersistsWithoutChangingSalesOrPublicResponses(t *test
 			}
 		}
 	}
-	// The catalog must not query logical models, even if their old feature flag is enabled.
+	// 打开前台模型开关后目录切换到逻辑模型来源，成本字段同样不能出现在读模型里。
 	if err := db.Create(&model.SystemSetting{Key: featureAvailabilitySettingKey, ValueJSON: `{"frontendModelsEnabled":true}`}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrator().DropTable(&model.LogicalModel{}); err != nil {
+	catalog, err = svc.ModelCatalog(testGroupAccess(svc), nil)
+	if err != nil || catalog.Source != ModelCatalogSourceLogical {
+		t.Fatalf("catalog source = %#v %v, want logical", catalog, err)
+	}
+	encodedCatalog, err := json.Marshal(catalog)
+	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, err = svc.ModelCatalog(testGroupAccess(svc), nil)
-	if err != nil || catalog.Source != ModelCatalogSourceSystem || len(catalog.Channels) != 1 {
-		t.Fatalf("catalog depends on logical models: %#v %v", catalog, err)
+	for _, forbidden := range []string{"costPricing", "costConfigured", "CostPricing", "123456", "654321"} {
+		if strings.Contains(string(encodedCatalog), forbidden) {
+			t.Fatalf("cost leaked into logical catalog: %s", encodedCatalog)
+		}
 	}
 }
 

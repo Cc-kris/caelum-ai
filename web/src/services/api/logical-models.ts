@@ -174,7 +174,7 @@ export type ModelQuoteRequest = {
     intent: ModelRequestIntent;
 };
 
-export type ModelCatalogSource = "system";
+export type ModelCatalogSource = "system" | "logical";
 
 export type PublicChannelCatalog = {
     id: string;
@@ -250,7 +250,7 @@ export type ModelCatalogResponse = {
     displayGroupOrder?: string[];
 };
 
-// 创作目录直接读取系统渠道模型，不使用逻辑模型及其功能开关。
+// 创作目录来源由服务端开关决定：system 为脱敏系统渠道，logical 为前台逻辑模型目录。
 export function getModelCatalog() {
     return http.get<ModelCatalogResponse>("/model-catalog");
 }

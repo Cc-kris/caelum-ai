@@ -17,6 +17,8 @@ type ModelCatalogSource string
 const (
 	// ModelCatalogSourceSystem 表示目录由脱敏后的系统渠道与渠道模型组成。
 	ModelCatalogSourceSystem ModelCatalogSource = "system"
+	// ModelCatalogSourceLogical 表示前台模型开关打开后，目录来自后台配置的逻辑模型。
+	ModelCatalogSourceLogical ModelCatalogSource = "logical"
 )
 
 // ModelCatalogResponse 是创作端模型选择的统一读模型。
@@ -117,12 +119,23 @@ type PublicChannelModelPriceTier struct {
 	ReferenceVideoOutputTokenPriceMicrocredits int64 `json:"referenceVideoOutputTokenPriceMicrocredits"`
 }
 
-// ModelCatalog 的创作端目录始终来自系统渠道模型，不反查逻辑模型或路由。
+// ModelCatalog 的创作端目录由前台模型开关决定：关闭时只发布脱敏的系统渠道模型，
+// 打开时发布逻辑模型（同一模型的多条上游线路在其内部合并为一条），不暴露出执行凭证。
 // 系统渠道目录只负责安全发布可解释的读模型；任务创建仍会用持久化能力与价格档再次强校验。
 // access 决定可见渠道和展示价格；价格档单价已按用户分组换算为实际扣费的微积分。
 func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestIntent) (*ModelCatalogResponse, error) {
 	// 两个集合都初始化成非 nil 空切片：空目录要发 []，不能因为“没有模型”而丢掉字段。
 	response := &ModelCatalogResponse{Models: []PublicLogicalModel{}, Channels: []PublicChannelCatalog{}}
+	if s.frontendModelsEnabled() {
+		models, err := s.PublicLogicalModels(access, intent)
+		if err != nil {
+			return nil, err
+		}
+		response.Source = ModelCatalogSourceLogical
+		response.Models = models
+		// 逻辑模型目录不需要渠道级展示顺序；前台按模型自身排序字段排列。
+		return response, nil
+	}
 	channels, err := s.publicSystemChannelCatalog(access, intent)
 	if err != nil {
 		return nil, err
@@ -140,6 +153,16 @@ func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestInte
 		attachPublicModelAvailability(response.Channels, availability)
 	}
 	return response, nil
+}
+
+// frontendModelsEnabled 读取前台模型开关；读取失败时退回系统渠道目录，避免把目录打成空的。
+func (s *Service) frontendModelsEnabled() bool {
+	enabled, err := s.FeatureEnabled(FeatureFrontendModels)
+	if err != nil {
+		slog.Warn("read frontend model catalog flag failed", "error", err)
+		return false
+	}
+	return enabled
 }
 
 // publicSystemChannelCatalog 组装普通用户可见的系统渠道读模型，不暴露密钥、Base URL 等执行凭证。

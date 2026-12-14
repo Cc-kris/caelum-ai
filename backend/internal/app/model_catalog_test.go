@@ -11,15 +11,16 @@ import (
 	"gorm.io/gorm"
 )
 
-// 目录始终来自系统渠道；空目录也要显式返回数组，不能被会话初始化判成畸形响应。
+// 目录来源由前台模型开关决定：关闭时发布系统渠道，打开时发布前台逻辑模型；
+// 两种来源的空目录都要显式返回数组，不能被会话初始化判成畸形响应。
 func TestModelCatalogAlwaysSerializesCollectionsAsArrays(t *testing.T) {
 	for _, test := range []struct {
 		name            string
 		frontendEnabled bool
 		wantSource      string
 	}{
-		{name: "逻辑模型开关不改变目录来源", frontendEnabled: true, wantSource: "system"},
-		{name: "空的系统渠道目录", frontendEnabled: false, wantSource: "system"},
+		{name: "前台模型开关打开时目录切到逻辑模型", frontendEnabled: true, wantSource: "logical"},
+		{name: "前台模型开关关闭时目录仍是系统渠道", frontendEnabled: false, wantSource: "system"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			svc, db := newModelCatalogTestService(t)

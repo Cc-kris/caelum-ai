@@ -7,7 +7,7 @@ import { assertCurrentUserSession, captureUserSession, isUserSessionInvalidated,
 import { CANVAS_STORE_KEY, flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { CANVAS_HISTORY_STORE_KEY, useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { ASSET_STORE_KEY, flushAssetStorePersistence, useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
-import { CONFIG_STORE_KEY, defaultConfig, normalizeConfigSnapshot, useConfigStore, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
+import { CONFIG_STORE_KEY, defaultConfig, normalizeConfigSnapshot, PUBLIC_MODEL_CATALOG_ID, useConfigStore, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { CREATION_PREFERENCES_STORE_KEY, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { defaultModelCapabilityConfig, STANDARD_IMAGE_SIZE_VALUES, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { isTextWire } from "@/lib/model-protocols";
@@ -206,13 +206,79 @@ export function refreshSystemChannels(): Promise<void> {
     return promise;
 }
 
-// 目录仅接受系统渠道模型，避免畸形响应被当成空目录写入配置。
+// 目录来源由服务端开关决定：两种来源都要求结构完整，避免畸形响应被当成空目录写入配置。
 function modelCatalogChannels(catalog: ModelCatalogResponse): ModelChannel[] {
     if (catalog.source === "system") {
         if (!Array.isArray(catalog.channels)) throw new Error("模型目录响应缺少系统渠道列表");
         return systemChannelModelChannels(catalog.channels);
     }
+    if (catalog.source === "logical") {
+        if (!Array.isArray(catalog.models)) throw new Error("模型目录响应缺少前台模型列表");
+        return logicalModelCatalogChannels(catalog.models);
+    }
     throw new Error("模型目录响应来源无效");
+}
+
+// 前台逻辑模型目录聚合成单一平台渠道：同一逻辑模型的多个上游线路在这里合并，
+// 创作端只看到前台模型名，下单时按 logicalModelId 交给后端路由。
+export function logicalModelCatalogChannels(models: PublicLogicalModel[]): ModelChannel[] {
+    const availableModels = models.filter((model) => model.available);
+    if (!availableModels.length) return [];
+    const sortedModels = [...availableModels].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    return [
+        {
+            id: PUBLIC_MODEL_CATALOG_ID,
+            name: "平台模型",
+            baseUrl: `/api/${PUBLIC_MODEL_CATALOG_ID}`,
+            apiKey: "system",
+            apiFormat: "openai",
+            scope: "system" as const,
+            enabled: true,
+            models: sortedModels.map((model) => model.code),
+            modelAliases: {},
+            modelCosts: sortedModels.map((model) => {
+                // 标量价格仅用于旧配置兼容；创作端按完整 SKU 档位展示和匹配价格。
+                const firstTier = model.priceTiers?.[0];
+                return {
+                    model: model.code,
+                    displayName: model.name,
+                    channelLabel: model.name,
+                    tags: [],
+                    description: model.description || "",
+                    icon: model.icon || "",
+                    capability: model.capability as ModelCapability,
+                    pricePolicy: model.pricePolicy === "unified" ? ("unified" as const) : ("channel" as const),
+                    billingMode: (firstTier?.billingMode || model.billingMode || "fixed_request") as any,
+                    unitPriceMicrocredits: firstTier?.unitPriceMicrocredits ?? model.unitPriceMicrocredits ?? 0,
+                    inputTokenPriceMicrocredits: firstTier?.inputTokenPriceMicrocredits ?? model.inputPriceMicrocredits ?? 0,
+                    outputTokenPriceMicrocredits: firstTier?.outputTokenPriceMicrocredits ?? model.outputPriceMicrocredits ?? 0,
+                    cachedTokenPriceMicrocredits: firstTier?.cachedTokenPriceMicrocredits ?? model.cachedPriceMicrocredits ?? 0,
+                    cacheWriteTokenPriceMicrocredits: firstTier?.cacheWriteTokenPriceMicrocredits ?? model.cacheWritePriceMicrocredits ?? 0,
+                    capabilityConfig: projectLogicalCapability(model.capabilitySpec, model.defaultOptions || {}),
+                    defaultOptions: model.defaultOptions || {},
+                    logicalModelId: model.id,
+                    logicalCapabilitySpec: model.capabilitySpec,
+                    logicalCapabilityProfiles: model.capabilityProfiles,
+                    logicalPriceTiers: (model.priceTiers || []).map((tier) => ({
+                        selector: tier.selector || {},
+                        resolution: tier.resolution || "*",
+                        videoSeconds: tier.videoSeconds || 0,
+                        billingMode: tier.billingMode,
+                        imagePricing: tier.imagePricing,
+                        unitPriceMicrocredits: tier.unitPriceMicrocredits || 0,
+                        inputTokenPriceMicrocredits: tier.inputTokenPriceMicrocredits || 0,
+                        outputTokenPriceMicrocredits: tier.outputTokenPriceMicrocredits || 0,
+                        cachedTokenPriceMicrocredits: tier.cachedTokenPriceMicrocredits || 0,
+                        cacheWriteTokenPriceMicrocredits: tier.cacheWriteTokenPriceMicrocredits || 0,
+                        ...(tier.tokenPriceRules?.length ? { tokenPriceRules: tier.tokenPriceRules } : {}),
+                        referenceVideoUnitPriceMicrocredits: tier.referenceVideoUnitPriceMicrocredits || 0,
+                        referenceVideoOutputTokenPriceMicrocredits: tier.referenceVideoOutputTokenPriceMicrocredits || 0,
+                    })),
+                    available: model.available,
+                };
+            }),
+        },
+    ];
 }
 
 // 系统渠道模型转换为前端配置格式
