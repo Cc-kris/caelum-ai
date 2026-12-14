@@ -176,6 +176,10 @@ func cloudAgentToolResult(runID string, state *cloudAgentRuntime, call cloudAgen
 			receipt := maps.Clone(fields)
 			delete(receipt, "content")
 			payload["result"] = receipt
+		} else if call.Function.Name == agenttool.ModelList {
+			// 事件回执只留选择与展示需要的字段；完整价格档/规格仍原样进模型上下文
+			// （上面的 raw），否则目录一多就会超过单事件 128KiB 校验上限。
+			payload["result"] = cloudAgentModelListEventReceipt(fields)
 		} else if card, ok := fields["projectWorkflow"].(map[string]any); ok {
 			receipt := maps.Clone(fields)
 			cardReceipt := maps.Clone(card)
@@ -184,6 +188,7 @@ func cloudAgentToolResult(runID string, state *cloudAgentRuntime, call cloudAgen
 			payload["result"] = receipt
 		}
 	}
+	cloudAgentBoundToolEvent(payload)
 	state.event(runID, kind, payload)
 	state.Canonical.Messages = append(state.Canonical.Messages, map[string]any{"role": "tool", "tool_call_id": call.ID, "content": string(raw)})
 	if err == nil {
