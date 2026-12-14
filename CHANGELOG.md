@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+## v1.4.2
+
+- 页面回执等待时长改为可配置：后端新增 `CANVAS_PAGE_OBSERVATION_TIMEOUT_MS`（1000–600000，默认 20000）；超时提示里带上实际等待时长，`page_observation_timeout` 事件带上 `timeoutMs`。
+- 事件流断线后补交页面回执：回执改成待补投队列，网络错误按 10s 内的退避表重发（后端按 `callId` 幂等），浏览器明确离线时不消耗重试次数、持续每 2s 复查；连接恢复时立即补投。重连后若同一 `callId` 已有排队回执，只补投、不重跑页面操作，避免控件被点两次。
+- 断线后新增 10s 定时重连，兜住连接被静默回收（休眠、NAT 超时、切网）导致事件流一直停在 `disconnected` 的情况。
+- 新增前端 `web/src/lib/canvas/agent-page-observation-retry.ts`（8 条单测）与后端 `TestCloudAgentPageObservationTimeoutFromEnv`。
+
 ## v1.4.1
 
 - 修复画布「分层生成」选择「自动规划」后仍被要求逐层填写描述的问题：自动规划时前端只提交层数、不提交 `layerDescriptions`，后端把它读成空切片后误判为「已填写但项数不符」并报「指定图层须按背景到前景填写 N 项」。现在缺省、空数组、全空描述都按自动规划处理。

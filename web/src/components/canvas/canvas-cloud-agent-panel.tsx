@@ -63,6 +63,7 @@ import {
 } from "@/services/api/agent";
 import { agentApprovalMatchesSettings, agentApprovalTargetGenerating } from "@/lib/canvas/agent-media-approval";
 import { appendAgentPromptPrefill, resolveAgentPromptPrefill } from "@/lib/canvas/agent-prompt-prefill";
+import { PAGE_OBSERVATION_RECONNECT_MS, decidePageObservationRetry, pageObservationDropMessage, pageObservationRetryKey } from "@/lib/canvas/agent-page-observation-retry";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { AgentMediaSettings } from "@/services/api/agent";
 import { addSkill, listAddedSkills, listSkillLibraryCategories, listSkills, listSkillPresets, setSkillAgentMode, type Skill, type SkillAgentMode, type SkillCategory, type SkillLibraryCategory, type SkillPreset } from "@/services/api/skills";
@@ -370,6 +371,21 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const submittedPageRun = useRef<{ runId: string; epoch: number } | null>(null);
     const agentNavigationTarget = useRef<{ runId: string; route: string } | null>(null);
     const pageObservationInFlight = useRef(new Set<string>());
+    // 断线/失败后待补投的页面回执：等退避重发，或连接恢复后立即补投。
+    // 页面操作一旦做完，结果就必须送回后端，否则后端会把本轮判成超时失败。
+    const pageObservationPending = useRef(
+        new Map<
+            string,
+            {
+                runId: string;
+                callId: string;
+                observation: { action: "inspect" | "locate" | "search" | "invoke" | "form" | "navigate"; message: string; controls?: Array<{ label: string; type: string; executable: boolean }> };
+                attempt: number;
+                timer?: number;
+                notify?: (message: string) => void;
+            }
+        >(),
+    );
     const approvedBrowserAction = useRef<(PreparedAgentFormAction & { runId: string }) | null>(null);
     const stoppingRunRef = useRef<string | null>(null);
     const historyRestoreScope = useRef("");
@@ -1230,6 +1246,68 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         return () => window.clearTimeout(timer);
     }, [escapeArmedAt]);
 
+    // 页面回执的唯一出口。回执是后端把本轮从 waiting_user 唤醒的凭据：页面操作已经做完了，
+    // 断网、切网、休眠回收连接都会让这次 POST 失败，此时必须补投，否则后端会判超时失败。
+    // 后端按 callId 幂等，重复提交返回成功，所以补投不需要额外的去重协议。
+    const flushPageObservation = (key: string) => {
+        const pending = pageObservationPending.current.get(key);
+        if (!pending || pageObservationInFlight.current.has(key)) return;
+        if (pending.timer !== undefined) {
+            window.clearTimeout(pending.timer);
+            pending.timer = undefined;
+        }
+        pageObservationInFlight.current.add(key);
+        void sendAgentPageObservation(pending.runId, { callId: pending.callId, ...pending.observation })
+            .then(() => {
+                pageObservationInFlight.current.delete(key);
+                pageObservationPending.current.delete(key);
+            })
+            .catch((error: unknown) => {
+                pageObservationInFlight.current.delete(key);
+                if (pageObservationPending.current.get(key) !== pending) return;
+                const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+                const decision = decidePageObservationRetry(error, pending.attempt + 1, offline);
+                if (decision.kind === "drop") {
+                    pageObservationPending.current.delete(key);
+                    pending.notify?.(pageObservationDropMessage(error, decision));
+                    return;
+                }
+                // 离线期间的失败不算一次尝试：浏览器已经明说没网，重发本身也没发生。
+                if (!decision.offline) pending.attempt += 1;
+                pending.timer = window.setTimeout(() => flushPageObservation(key), decision.delayMs);
+            });
+    };
+    // 连接恢复（重连接通、重新上线）时立刻补投，不等退避表走完：后端等待窗口是有限的。
+    const flushPendingPageObservations = () => {
+        for (const key of [...pageObservationPending.current.keys()]) flushPageObservation(key);
+    };
+    const queuePageObservation = (
+        runId: string,
+        callId: string,
+        observation: { action: "inspect" | "locate" | "search" | "invoke" | "form" | "navigate"; message: string; controls?: Array<{ label: string; type: string; executable: boolean }> },
+        notify?: (message: string) => void,
+    ) => {
+        const key = pageObservationRetryKey(runId, callId);
+        const existing = pageObservationPending.current.get(key);
+        if (existing) {
+            // 重放同一 callId（断线重连后的 page_observation_retry）以最新结果为准，但保留退避计时。
+            existing.observation = observation;
+            existing.notify = notify ?? existing.notify;
+            if (!pageObservationInFlight.current.has(key)) flushPageObservation(key);
+            return;
+        }
+        if (pageObservationInFlight.current.has(key)) return;
+        pageObservationPending.current.set(key, { runId, callId, observation, attempt: 0, notify });
+        flushPageObservation(key);
+    };
+    useEffect(() => {
+        const pending = pageObservationPending.current;
+        return () => {
+            for (const entry of pending.values()) if (entry.timer !== undefined) window.clearTimeout(entry.timer);
+            pending.clear();
+        };
+    }, []);
+
     useEffect(() => {
         if (!run?.id || cloudMissing) return;
         cloudRunTransitionRef.current = run.id;
@@ -1295,9 +1373,18 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                     const destination = (event.payload?.result as { destination?: unknown } | undefined)?.destination;
                     const submitted = submittedPageRun.current;
                     const ownsCurrentRun = submitted?.runId === run.id || cloudRunTransitionRef.current === run.id;
+                    // 断线重连后后端会把仍然等着的回执再推一次；如果本机已经拿到了操作结果、只是没送出去，
+                    // 这里只补投、不再执行一遍页面操作，否则同一个控件会被点两次。
+                    const replayCallId = typeof event.payload?.callId === "string" ? event.payload.callId : "";
+                    const queuedReplayKey = event.type === "page_observation_retry" && replayCallId ? pageObservationRetryKey(run.id, replayCallId) : "";
+                    const replayingQueuedReceipt = Boolean(queuedReplayKey) && pageObservationPending.current.has(queuedReplayKey);
+                    if (replayingQueuedReceipt) {
+                        flushPageObservation(queuedReplayKey);
+                    }
                     if (
                         (tool === "workspace_form_action" || tool === "workspace_page_control" || (destination && (tool === "workspace_open" || tool === "workspace_canvas_create" || tool === "drama_open_view" || tool === "drama_project_create"))) &&
-                        ownsCurrentRun
+                        ownsCurrentRun &&
+                        !replayingQueuedReceipt
                     ) {
                         const { user, features, referralAvailable } = useUserStore.getState();
                         const route =
@@ -1321,15 +1408,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                         const reportPageObservation = (observation: { action: "inspect" | "locate" | "search" | "invoke" | "form" | "navigate"; message: string; controls?: Array<{ label: string; type: string; executable: boolean }> }) => {
                             const callId = typeof event.payload.callId === "string" ? event.payload.callId : "";
                             if (!callId) return;
-                            const key = `${run.id}:${callId}`;
-                            if (pageObservationInFlight.current.has(key)) return;
-                            pageObservationInFlight.current.add(key);
-                            void sendAgentPageObservation(run.id, { callId, ...observation })
-                                .then(() => pageObservationInFlight.current.delete(key))
-                                .catch((error: unknown) => {
-                                    pageObservationInFlight.current.delete(key);
-                                    recordNavigation(error instanceof ApiError && error.status === 400 ? `页面结果未被接受：${error.message}` : "页面结果回传失败，请重新读取当前页面");
-                                });
+                            queuePageObservation(run.id, callId, observation, recordNavigation);
                         };
                         if (!canUseCurrentPage) {
                             if (tool === "workspace_form_action") reportPageObservation({ action: "form", message: "页面或账号已切换，已跳过操作" });
@@ -1425,12 +1504,25 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         window.addEventListener("online", reconnect);
         window.addEventListener("focus", wake);
         document.addEventListener("visibilitychange", wake);
+        // 只靠 online/focus/visibilitychange 会漏掉一类断线：连接被对端静默回收（休眠、NAT 超时、切网），
+        // 此时既没有 online 事件、标签页也没切走，事件流会一直停在 disconnected。
+        // 定时重连把它兜住；重连成功后事件流会补发 run_snapshot，其中带着后端仍在等待的回执。
+        const timer = window.setInterval(reconnect, PAGE_OBSERVATION_RECONNECT_MS);
         return () => {
+            window.clearInterval(timer);
             window.removeEventListener("online", reconnect);
             window.removeEventListener("focus", wake);
             document.removeEventListener("visibilitychange", wake);
         };
     }, [run?.id, connectionStatus, conversationScope, accountScope, cloudMissing]);
+
+    // 连接一旦恢复（不管是重连还是页面重新上线），立刻补投排队中的页面回执：
+    // 后端只等有限时间，退避表走完可能已经来不及。
+    useEffect(() => {
+        if (connectionStatus === "connected") flushPendingPageObservations();
+        // flushPendingPageObservations 只读 ref，不需要进依赖。
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [connectionStatus]);
 
     // ---- 本机发送队列：读写、入队、插话 ----
     const updateOutbox = (conversationId: string, updater: (current: AgentOutbox) => AgentOutbox) => {

@@ -3,6 +3,10 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,7 +16,26 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-const cloudAgentPageObservationTimeout = 20 * time.Second
+// cloudAgentPageObservationTimeoutDefault 是等待浏览器回执的默认时长。
+// 运行时可用 CANVAS_PAGE_OBSERVATION_TIMEOUT_MS 覆盖（1s–10min）。
+const cloudAgentPageObservationTimeoutDefault = 20 * time.Second
+
+// cloudAgentPageObservationTimeout 返回当前生效的等待浏览器回执时长。
+// 变量而非常量，测试可临时覆盖，Service 也可按配置缓存。
+var cloudAgentPageObservationTimeout = cloudAgentPageObservationTimeoutFromEnv()
+
+func cloudAgentPageObservationTimeoutFromEnv() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("CANVAS_PAGE_OBSERVATION_TIMEOUT_MS"))
+	if raw == "" {
+		return cloudAgentPageObservationTimeoutDefault
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1000 || n > 600000 {
+		log.Printf("[Agent] 忽略无效的 CANVAS_PAGE_OBSERVATION_TIMEOUT_MS=%q，使用默认 %s", raw, cloudAgentPageObservationTimeoutDefault)
+		return cloudAgentPageObservationTimeoutDefault
+	}
+	return time.Duration(n) * time.Millisecond
+}
 
 type CloudAgentPageControl struct {
 	Label      string `json:"label"`
@@ -282,7 +305,8 @@ func (s *Service) expireCloudAgentPageObservation(run *model.CloudAgentExecution
 	if run == nil || state == nil || state.PendingPageObservation == nil {
 		return nil
 	}
-	message := "页面操作超过等待时间，未收到浏览器回执，未确认操作完成"
+	message := fmt.Sprintf("页面操作超过等待时间（%s），未收到浏览器回执，未确认操作完成", cloudAgentPageObservationTimeout.Round(time.Second))
+	timeoutMs := cloudAgentPageObservationTimeout.Milliseconds()
 	return s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, _ *repository.Repository) error {
 		if current.Status != "waiting_user" {
 			return nil
@@ -290,7 +314,7 @@ func (s *Service) expireCloudAgentPageObservation(run *model.CloudAgentExecution
 		current.Status = "failed"
 		current.FailureMessage = message
 		state.PendingPageObservation = nil
-		state.event(run.ID, "page_observation_timeout", map[string]any{"text": message, "reason": "browser_receipt_timeout"})
+		state.event(run.ID, "page_observation_timeout", map[string]any{"text": message, "reason": "browser_receipt_timeout", "timeoutMs": timeoutMs})
 		return cloudAgentSave(current, state)
 	})
 }
