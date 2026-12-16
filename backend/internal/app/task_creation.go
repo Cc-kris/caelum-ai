@@ -359,9 +359,15 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 // resolveTaskModelSelection 根据请求实际携带的模型选择决定路由方式。
 // 显式系统渠道和用户自定义渠道请求不能被全局前台模型开关误判；
 // 它们仍分别进入系统目录校验或自定义渠道的功能、能力与安全校验。
+//
+// 前台模型开关只决定「目录怎么展示」，不是准入条件：调用方（例如云 Agent）
+// 由自己的目录拿到 logicalModelId 后必须能继续下单，不能因为前台目录被切成
+// 系统渠道而判为「模型目录已更新」。因此显式 logicalModelId 优先于该开关。
 func (s *Service) resolveTaskModelSelection(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool) (*RoutedModel, map[string]any, error) {
 	customChannelTask := taskInputUsesCustomChannel(input)
-	if frontendEnabled && !taskInputUsesSystemChannel(input) && !customChannelTask {
+	useSystemChannel := !customChannelTask && taskInputUsesSystemChannel(input)
+	useLogicalModel := !customChannelTask && !useSystemChannel && (logicalModelID != "" || frontendEnabled)
+	if useLogicalModel {
 		if logicalModelID == "" {
 			return nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
 		}
