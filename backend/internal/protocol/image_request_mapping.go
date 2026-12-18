@@ -60,7 +60,7 @@ func completeCommonImageRequest(spec RequestSpec, operation ManifestOperation, r
 	}
 	// A raw adapter call has no saved presets available for conversion. Reject
 	// mismatched shapes instead of sending them under a standard API field.
-	if openAI && strings.Contains(request.AspectRatio, ":") && !manifestDeclaresImageField(operation, "size") || gemini && strings.Contains(request.AspectRatio, "x") && !manifestDeclaresImageField(operation, "generationConfig.imageConfig.aspectRatio") {
+	if strings.Contains(request.AspectRatio, ":") && openAI && !manifestDeclaresImageField(operation, "size") && !manifestConsumesImageValue(operation, "request.aspectRatio") || gemini && strings.Contains(request.AspectRatio, "x") && !manifestDeclaresImageField(operation, "generationConfig.imageConfig.aspectRatio") {
 		return RequestSpec{}, fmt.Errorf("图片参数 size 缺少目标接口的 %s 尺寸转换", encoding)
 	}
 	names := map[string]bool{}
@@ -78,7 +78,7 @@ func completeCommonImageRequest(spec RequestSpec, operation ManifestOperation, r
 				// to the model rather than adding a separate resolution field.
 				mapped[name] = request.AspectRatio == "" || request.AspectRatio == "auto" || strings.Contains(request.AspectRatio, "x")
 			case "size":
-				if request.AspectRatio != "" {
+				if request.AspectRatio != "" && !manifestConsumesImageValue(operation, "request.aspectRatio") {
 					mapped[name] = set("size", request.AspectRatio)
 				}
 			case "quality":
