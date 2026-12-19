@@ -181,9 +181,9 @@ func publicLogicalModelPriceTiers(cached cachedLogicalModel) []PublicLogicalMode
 				continue
 			}
 			selector := skuSelectorForTier(tier)
-			if parameters := route.CapabilitySpec.ImageParameters; parameters != nil {
+			if normalizeCapability(route.CapabilitySpec.Capability) == "image" {
 				selector = model.DecodeSKUSelector(tier.SelectorJSON)
-				if validateImageParameterPriceSelector(parameters, selector) != nil {
+				if validateImagePriceSelectorForSpec(route.CapabilitySpec, selector) != nil {
 					continue
 				}
 			}
@@ -249,11 +249,17 @@ func enabledLogicalRouteSpecs(routes []cachedLogicalRoute) []CapabilitySpec {
 // routes would otherwise advertise size tiers the public catalog cannot route.
 func capabilitySpecWithRoutePresets(spec CapabilitySpec, routes []CapabilitySpec) CapabilitySpec {
 	if spec.Capability == "image" {
+		hasContract := false
 		for _, route := range routes {
 			if route.ImageParameters != nil {
-				return effectiveImageParameterSpec(spec, routes)
+				hasContract = true
+				break
 			}
 		}
+		if hasContract {
+			return effectiveImageParameterSpec(spec, routes)
+		}
+		spec.Operations = effectiveImageOperations(spec.Operations, routes)
 	}
 	result := spec
 	result.Options = make(map[string]OptionConstraint, len(spec.Options))

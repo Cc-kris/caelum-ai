@@ -963,12 +963,12 @@ func (s *Service) channelModelPriceTierForBilling(channelModel model.ChannelMode
 		for index := range channelModel.PriceTiers {
 			tier := &channelModel.PriceTiers[index]
 			if tier.ID == priceTierID && tier.Enabled && tier.PriceConfigured {
-				if len(specs) > 0 && specs[0].ImageParameters != nil {
+				if len(specs) > 0 && normalizeCapability(specs[0].Capability) == "image" {
 					selector := model.DecodeSKUSelector(tier.SelectorJSON)
-					if err := validateImageParameterPriceSelector(specs[0].ImageParameters, selector); err != nil {
+					if err := validateImagePriceSelectorForSpec(specs[0], selector); err != nil {
 						return nil, err
 					}
-					if matched, _ := matchSKUSelector(selector, imagePriceSelectorForParameters(specs[0].ImageParameters, intent)); !matched {
+					if matched, _ := matchSKUSelector(selector, imagePriceSelectorForSpec(specs[0], intent)); !matched {
 						return nil, BadAuthRequest("价格档与实际图片参数不一致")
 					}
 				}

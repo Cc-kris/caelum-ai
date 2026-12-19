@@ -1,14 +1,82 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
 
 	"gorm.io/gorm"
 )
+
+func TestImagePriceTierCapabilitiesValidateOperationsAndLayerCount(t *testing.T) {
+	config := &ModelCapabilityConfig{
+		Version: 1,
+		Image: &ImageCapabilityConfig{
+			Parameters: []protocol.ImageParameter{{Name: "quality", Type: "string", Values: []any{"standard"}, Pricing: true}},
+			Size:       ImageSizeConfig{Parameter: "none"},
+			MaxOutputs: 1,
+			LayeredGeneration: ImageLayeringCapabilityConfig{
+				Supported:     true,
+				MinLayers:     3,
+				MaxLayers:     4,
+				DefaultLayers: 3,
+			},
+		},
+	}
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testTier := func(selector map[string]string) error {
+		return validateChannelModelTierCapabilities([]model.ChannelModelPriceTier{{Selector: selector}}, string(raw), "image", "")
+	}
+	if err := testTier(map[string]string{"operation": ImageOperationLayeredGeneration, ImageOptionLayerCount: "3", "quality": "standard"}); err != nil {
+		t.Fatalf("valid layered price tier rejected: %v", err)
+	}
+	if err := testTier(map[string]string{"operation": ImageOperationLayeredGeneration, ImageOptionLayerCount: "2", "quality": "standard"}); err == nil {
+		t.Fatal("out-of-range layered price tier accepted")
+	}
+	if err := testTier(map[string]string{"operation": ImageOperationImageToImage, "quality": "standard"}); err == nil {
+		t.Fatal("image-to-image tier accepted without reference image capability")
+	}
+}
+
+func TestImagePriceTierRoutingSkipsUnsupportedImageOperation(t *testing.T) {
+	config := &ModelCapabilityConfig{
+		Version: 1,
+		Image: &ImageCapabilityConfig{
+			Parameters: []protocol.ImageParameter{{Name: "quality", Type: "string", Values: []any{"standard"}, Pricing: true}},
+			Size:       ImageSizeConfig{Parameter: "none"},
+			MaxOutputs: 1,
+		},
+	}
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := CapabilitySpecFromModelCapabilityConfig(config, "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	channelModel := model.ChannelModel{
+		Capability:           "image",
+		CapabilityConfigJSON: string(raw),
+		PriceTiers: []model.ChannelModelPriceTier{{
+			ID:              "unsupported",
+			SelectorJSON:    `{"operation":"image_to_image"}`,
+			Enabled:         true,
+			PriceConfigured: true,
+		}},
+	}
+	intent := ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"quality": "standard"}}
+	if tier := channelModelPriceTierForIntent(channelModel, intent, spec); tier != nil {
+		t.Fatalf("unsupported image operation selected: %#v", tier)
+	}
+}
 
 func seedRepricingModels(t *testing.T) (*Service, *gorm.DB, *model.User) {
 	t.Helper()

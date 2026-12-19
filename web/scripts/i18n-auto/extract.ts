@@ -44,7 +44,7 @@ export interface Candidate {
     /** 模板文本段：仅入字典，实际改写由 templates 单元整段重建。 */
     templateOnly?: boolean;
     /** 自定义注入代码，缺省为 __t(JSON.stringify(text))。 */
-    code?: string;
+    code?: string | ((localName: string) => string);
 }
 export interface Protected {
     start: number;
@@ -306,6 +306,7 @@ function renderedLabelVariable(p: any, renderedNames: Set<string>, textFields: s
  * 返回上下文标签（用于报告），否则 null。
  */
 function renderedPosition(p: any, translatableAttrs: string[]): string | null {
+    if (!isRenderedExpressionValue(p)) return null;
     let cur = p.parentPath;
     while (cur) {
         const t = cur.node?.type;
@@ -327,6 +328,119 @@ function renderedPosition(p: any, translatableAttrs: string[]): string | null {
         cur = cur.parentPath;
     }
     return null;
+}
+
+/**
+ * JSX 表达式中的字符串只有在表达式结果本身是展示值时才可翻译。
+ * 条件测试、函数实参、对象/数组数据和模板插值都不是展示值。
+ */
+function isRenderedExpressionValue(p: any): boolean {
+    let cur = p;
+    while (cur?.parentPath) {
+        const parent = cur.parentPath.node;
+        const child = cur.node;
+        if (parent?.type === "JSXExpressionContainer") return parent.expression === child;
+        if (["ParenthesizedExpression", "TSAsExpression", "TSTypeAssertion", "TypeCastExpression"].includes(parent?.type)) {
+            if (parent.expression !== child) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (parent?.type === "ConditionalExpression") {
+            if (parent.test === child) return false;
+            if (parent.consequent !== child && parent.alternate !== child) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (parent?.type === "LogicalExpression") {
+            if (parent.right !== child) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (parent?.type === "BinaryExpression") {
+            if (parent.operator !== "+" || (parent.left !== child && parent.right !== child)) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        return false;
+    }
+    return false;
+}
+
+interface StringOptionLabelSite {
+    start: number;
+    end: number;
+    parameter: string;
+    sourceText: string;
+    translated: boolean;
+}
+
+/** Find safe string-option maps where one callback value feeds both value and label. */
+function stringOptionLabelSites(declarationPath: any, initializer: any): StringOptionLabelSite[] {
+    if (declarationPath.parentPath?.node?.kind !== "const") return [];
+    if (!initializer?.elements?.length || !initializer.elements.every((item: any) => item?.type === "StringLiteral")) return [];
+    const firstText = initializer.elements.find((item: any) => hasCJK(item.value))?.value;
+    if (!firstText) return [];
+
+    const name = declarationPath.node.id?.name;
+    const binding = name ? declarationPath.scope.getBinding?.(name) : null;
+    if (!binding || !binding.referencePaths.length) return [];
+
+    const sites: StringOptionLabelSite[] = [];
+    let safeReferenceCount = 0;
+    for (const reference of binding.referencePaths) {
+        const member = reference.parentPath;
+        if (
+            member?.node?.type === "MemberExpression" &&
+            member.node.object === reference.node &&
+            member.node.computed &&
+            member.node.property?.type === "NumericLiteral" &&
+            Number.isInteger(member.node.property.value) &&
+            member.node.property.value >= 0 &&
+            member.node.property.value < initializer.elements.length
+        ) {
+            safeReferenceCount += 1;
+            continue;
+        }
+        const call = member?.parentPath;
+        const callback = call?.node?.arguments?.[0];
+        if (
+            member?.node?.type !== "MemberExpression" ||
+            member.node.computed ||
+            member.node.object !== reference.node ||
+            member.node.property?.name !== "map" ||
+            call?.node?.type !== "CallExpression" ||
+            call.node.callee !== member.node ||
+            call.node.arguments.length !== 1 ||
+            !callback ||
+            callback.type !== "ArrowFunctionExpression" ||
+            callback.params.length !== 1 ||
+            callback.params[0]?.type !== "Identifier" ||
+            callback.body?.type !== "ObjectExpression"
+        ) {
+            return [];
+        }
+
+        const containerPath = call.parentPath;
+        const attributePath = containerPath?.parentPath;
+        if (containerPath?.node?.type !== "JSXExpressionContainer" || attributePath?.node?.type !== "JSXAttribute" || attributePath.node.name?.name !== "options") {
+            return [];
+        }
+
+        const properties = callback.body.properties;
+        if (properties.length !== 2 || properties.some((property: any) => property?.type !== "ObjectProperty" || property.computed)) return [];
+        const valueProperty = properties.find((property: any) => (property.key?.name ?? property.key?.value) === "value");
+        const labelProperty = properties.find((property: any) => (property.key?.name ?? property.key?.value) === "label");
+        const parameter = callback.params[0].name;
+        if (valueProperty?.value?.type !== "Identifier" || valueProperty.value.name !== parameter) return [];
+        const labelValue = labelProperty?.value;
+        const translated =
+            labelValue?.type === "CallExpression" && ["__t", "t", "i18nT"].includes(labelValue.callee?.name) && labelValue.arguments.length === 1 && labelValue.arguments[0]?.type === "Identifier" && labelValue.arguments[0].name === parameter;
+        if (!(labelValue?.type === "Identifier" && labelValue.name === parameter) && !translated) return [];
+
+        sites.push({ start: labelValue.start, end: labelValue.end, parameter, sourceText: normalizeText(firstText), translated });
+        safeReferenceCount += 1;
+    }
+    return sites.length > 0 && safeReferenceCount === binding.referencePaths.length ? sites : [];
 }
 
 /**
@@ -455,10 +569,10 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
     const protect = (node: any, reason: string) => {
         protectedItems.push({ start: node.start, end: node.end, reason, text: source.slice(node.start, node.end), line: at(node.start).line });
     };
-    const add = (start: number, end: number, text: string, context: string, templateOnly = false) => {
+    const add = (start: number, end: number, text: string, context: string, templateOnly = false, code?: Candidate["code"]) => {
         const pos = at(start);
         // templateOnly：文本段由 templates 单元负责整段重建，此处只登记键、不单独占编辑区间。
-        candidates.push({ text, key: autoKeyOf(text), start, end, context, line: pos.line, column: pos.column, templateOnly });
+        candidates.push({ text, key: autoKeyOf(text), start, end, context, line: pos.line, column: pos.column, templateOnly, code });
     };
 
     // ---- 扩展覆盖：模块级常量集合被 JSX 渲染时，其中的静态文案也属于 UI 通道 ----
@@ -469,6 +583,9 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
     const collectionOwner = new Map<any, string>();
     const jsxRenderedNames = new Set<string>();
     const optionTableNames = new Set<string>();
+    const displayOnlyOptionOwners = new Set<string>();
+    const optionValueCandidateOwners = new Set<string>();
+    const optionLabelUses: Array<{ owner: string; site: StringOptionLabelSite }> = [];
     // 预扫描：收集"在比较运算里出现过的标识符"（===/!==/==/!=）。
     // 通道 G 需要靠它排除源→目标映射变量：`const sourceLabel = x === "系统插件" ? "系统插件" : …`
     // 若把分支字面量改写为 __t("系统插件")，比较侧仍是原文，语义会瞬间改变（英文下永不相等）。
@@ -508,6 +625,14 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 通道 B（扩展）：任何作用域的**数组**常量，只要该名字确实出现在 JSX 渲染子树中。
             //   对象常量（如 { status, label } 数据表）仍只在通道 A 下覆盖，避免把字段整体当文案。
             const renderedArray = !named && jsxRenderedNames.has(idNode.name) && init.type === "ArrayExpression";
+            const optionSites = renderedArray ? stringOptionLabelSites(p, init) : [];
+            if (optionSites.length) {
+                displayOnlyOptionOwners.add(idNode.name);
+                if (optionSites.some((site) => !site.translated)) optionValueCandidateOwners.add(idNode.name);
+                for (const site of optionSites) {
+                    if (!site.translated) optionLabelUses.push({ owner: idNode.name, site });
+                }
+            }
             // 通道 C（扩展）：模块级**选项表/标签页配置**——数组元素全是对象，且每个元素同时
             // 具备「视觉文案字段」(label/hint/choices/placeholder…) 与「逻辑字段」(value/id/key)。
             // 这类表常放在 .ts 里（如 previs-optics 的画幅选项、电商类型配置），JSX 侧只读取
@@ -615,6 +740,10 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             walk(init);
         },
     });
+
+    for (const { owner, site } of optionLabelUses) {
+        add(site.start, site.end, site.sourceText, "jsx-rendered-option-label:" + owner, false, (localName) => `${localName}(${site.parameter})`);
+    }
 
     traverseAst(ast, {
         JSXText(p: any) {
@@ -740,7 +869,10 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 只改值不改结构：字面量本身位于数组/对象字面量内，替换成 __t("…") 仍是合法表达式。
             const owner = collectionOwner.get(node);
             if (owner && (jsxRenderedNames.has(owner) || optionTableNames.has(owner))) {
-                add(node.start, node.end, normalized, "jsx-rendered-collection:" + owner);
+                if (!displayOnlyOptionOwners.has(owner) || optionValueCandidateOwners.has(owner)) {
+                    const end = displayOnlyOptionOwners.has(owner) ? node.start : node.end;
+                    add(node.start, end, normalized, "jsx-rendered-collection:" + owner);
+                }
                 return;
             }
             // ---- 新增通道 3（#102）：被 JSX 渲染的展示标签变量中的条件/逻辑分支 ----
@@ -966,6 +1098,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
     if (!analysis.candidates.length) return { code: source, changed: false };
     const localName = options.localName ?? "__t";
     const runtime = options.runtime ?? "/src/i18n/generated-auto/runtime.ts";
+    const candidateCode = (candidate: Candidate) => (typeof candidate.code === "function" ? candidate.code(localName) : (candidate.code ?? localName + "(" + JSON.stringify(candidate.text) + ")"));
     const ms = new (loadDeps().MagicString)(source);
     // 区间治理：整句 JSX 文本可能包含内层表达式产生的候选，MagicString 不允许重叠编辑。
     // 按 start 升序、区间长的优先；被包含的子区间直接丢弃（已由整句覆盖）。
@@ -978,7 +1111,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
     const rewriteExpr = (text: string, base: number, endPos: number, self: TemplateUnit) => {
         const innerTpl = tplUnits.filter((t) => t !== self && t.start >= base && t.end <= endPos).sort((a, b) => a.start - b.start);
         const inner = analysis.candidates.filter((c) => !c.templateOnly && c.start >= base && c.end <= endPos && !innerTpl.some((t) => c.start >= t.start && c.start < t.end)).sort((a, b) => a.start - b.start);
-        const pieces = [...innerTpl.map((t) => ({ start: t.start, end: t.end, code: buildTemplate(t) })), ...inner.map((c) => ({ start: c.start, end: c.end, code: localName + "(" + JSON.stringify(c.text) + ")" }))].sort((a, b) => a.start - b.start);
+        const pieces = [...innerTpl.map((t) => ({ start: t.start, end: t.end, code: buildTemplate(t) })), ...inner.map((c) => ({ start: c.start, end: c.end, code: candidateCode(c) }))].sort((a, b) => a.start - b.start);
         if (!pieces.length) return text;
         let out = "";
         let at2 = base;
@@ -1031,7 +1164,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
             ms.overwrite(unit.start, unit.end, "`" + body + "`");
             continue;
         }
-        const call = `${localName}(${JSON.stringify(c.text)})`;
+        const call = candidateCode(c);
         // jsx-text / attr（裸字符串值）需要包成表达式容器；attr-expr 已在容器内，直接替换字面量。
         // jsx-expr / jsx-rendered-collection 本身就是表达式位置（数组元素、条件分支、表达式容器内），只替换字面量。
         const needsBraces = c.context === "jsx-text" || (c.context.startsWith("attr:") && !c.context.startsWith("attr-expr:"));

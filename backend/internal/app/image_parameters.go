@@ -587,7 +587,10 @@ func applyImageParameterValues(config *providerConfig, profile *ImageCapabilityC
 
 func imagePriceSelectorForParameters(parameters []protocol.ImageParameter, intent ModelRequestIntent) map[string]string {
 	selector := map[string]string{"operation": "text_to_image"}
-	if intent.Inputs["image"] > 0 {
+	operation := normalizeCapabilityValue(intent.Operation)
+	if operation == ImageOperationLayeredGeneration || operation == ImageOperationDecomposition {
+		selector["operation"] = operation
+	} else if intent.Inputs["image"] > 0 {
 		selector["operation"] = "image_to_image"
 	}
 	for _, p := range parameters {
@@ -596,6 +599,61 @@ func imagePriceSelectorForParameters(parameters []protocol.ImageParameter, inten
 		}
 	}
 	return selector
+}
+
+func validateImageOperationSelector(operations []string, selector map[string]string) error {
+	operation := strings.ToLower(strings.TrimSpace(selector["operation"]))
+	if operation == "" || operation == "*" || len(operations) == 0 {
+		return nil
+	}
+	if operation == "image" {
+		if containsCapabilityString(operations, ImageOperationTextToImage) || containsCapabilityString(operations, ImageOperationImageToImage) {
+			return nil
+		}
+	} else if containsCapabilityString(operations, operation) {
+		return nil
+	}
+	return BadAuthRequest("价格档生成方式不受模型能力支持：" + operation)
+}
+
+func normalizeImagePriceSelector(selector map[string]string) {
+	if strings.EqualFold(strings.TrimSpace(selector["operation"]), "image") {
+		// 存量价格档的 image 表示任意图片生成方式，迁移为通配条件后仍能命中
+		// 当前的 text_to_image / image_to_image 价格选择器。
+		selector["operation"] = "*"
+	}
+}
+
+func validateImageProtocolPriceSelector(parameters []protocol.ImageParameter, selector map[string]string) error {
+	protocolSelector := make(map[string]string, len(selector))
+	for name, value := range selector {
+		if name != ImageOptionLayerCount {
+			protocolSelector[name] = value
+		}
+	}
+	if err := validateImageParameterPriceSelector(parameters, protocolSelector); err != nil {
+		return err
+	}
+	for name, value := range protocolSelector {
+		selector[name] = value
+	}
+	return nil
+}
+
+func validateImagePriceSelectorForSpec(spec CapabilitySpec, selector map[string]string) error {
+	normalizeImagePriceSelector(selector)
+	if spec.ImageParameters != nil {
+		if err := validateImageProtocolPriceSelector(spec.ImageParameters, selector); err != nil {
+			return err
+		}
+	}
+	if value := strings.TrimSpace(selector[ImageOptionLayerCount]); value != "" && value != "*" {
+		constraint, exists := spec.Options[ImageOptionLayerCount]
+		if !exists || !matchOptionConstraint(ImageOptionLayerCount, constraint, value) {
+			return BadAuthRequest("价格档图层数不在当前图片模型支持范围内")
+		}
+	}
+	return validateImageOperationSelector(spec.Operations, selector)
 }
 
 func imagePriceParametersForChannel(channelModel model.ChannelModel, specs ...CapabilitySpec) []protocol.ImageParameter {
@@ -609,6 +667,13 @@ func imagePriceParametersForChannel(channelModel model.ChannelModel, specs ...Ca
 	return nil
 }
 
+func imagePriceSelectorForSpec(spec CapabilitySpec, intent ModelRequestIntent) map[string]string {
+	if spec.ImageParameters != nil {
+		return imagePriceSelectorForParameters(spec.ImageParameters, intent)
+	}
+	return skuSelectorForIntent(intent)
+}
+
 // Read projection follows live route declarations. Explicit omissions in a new
 // frontend schema remain omissions; a legacy snapshot imports available fields
 // once. The saved route graph and administrator restrictions remain untouched.
@@ -616,6 +681,7 @@ func effectiveImageParameterSpec(spec CapabilitySpec, routes []CapabilitySpec) C
 	if spec.Capability != "image" {
 		return spec
 	}
+	spec.Operations = effectiveImageOperations(spec.Operations, routes)
 	sources := map[string]protocol.ImageParameter{}
 	conflicts := map[string]bool{}
 	order := []string{}
@@ -724,22 +790,58 @@ func effectiveImageParameterSpec(spec CapabilitySpec, routes []CapabilitySpec) C
 	if _, ok := result.Options["size"]; !ok {
 		result.ImageSize = nil
 	}
-	// 存量前台模型未声明生成方式（早期版本不维护 operations），
-	// 由线路共同支持的操作补齐，避免规格为空与线路白名单冲突导致无法保存。
-	if len(result.Operations) == 0 {
-		shared := make([]string, 0, 2)
+	result.Operations = effectiveImageOperations(result.Operations, routes)
+	return result
+}
+
+func effectiveImageOperations(operations []string, routes []CapabilitySpec) []string {
+	appendUnique := func(result []string, operation string) []string {
+		if operation == "" || containsCapabilityString(result, operation) {
+			return result
+		}
+		return append(result, operation)
+	}
+	routeSupports := func(route CapabilitySpec, operation string) bool {
+		if len(route.Operations) == 0 {
+			return true
+		}
+		return imageCapabilityOperationSupported(route, operation)
+	}
+	if len(operations) == 0 {
+		result := make([]string, 0, 2)
 		for _, operation := range []string{ImageOperationTextToImage, ImageOperationImageToImage} {
-			all := len(routes) > 0
+			if len(routes) == 0 {
+				continue
+			}
+			all := true
 			for _, route := range routes {
-				all = all && containsCapabilityString(route.Operations, operation)
+				all = all && routeSupports(route, operation)
 			}
 			if all {
-				shared = append(shared, operation)
+				result = appendUnique(result, operation)
 			}
 		}
-		if len(shared) > 0 {
-			result.Operations = shared
+		return result
+	}
+	result := make([]string, 0, len(operations)+1)
+	for _, raw := range operations {
+		operation := normalizeCapabilityValue(raw)
+		if operation == "image" {
+			for _, candidate := range []string{ImageOperationTextToImage, ImageOperationImageToImage} {
+				if len(routes) == 0 {
+					result = appendUnique(result, candidate)
+					continue
+				}
+				for _, route := range routes {
+					if routeSupports(route, candidate) {
+						result = appendUnique(result, candidate)
+						break
+					}
+				}
+			}
+			continue
 		}
+		result = appendUnique(result, operation)
 	}
 	return result
 }

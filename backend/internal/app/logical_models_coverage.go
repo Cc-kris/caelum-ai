@@ -9,6 +9,9 @@ import (
 
 // 前台模型只声明供应线路真实提供的总目录；组合是否可承接仍由匿名 capabilityProfiles 按 OR 语义判断。
 func validateProductSpecWithinRoutes(product CapabilitySpec, routeSpecs []CapabilitySpec) error {
+	if normalizeCapability(product.Capability) == "image" {
+		product.Operations = effectiveImageOperations(product.Operations, routeSpecs)
+	}
 	for _, routeSpec := range routeSpecs {
 		if normalizeCapability(routeSpec.Capability) != normalizeCapability(product.Capability) {
 			return BadAuthRequest("供应线路能力类型与前台模型不一致")
@@ -29,7 +32,15 @@ func validateProductSpecWithinRoutes(product CapabilitySpec, routeSpecs []Capabi
 		for _, operation := range product.Operations {
 			supported := false
 			for _, routeSpec := range routeSpecs {
-				if len(routeSpec.Operations) == 0 || containsCapabilityString(routeSpec.Operations, operation) {
+				routeSupports := len(routeSpec.Operations) == 0
+				if !routeSupports {
+					if normalizeCapability(product.Capability) == "image" {
+						routeSupports = imageCapabilityOperationSupported(routeSpec, operation)
+					} else {
+						routeSupports = containsCapabilityString(routeSpec.Operations, operation)
+					}
+				}
+				if routeSupports {
 					supported = true
 					break
 				}

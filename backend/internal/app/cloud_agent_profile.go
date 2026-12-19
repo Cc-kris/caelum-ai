@@ -196,6 +196,17 @@ func (s *Service) UpdateCloudAgentProfile(userID string, req AgentProfileRequest
 	}
 	content := strings.TrimSpace(req.Content)
 	budget := normalizeAgentProfileBudget(req.Budget)
+	if budget == nil {
+		// Profile and budget are edited independently by the client. An omitted
+		// budget preserves the current layer value, while revision CAS prevents a
+		// concurrent budget update from being overwritten by this read-modify-write.
+		current, err := s.repo.AgentProfile(userID, req.Scope, projectID, canvasID)
+		if err == nil {
+			budget = parseAgentProfileBudget(current.BudgetJSON)
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return AgentProfileView{}, err
+		}
+	}
 	profile := &model.AgentProfile{
 		ID: newID(), UserID: userID, Scope: req.Scope, ProjectID: projectID, CanvasID: canvasID,
 		Content: content, BudgetJSON: agentProfileBudgetJSON(budget), Revision: 1,

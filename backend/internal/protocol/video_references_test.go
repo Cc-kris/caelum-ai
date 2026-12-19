@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -53,6 +54,95 @@ func TestIndexedVideoReferenceSlots(t *testing.T) {
 	delete(body, "ref_image_0")
 	if _, err := rule.Bind(request, &spec); err == nil || !strings.Contains(err.Error(), "ref_image_0") {
 		t.Fatalf("gap in indexed keys was accepted: %v", err)
+	}
+}
+
+func TestSeedanceVideosCompatibleBindsModelSpecificImageSlots(t *testing.T) {
+	adapter := officialPackageAdapter(t, "seedance-videos-compatible.yingce-plugin", "seedance-videos-compatible")
+	images := []MediaReference{
+		{ID: "scene", URL: "https://cdn.example/scene.png", Order: 2},
+		{ID: "actor", URL: "https://cdn.example/actor.png", Order: 1},
+	}
+	for _, test := range []struct {
+		model, field  string
+		want          []any
+		first, second string
+	}{
+		{
+			model: "seedance2.0-fast-ci-j", field: "image_urls",
+			want:  []any{"https://cdn.example/actor.png", "https://cdn.example/scene.png"},
+			first: "actor", second: "scene",
+		},
+		{
+			model: "seedance2.0-mini", field: "images",
+			want:  []any{"https://cdn.example/scene.png", "https://cdn.example/actor.png"},
+			first: "scene", second: "actor",
+		},
+	} {
+		t.Run(test.model, func(t *testing.T) {
+			request := GenerationRequest{
+				Model: test.model, Prompt: "参考图1和参考图2", InterfaceType: "seedance-videos-compatible",
+				Images: images,
+			}
+			spec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := manifestTestBody(t, spec)
+			got, ok := body[test.field].([]any)
+			if !ok || !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("wire %s = %#v, want %#v", test.field, body[test.field], test.want)
+			}
+			otherField := "images"
+			if test.field == "images" {
+				otherField = "image_urls"
+			}
+			if body[otherField] != nil {
+				t.Fatalf("unexpected wire field %s = %#v", otherField, body[otherField])
+			}
+			bound, err := adapter.Metadata().VideoReferences.Bind(request, &spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bound.Tokens[test.first] != "参考图1" || bound.Tokens[test.second] != "参考图2" {
+				t.Fatalf("bound slots = %#v, want %s at slot 1 and %s at slot 2", bound.Tokens, test.first, test.second)
+			}
+			if test.model == "seedance2.0-fast-ci-j" {
+				duplicateBody := make(map[string]any, len(body)+1)
+				for key, value := range body {
+					duplicateBody[key] = value
+				}
+				duplicateBody["images"] = got
+				duplicateSpec := spec
+				duplicateSpec.Body = duplicateBody
+				if _, err := adapter.Metadata().VideoReferences.Bind(request, &duplicateSpec); err == nil {
+					t.Fatal("ambiguous duplicate image fields were accepted")
+				}
+			}
+		})
+	}
+}
+
+func TestMultipartVideoReferenceSlotsKeepHistoricalFileOrder(t *testing.T) {
+	rule := VideoReferenceContract{Layout: "multipart-references", Token: "参考图{n}"}
+	request := GenerationRequest{
+		Prompt: "参考图1和参考图2",
+		Images: []MediaReference{
+			{ID: "actor", URL: "https://cdn.example/actor.png"},
+			{ID: "scene", URL: "https://cdn.example/scene.png"},
+		},
+	}
+	spec := RequestSpec{
+		ContentType: "multipart/form-data",
+		Body:        map[string]any{"prompt": request.Prompt},
+		Files: []RequestFilePart{
+			{Name: "input_reference", Reference: MediaReference{ID: "actor", URL: "https://cdn.example/actor.png"}},
+			{Name: "input_reference[]", Reference: MediaReference{ID: "scene", URL: "https://cdn.example/scene.png"}},
+		},
+	}
+	bound, err := rule.Bind(request, &spec)
+	if err != nil || bound.Tokens["actor"] != "参考图1" || bound.Tokens["scene"] != "参考图2" {
+		t.Fatalf("historical multipart slots = %#v, %v", bound.Tokens, err)
 	}
 }
 

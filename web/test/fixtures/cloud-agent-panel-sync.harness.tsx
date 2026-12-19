@@ -56,6 +56,7 @@ const sendInputs: Array<Record<string, any>> = [];
 let sendFailure: Error | undefined;
 let capabilitiesOverride: (() => Promise<unknown>) | undefined;
 let sendOverride: (() => Promise<{ run: AgentRun }>) | undefined;
+let profileOverride: ((options: { projectId?: string; canvasId?: string }) => Promise<any>) | undefined;
 // 新建画布首次保存前服务端没有这块画布：偏好要等 prepareCanvasForCloudAction 落库后才读得到。
 let draftCanvasUntilPrepared = false;
 let canvasPrepared = false;
@@ -68,6 +69,7 @@ let header: Record<string, any>;
 let conversationUI: Record<string, any>;
 let historyUI: Record<string, any>;
 let controls: Record<string, any>;
+let settingsUI: Record<string, any>;
 let modelPicker: { value: string; onChange: (model: string) => void };
 const silent = () => {};
 mock.module("file-saver", () => ({ saveAs: silent }));
@@ -89,9 +91,10 @@ mock.module("antd", () => ({
 }));
 mock.module("@/services/api/agent", () => ({
     ...agent,
-    getAgentProfile: async () => {
+    getAgentProfile: async (options: { projectId?: string; canvasId?: string }) => {
         cloudCalls.push("profile");
         if (draftCanvasUntilPrepared && !canvasPrepared) throw new Error("画布不存在或尚未保存到服务端，请先完成画布同步");
+        if (profileOverride) return profileOverride(options);
         return { revision: "profile", hash: "hash", layers: [] };
     },
     getAgentCapabilities: async () => (capabilitiesOverride ? capabilitiesOverride() : { permissionModes: ["request_approval"], skills: true }),
@@ -234,7 +237,7 @@ mock.module("@/components/canvas/canvas-cloud-agent-panel-parts", () => ({
 }));
 mock.module("@/components/canvas/canvas-agent-skill-library-modal", () => ({ CanvasAgentSkillLibraryModal: () => null }));
 mock.module("@/components/skills/skill-recommendations-modal", () => ({ SkillRecommendationsModal: () => null }));
-mock.module("@/components/canvas/canvas-cloud-agent-settings", () => ({ CanvasCloudAgentSettings: () => null, agentPermissionLabel: (mode: string) => mode }));
+mock.module("@/components/canvas/canvas-cloud-agent-settings", () => ({ CanvasCloudAgentSettings: (props: any) => ((settingsUI = props), null), agentPermissionLabel: (mode: string) => mode }));
 mock.module("@/components/canvas/canvas-cloud-agent-composer", () => ({ AgentContextChip: () => null }));
 mock.module("@/services/cloud-agent-outbox", () => ({ loadCloudAgentOutbox: async () => null, saveCloudAgentOutbox: async () => {}, clearCloudAgentOutbox: async () => {} }));
 mock.module("@/components/canvas/canvas-cloud-agent-connectors", () => ({ AgentConnectorsBar: () => null }));
@@ -468,6 +471,66 @@ test("草稿画布落库前跳过对话目录，首条消息先保存画布并�
         expect(sendInputs[0]?.profileRevision).toBe("profile");
         expect(generated).toBe(0);
     } finally {
+        await mounted.close();
+    }
+});
+
+test("首次发送读取有效预算，画布、项目和账号切换会清除旧预算草稿", async () => {
+    let releaseInitialProfile: ((value: any) => void) | undefined;
+    let profileCalls = 0;
+    const savedProfile = {
+        revision: "profile-shared-canvas",
+        hash: "hash-shared-canvas",
+        layers: [{ scope: "canvas", canvasId: "shared-canvas", content: "", revision: 1, hash: "hash", budget: { maxCredits: 725, maxGenerationTasks: 4, maxVideoSeconds: 35 } }],
+    };
+    profileOverride = async ({ canvasId }) => {
+        profileCalls += 1;
+        if (profileCalls === 1) return new Promise((resolve) => (releaseInitialProfile = resolve));
+        if (canvasId === "shared-canvas") return savedProfile;
+        return { revision: `profile-${canvasId}`, hash: `hash-${canvasId}`, layers: [] };
+    };
+    const initial = chat("budget-target-switch", makeRun("first"));
+    const mounted = await mount(initial, [initial]);
+    try {
+        await act(async () => composer.onPromptChange("用已保存预算发送"));
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sendInputs[0]?.budget).toEqual({ maxCredits: 725, maxGenerationTasks: 4, maxVideoSeconds: 35 });
+        await act(async () => header.onSettings());
+        await settle();
+        expect(settingsUI.maxCredits).toBe("725");
+        await act(async () => settingsUI.onMaxCreditsChange("999"));
+        expect(settingsUI.maxCredits).toBe("999");
+        await act(async () => {
+            useGlobalAgentStore.getState().setCanvas({ canvasId: "empty-budget-canvas", hasCloudRevision: true, nodeCount: 0, selectedNodeIds: [], references: [] });
+            await settle();
+        });
+        expect(settingsUI.maxCredits).toBe("200");
+        expect(settingsUI.profileView?.layers).toEqual([]);
+        await act(async () => {
+            releaseInitialProfile?.({ revision: "stale-profile", hash: "stale-hash", layers: [{ scope: "canvas", canvasId: "shared-canvas", content: "", revision: 1, hash: "stale-hash", budget: { maxCredits: 990 } }] });
+            await settle();
+        });
+        expect(settingsUI.maxCredits).toBe("200");
+        expect(settingsUI.profileView?.layers).toEqual([]);
+        await act(async () => settingsUI.onMaxCreditsChange("888"));
+        await act(async () => {
+            useGlobalAgentStore.getState().setCanvas({ canvasId: "empty-budget-canvas", domainProjectId: "new-project", hasCloudRevision: true, nodeCount: 0, selectedNodeIds: [], references: [] });
+            await settle();
+        });
+        expect(settingsUI.maxCredits).toBe("200");
+        await act(async () => settingsUI.onMaxCreditsChange("777"));
+        await act(async () => {
+            setActiveUserScope("other-user");
+            useUserStore.setState({ user: { id: "other-user", username: "other", displayName: "other", role: "user", status: "active" } });
+            await settle();
+        });
+        expect(settingsUI.maxCredits).toBe("200");
+    } finally {
+        releaseInitialProfile?.({ revision: "stale-profile", hash: "stale-hash", layers: [] });
+        profileOverride = undefined;
         await mounted.close();
     }
 });

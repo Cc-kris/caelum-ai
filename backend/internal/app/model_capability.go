@@ -626,18 +626,7 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 			spec.Options["transparentBackground"] = boolValues(false)
 		}
 		spec.Options["count"] = numericRange(1, float64(image.MaxOutputs), 1)
-		// 操作名必须与前台/适配层使用的 image operation 契约一致：
-		// 文生图恒可用，能接收参考图时才有图生图。
-		spec.Operations = append(spec.Operations, ImageOperationTextToImage)
-		if image.References.MaxImages > 0 {
-			spec.Operations = append(spec.Operations, ImageOperationImageToImage)
-		}
-		if image.LayeredGeneration.Supported {
-			spec.Operations = append(spec.Operations, ImageOperationLayeredGeneration)
-		}
-		if image.LayerDecomposition.Supported {
-			spec.Operations = append(spec.Operations, ImageOperationDecomposition)
-		}
+		spec.Operations = imageOperationsForCapability(image)
 		if image.Parameters != nil {
 			spec.Options = imageParameterConstraints(image.Parameters)
 			spec.ImageParameters = publicImageParameters(image.Parameters)
@@ -691,6 +680,23 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 		return spec, BadAuthRequest("未知模型能力类型")
 	}
 	return spec, nil
+}
+
+func imageOperationsForCapability(image *ImageCapabilityConfig) []string {
+	if image == nil {
+		return nil
+	}
+	operations := []string{ImageOperationTextToImage}
+	if image.References.MaxImages > 0 {
+		operations = append(operations, ImageOperationImageToImage)
+	}
+	if image.LayeredGeneration.Supported {
+		operations = append(operations, ImageOperationLayeredGeneration)
+	}
+	if image.LayerDecomposition.Supported && image.References.MaxImages > 0 {
+		operations = append(operations, ImageOperationDecomposition)
+	}
+	return operations
 }
 
 // imageSizeOptionConstraint 保留可见的标准尺寸/比例，同时用 * 表示允许自定义。

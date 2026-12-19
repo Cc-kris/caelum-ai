@@ -34,6 +34,7 @@ type AgentSettingsProps = {
     profileLoading: boolean;
     profileSaving: boolean;
     profileError?: string;
+    profileContextKey: string;
     projectId?: string;
     /** 空字符串表示当前未绑定画布。 */
     canvasId: string;
@@ -114,12 +115,12 @@ export function CanvasCloudAgentSettings(props: AgentSettingsProps) {
             </header>
 
             {section === "home" ? <SettingsHome props={props} theme={theme} onOpen={setSection} /> : null}
-            {section === "profile" ? <ProfileWorkspace props={props} theme={theme} /> : null}
+            {section === "profile" ? <ProfileWorkspace key={props.profileContextKey} props={props} theme={theme} /> : null}
             {section === "memories" ? <MemoriesWorkspace /> : null}
             {section === "skills" ? <SkillsWorkspace props={props} theme={theme} tab={skillTab} onTabChange={setSkillTab} /> : null}
             {section === "mcp" ? <McpWorkspace tab={mcpTab} onTabChange={setMcpTab} /> : null}
             {section === "context" ? <ContextWorkspace props={props} theme={theme} /> : null}
-            {section === "budget" ? <BudgetWorkspace props={props} theme={theme} /> : null}
+            {section === "budget" ? <BudgetWorkspace key={props.profileContextKey} props={props} theme={theme} /> : null}
         </div>
     );
 }
@@ -559,7 +560,7 @@ function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: C
     const tasks = budgetDraftValue(props.maxGenerationTasks);
     const seconds = budgetDraftValue(props.maxVideoSeconds);
     const invalid = !(credits > 0 && credits <= 1000000) || !(tasks >= 0 && Number.isInteger(tasks)) || !(seconds >= 0 && Number.isInteger(seconds));
-    const canSave = !invalid && !saving && !props.profileLoading;
+    const canSave = !invalid && !saving && !props.profileLoading && Boolean(props.profileView);
     useEffect(() => {
         setError("");
         setNotice("");

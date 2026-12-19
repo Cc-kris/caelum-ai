@@ -62,6 +62,47 @@ func TestImageParameterResolutionCanonicalizesDeclaredCasing(t *testing.T) {
 	}
 }
 
+func TestImagePriceSelectorPreservesLayeringOperations(t *testing.T) {
+	parameters := []protocol.ImageParameter{{Name: "quality", Type: "string", Values: []any{"standard"}, Default: "standard", Pricing: true}}
+	for _, operation := range []string{ImageOperationLayeredGeneration, ImageOperationDecomposition} {
+		t.Run(operation, func(t *testing.T) {
+			selector := imagePriceSelectorForParameters(parameters, ModelRequestIntent{
+				Capability: "image",
+				Operation:  operation,
+				Options:    map[string]any{"quality": "standard"},
+			})
+			if selector["operation"] != operation {
+				t.Fatalf("operation selector = %v, want %s", selector, operation)
+			}
+		})
+	}
+}
+
+func TestImagePriceSelectorMigratesLegacyOperationAndValidatesLayerCount(t *testing.T) {
+	minimum, maximum, step := 3.0, 4.0, 1.0
+	spec := CapabilitySpec{
+		Version:         1,
+		Capability:      "image",
+		Operations:      []string{ImageOperationTextToImage, ImageOperationLayeredGeneration},
+		ImageParameters: []protocol.ImageParameter{{Name: "quality", Type: "string", Values: []any{"standard"}, Pricing: true}},
+		Options: map[string]OptionConstraint{
+			"quality":             {Values: []any{"standard"}},
+			ImageOptionLayerCount: {Min: &minimum, Max: &maximum, Step: &step},
+		},
+	}
+	selector := map[string]string{"operation": "image", "quality": "standard", ImageOptionLayerCount: "3"}
+	if err := validateImagePriceSelectorForSpec(spec, selector); err != nil {
+		t.Fatal(err)
+	}
+	if selector["operation"] != "*" {
+		t.Fatalf("legacy operation was not migrated: %v", selector)
+	}
+	selector[ImageOptionLayerCount] = "2"
+	if err := validateImagePriceSelectorForSpec(spec, selector); err == nil {
+		t.Fatal("out-of-range layer count accepted")
+	}
+}
+
 func TestImageParameterRatioUsesDeclaredPixelPreset(t *testing.T) {
 	profile := DefaultModelCapabilityConfigForModel("openai-image", "GPT Image 2.5")
 	profile.Image.Parameters = []protocol.ImageParameter{{

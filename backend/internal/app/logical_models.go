@@ -578,17 +578,15 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 		// Rebuild labels, types and pricing eligibility from current routes. The
 		// frontend may restrict values, but cannot invent provider capabilities.
 		reconciled := effectiveImageParameterSpec(req.CapabilitySpec, structuralRouteSpecs)
-		if reconciled.ImageParameters != nil {
-			if err := validateProductSpecWithinRoutes(req.CapabilitySpec, structuralRouteSpecs); err != nil {
-				return nil, nil, nil, false, err
-			}
-			req.CapabilitySpec = reconciled
-			encodedSpec, encodeErr := json.Marshal(reconciled)
-			if encodeErr != nil {
-				return nil, nil, nil, false, encodeErr
-			}
-			revision.CapabilitySpecJSON = string(encodedSpec)
+		if err := validateProductSpecWithinRoutes(reconciled, structuralRouteSpecs); err != nil {
+			return nil, nil, nil, false, err
 		}
+		req.CapabilitySpec = reconciled
+		encodedSpec, encodeErr := json.Marshal(reconciled)
+		if encodeErr != nil {
+			return nil, nil, nil, false, encodeErr
+		}
+		revision.CapabilitySpecJSON = string(encodedSpec)
 	}
 	// 停用必须始终可执行，便于管理员立即阻止失效线路继续对外服务；重新启用时再强校验结构能力和计费可用性。
 	if req.Enabled {

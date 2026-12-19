@@ -206,10 +206,14 @@ func validateBatchSelectorCapability(selector map[string]string, capability stri
 		case capability == "text":
 			operations = []string{"text_generation"}
 		case capability == "image" && config != nil && config.Image != nil:
-			operations = []string{"text_to_image"}
-			if config.Image.References.MaxImages > 0 {
-				operations = append(operations, "image_to_image")
+			spec, err := CapabilitySpecFromModelCapabilityConfig(config, capability)
+			if err != nil {
+				return err
 			}
+			if err := validateImagePriceSelectorForSpec(spec, selector); err != nil {
+				return err
+			}
+			operations = spec.Operations
 		case capability == "video" && config != nil && config.Video != nil:
 			operations = config.Video.Operations
 		}

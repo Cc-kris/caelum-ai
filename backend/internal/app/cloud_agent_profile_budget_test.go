@@ -84,3 +84,24 @@ func TestCloudAgentProfileBudgetWithoutTextLayerKeepsContentHash(t *testing.T) {
 		t.Fatalf("snapshot with budget rejected: %v", err)
 	}
 }
+
+func TestCloudAgentProfileTextUpdatePreservesBudget(t *testing.T) {
+	s, projectID, canvasID := cloudAgentProfileFixture(t)
+	initial := saveAgentProfileForTest(t, s, "user", AgentProfileRequest{
+		Scope: model.AgentProfileScopeCanvas, CanvasID: canvasID, Content: "原偏好", Revision: 0,
+		Budget: &AgentBudget{MaxCredits: 475, MaxGenerationTasks: 7, MaxVideoSeconds: 42},
+	})
+	layer := initial.Layers[0]
+	if layer.Scope != model.AgentProfileScopeCanvas {
+		t.Fatalf("expected canvas layer after user layer: %+v", initial.Layers)
+	}
+
+	updated := saveAgentProfileForTest(t, s, "user", AgentProfileRequest{
+		Scope: model.AgentProfileScopeCanvas, ProjectID: projectID, CanvasID: canvasID,
+		Content: "更新偏好", Revision: layer.Revision,
+	})
+	saved := updated.Layers[len(updated.Layers)-1]
+	if saved.Content != "更新偏好" || saved.Budget == nil || saved.Budget.MaxCredits != 475 || saved.Budget.MaxGenerationTasks != 7 || saved.Budget.MaxVideoSeconds != 42 {
+		t.Fatalf("text update did not preserve the existing budget: %+v", saved)
+	}
+}

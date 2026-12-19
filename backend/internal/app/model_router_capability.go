@@ -358,9 +358,9 @@ func MatchCapability(spec CapabilitySpec, intent ModelRequestIntent) CapabilityM
 		explicitOperation = ""
 	}
 	if operation := explicitOperation; operation != "" {
-		if operation == ImageOperationLayeredGeneration && !containsNormalized(spec.Operations, operation) {
+		if operation == ImageOperationLayeredGeneration && !imageCapabilityOperationSupported(spec, operation) {
 			addIssue("operation", "operation", "当前图片模型未启用分层生成")
-		} else if len(spec.Operations) > 0 && !containsNormalized(spec.Operations, operation) {
+		} else if len(spec.Operations) > 0 && !imageCapabilityOperationSupported(spec, operation) {
 			addIssue("operation", "operation", "不支持操作 "+intent.Operation)
 		}
 	}
@@ -400,6 +400,24 @@ func MatchCapability(spec CapabilitySpec, intent ModelRequestIntent) CapabilityM
 		}
 	}
 	return CapabilityMatch{Matched: len(reasons) == 0, Reasons: reasons, Issues: issues}
+}
+
+func imageCapabilityOperationSupported(spec CapabilitySpec, operation string) bool {
+	operation = normalizeCapabilityValue(operation)
+	if containsNormalized(spec.Operations, operation) {
+		return true
+	}
+	if spec.Capability != "image" || !containsNormalized(spec.Operations, "image") {
+		return false
+	}
+	switch operation {
+	case ImageOperationTextToImage:
+		return true
+	case ImageOperationImageToImage:
+		return spec.Inputs["image"].Max > 0
+	default:
+		return false
+	}
 }
 
 func optionConstraintAllowed(constraint OptionConstraint) any {
