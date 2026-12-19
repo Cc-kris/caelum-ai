@@ -1642,6 +1642,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     };
     const pauseOutbox = (reason: AgentOutboxPauseReason, detail?: string) => updateOutbox(conversationScope, (current) => pauseAgentOutbox(current, reason, detail));
     const currentRunSettings = (): AgentRunSettings => ({
+        budgetOverride: budgetTargetRef.current === profileContextKey && budgetDirty.current,
         model: selectedModel,
         permissionMode,
         reasoningMode,
@@ -1676,7 +1677,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             ...(presentation?.requiresVision ? { requiresVision: true } : {}),
             ...target,
             ...(target.canvasId === canvasId ? liveFocusSnapshot(extras) : { focusNodeIds: [], focusNodeOmittedCount: 0 }),
-            settings: { ...currentRunSettings(), budgetOverride: budgetTargetRef.current === profileContextKey && budgetDirty.current },
+            settings: currentRunSettings(),
             status: "queued",
             createdAt: new Date().toISOString(),
         };
@@ -1913,7 +1914,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         let outboxReleased = false;
         let bubbleId: string | undefined;
         let settings = outboxItem ? outboxItem.settings : currentRunSettings();
-        const budgetWasDirty = outboxItem ? outboxItem.settings.budgetOverride === true : budgetTargetRef.current === profileContextKey && budgetDirty.current;
+        const budgetWasDirty = settings.budgetOverride === true;
         try {
             const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
             if (options?.requiresVision && !effectiveModel) throw new Error("当前没有配置支持图片输入的文本模型，请在模型能力设置中为一个文本模型开启图片输入后重试");
