@@ -396,6 +396,10 @@ async function openUnifiedWorkbench(cdp, label) {
 }
 
 /** 使用当前产品流程从预设库加入一个真实道具，不依赖旧版快捷菜单。 */
+function entityRowExpression(name) {
+    return `[...document.querySelectorAll(".pv-entity-row")].find((row) => row.querySelector(".pv-entity-row__name")?.textContent?.trim() === ${JSON.stringify(name)})`;
+}
+
 async function addProp(cdp, name, label) {
     if (!(await cdp.click('[aria-label="场景对象列表"]'))) throw new Error(`${label}: 场景对象列表 button not clickable`);
     if (!(await cdp.click('[aria-label="添加到场景"]'))) throw new Error(`${label}: 添加到场景 button not clickable`);
@@ -409,7 +413,7 @@ async function addProp(cdp, name, label) {
 
     const confirmLabel = `加入「${name}」`;
     if (!(await cdp.clickText(confirmLabel, ".previs-add-dialog__footer button"))) throw new Error(`${label}: ${confirmLabel} button not clickable`);
-    if (!(await cdp.poll(`!!document.querySelector(${JSON.stringify(`[aria-label="删除 ${name}"]`)})`, `${label} prop row`, 20000))) throw new Error(`${label}: ${name} row did not appear`);
+    if (!(await cdp.poll(`!!(${entityRowExpression(name)})`, `${label} prop row`, 20000))) throw new Error(`${label}: ${name} row did not appear`);
 }
 
 async function smokeWorkbench(cdp, baseUrl) {
@@ -496,12 +500,12 @@ async function smokeWorkbench(cdp, baseUrl) {
     assert(await cdp.poll(`document.querySelectorAll('.previs-sequencer').length === 0`, "layout hides sequencer", 10000), "A7b 回到摆场模式隐藏时间轴");
 
     await addProp(cdp, "沙发", "A");
-    const propAppeared = await cdp.poll(`!!document.querySelector('[aria-label="删除 沙发"]')`, "prop row", 20000);
+    const propAppeared = await cdp.poll(`!!(${entityRowExpression("沙发")})`, "prop row", 20000);
     assert(propAppeared, "A10 added prop appears in object list");
 
     const undone = await cdp.click('[aria-label="撤销"]');
     if (!undone) throw new Error("A: 撤销 button not clickable");
-    const propGone = await cdp.poll(`!document.querySelector('[aria-label="删除 沙发"]')`, "prop removed by undo", 20000);
+    const propGone = await cdp.poll(`!(${entityRowExpression("沙发")})`, "prop removed by undo", 20000);
     assert(propGone, "A11 Undo removes the added prop");
 
     // 场景结束前必须真实关闭：下一个场景要重新导航，不能靠忽略 beforeunload 绕过未保存态。
@@ -531,7 +535,7 @@ async function localModel(cdp, baseUrl) {
     if (!opened) throw new Error("B: toggle-workbench not clickable");
     await openUnifiedWorkbench(cdp, "B");
 
-    const rowReady = await cdp.poll(`!!document.querySelector('[aria-label="删除 本地模型 repro triangle"]')`, "model row", 30000);
+    const rowReady = await cdp.poll(`!!(${entityRowExpression("本地模型 repro triangle")})`, "model row", 30000);
     assert(rowReady, "B2 local model row present in object list");
     const hasCanvas = await cdp.poll(`(() => { const c = document.querySelector('.previs-viewport-shell canvas'); return !!c && c.clientWidth > 0; })()`, "canvas", 40000);
     assert(hasCanvas, "B3 real canvas present");
@@ -630,10 +634,10 @@ async function deleteWhileLoading(cdp, baseUrl) {
         await openUnifiedWorkbench(cdp, "D");
         if (!(await cdp.click('[aria-label="场景对象列表"]'))) throw new Error("D: 场景对象列表 button not clickable");
 
-        const rowReady = await cdp.poll(`!!document.querySelector('[aria-label="删除 本地模型 repro triangle"]')`, "model row", 30000);
+        const rowReady = await cdp.poll(`!!(${entityRowExpression("本地模型 repro triangle")})`, "model row", 30000);
         assert(rowReady, "D1 model row present while load still in flight");
 
-        const deleted = await cdp.click('[aria-label="删除 本地模型 repro triangle"]');
+        const deleted = await cdp.clickPoint(`${entityRowExpression("本地模型 repro triangle")}?.querySelector(".pv-entity-row__del")`, "D: delete local model");
         if (!deleted) throw new Error("D: delete button not clickable");
         const gone = await cdp.poll(`!(document.body.innerText || "").includes('本地模型 repro triangle')`, "name removed", 20000);
         assert(gone, "D2 object removed while its load was in flight");
