@@ -115,6 +115,7 @@ async function launchChrome(chromePath, cdpPort, profileDir) {
         "--no-first-run",
         "--no-default-browser-check",
         "--window-size=1440,1000",
+        "--lang=zh-CN",
         // 保留 WebGL：不要 --disable-gpu。SwiftShader 提供确定性软件渲染。
         "--enable-unsafe-swiftshader",
         "--use-angle=swiftshader",
@@ -239,14 +240,6 @@ async function connectCdp(cdpPort) {
         });
     };
 
-    await send("Runtime.enable");
-    await send("Page.enable");
-    await send("Log.enable");
-    await send("Network.enable");
-    // 场景 G 从 Resource Timing 里取 Vite 预构建依赖的真实 URL，才能拿到页面正在用的同一模块实例。
-    // 浏览器默认只记 250 条，开发模式下应用启动加载的源码模块就能占满，之后的 three / r3f 不会被记录。
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(10000);" });
-
     const evaluate = async (expression) => {
         const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
         if (r.exceptionDetails) {
@@ -254,6 +247,19 @@ async function connectCdp(cdpPort) {
         }
         return r.result.value;
     };
+
+    await send("Runtime.enable");
+    await send("Page.enable");
+    await send("Log.enable");
+    await send("Network.enable");
+    await send("Emulation.setLocaleOverride", { locale: "zh-CN" });
+    await send("Network.setUserAgentOverride", {
+        userAgent: await evaluate("navigator.userAgent"),
+        acceptLanguage: "zh-CN,zh;q=0.9",
+    });
+    // 场景 G 从 Resource Timing 里取 Vite 预构建依赖的真实 URL，才能拿到页面正在用的同一模块实例。
+    // 浏览器默认只记 250 条，开发模式下应用启动加载的源码模块就能占满，之后的 three / r3f 不会被记录。
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(10000);" });
 
     const poll = async (expression, label, timeout = 15000, interval = 250) => {
         const deadline = Date.now() + timeout;
