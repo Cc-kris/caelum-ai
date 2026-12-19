@@ -462,7 +462,10 @@ async function smokeWorkbench(cdp, baseUrl) {
             label: button.getAttribute('aria-label'),
         } : null;
     })()`);
-    if (!tooltipMode) throw new Error(`A: 适配全部对象 dock button disappeared; width=${await cdp.evaluate("innerWidth")} toolbar=${await cdp.evaluate(`JSON.stringify([...document.querySelectorAll("[aria-label*=\'世界引擎视口工具\']")].map((x)=>({tag:x.tagName,role:x.getAttribute("role"),text:x.innerText.slice(0,100)})))`)}`);
+    if (!tooltipMode)
+        throw new Error(
+            `A: 适配全部对象 dock button disappeared; width=${await cdp.evaluate("innerWidth")} toolbar=${await cdp.evaluate(`JSON.stringify([...document.querySelectorAll("[aria-label*=\'世界引擎视口工具\']")].map((x)=>({tag:x.tagName,role:x.getAttribute("role"),text:x.innerText.slice(0,100)})))`)}`,
+        );
     if (tooltipMode.nativeTitle) {
         // 窄屏/触控模式下产品有意使用原生 title，避免自定义浮层被可滚动 dock 裁切。
         assert(tooltipMode.title.includes("适配全部对象") && tooltipMode.label.includes("适配全部对象"), "A5b native Tooltip fallback names the actual control", JSON.stringify(tooltipMode));
