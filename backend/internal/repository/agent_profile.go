@@ -35,7 +35,7 @@ func (r *Repository) SaveAgentProfile(profile *model.AgentProfile, expectedRevis
 		}
 		profile.ID, profile.Revision, profile.CreatedAt = current.ID, current.Revision+1, current.CreatedAt
 		result := tx.Model(&model.AgentProfile{}).Where("id = ? AND revision = ?", current.ID, current.Revision).Updates(map[string]any{
-			"content": profile.Content, "revision": profile.Revision, "hash": profile.Hash, "updated_at": profile.UpdatedAt,
+			"content": profile.Content, "budget_json": profile.BudgetJSON, "revision": profile.Revision, "hash": profile.Hash, "updated_at": profile.UpdatedAt,
 		})
 		if result.Error != nil {
 			return result.Error

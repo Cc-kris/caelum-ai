@@ -122,7 +122,7 @@ func TestLayeredGenerationRouteKeepsLayerCountOutOfProtocolImageParameters(t *te
 	spec := CapabilitySpec{
 		Version:    1,
 		Capability: "image",
-		Operations: []string{"image", ImageOperationLayeredGeneration},
+		Operations: []string{ImageOperationTextToImage, ImageOperationLayeredGeneration},
 		ImageParameters: []protocol.ImageParameter{{
 			Name:   "size",
 			Type:   "string",

@@ -351,7 +351,13 @@ func MatchCapability(spec CapabilitySpec, intent ModelRequestIntent) CapabilityM
 	if normalizeCapability(intent.Capability) != normalizeCapability(spec.Capability) {
 		addIssue("capability", "capability", "能力类型不匹配")
 	}
-	if operation := normalizeCapabilityValue(intent.Operation); operation != "" {
+	// 历史任务把 operation 直接写成能力名（image/video/...），等价于“未指定操作”，
+	// 由 inputs 约束与实际参考图数量决定走向；只有显式操作名才逐项比对白名单。
+	explicitOperation := normalizeCapabilityValue(intent.Operation)
+	if explicitOperation == normalizeCapability(spec.Capability) {
+		explicitOperation = ""
+	}
+	if operation := explicitOperation; operation != "" {
 		if operation == ImageOperationLayeredGeneration && !containsNormalized(spec.Operations, operation) {
 			addIssue("operation", "operation", "当前图片模型未启用分层生成")
 		} else if len(spec.Operations) > 0 && !containsNormalized(spec.Operations, operation) {

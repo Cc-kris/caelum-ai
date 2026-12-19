@@ -1,5 +1,5 @@
 import { useSkillLibraryAccess } from "@/lib/skill-access";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Checkbox, Input } from "antd";
 import { ArrowLeft, BookMarked, Check, ChevronRight, Cpu, Gauge, LockKeyhole, Search, ShieldCheck, Sparkles, Wrench, Blocks, CirclePlay, X } from "lucide-react";
 
@@ -10,7 +10,7 @@ import { LEGACY_TEXT_THINKING_CONFIG, resolveThinkingLevel, thinkingLevelsFor } 
 import { Switch } from "@/components/ui/base/switch";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import AgentMemoryPane from "@/pages/settings/agent-memory-pane";
-import type { AgentPermissionMode, AgentProfileLayer, AgentProfileScope, AgentProfileView, AgentReasoningMode } from "@/services/api/agent";
+import type { AgentBudget, AgentPermissionMode, AgentProfileLayer, AgentProfileScope, AgentProfileView, AgentReasoningMode } from "@/services/api/agent";
 import type { Skill, SkillAgentMode } from "@/services/api/skills";
 import type { AiConfig } from "@/stores/use-config-store";
 
@@ -38,7 +38,9 @@ type AgentSettingsProps = {
     /** 空字符串表示当前未绑定画布。 */
     canvasId: string;
     onReloadProfile: () => Promise<void>;
-    onSaveProfile: (input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; revision: number }) => Promise<AgentProfileView>;
+    onSaveProfile: (input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; budget?: AgentBudget; revision: number }) => Promise<AgentProfileView>;
+    /** 保存到画布（或未绑定画布时用户）层的预算上限；revision 冲突时由调用方决定是否重试。 */
+    onSaveBudget: (budget: AgentBudget) => Promise<AgentProfileView>;
     contextScope: AgentContextKey[];
     nodeCount: number | null;
     installedSkills: Skill[];
@@ -544,7 +546,38 @@ function ContextWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
     );
 }
 
+function budgetDraftValue(value: string) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : NaN;
+}
+
 function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: CanvasTheme }) {
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+    const credits = budgetDraftValue(props.maxCredits);
+    const tasks = budgetDraftValue(props.maxGenerationTasks);
+    const seconds = budgetDraftValue(props.maxVideoSeconds);
+    const invalid = !(credits > 0 && credits <= 1000000) || !(tasks >= 0 && Number.isInteger(tasks)) || !(seconds >= 0 && Number.isInteger(seconds));
+    const canSave = !invalid && !saving && !props.profileLoading;
+    useEffect(() => {
+        setError("");
+        setNotice("");
+    }, [props.maxCredits, props.maxGenerationTasks, props.maxVideoSeconds]);
+    const save = async () => {
+        if (!canSave) return;
+        setSaving(true);
+        setError("");
+        setNotice("");
+        try {
+            const result = await props.onSaveBudget({ maxCredits: credits, maxGenerationTasks: tasks, maxVideoSeconds: seconds });
+            if (result) setNotice("已保存，下次打开面板和每次新运行都会用这组预算");
+        } catch (cause) {
+            setError(cause instanceof Error ? cause.message : String(cause));
+        } finally {
+            setSaving(false);
+        }
+    };
     return (
         <div className="thin-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
             <div className="rounded-xl p-4" style={{ background: theme.node.fill }}>
@@ -554,6 +587,12 @@ function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: C
             <BudgetInput label="积分上限" hint="必填且大于 0；所有步骤累计" value={props.maxCredits} onChange={props.onMaxCreditsChange} theme={theme} />
             <BudgetInput label="生成任务上限" hint="0 表示不限；只读模式不执行生成" value={props.maxGenerationTasks} onChange={props.onMaxGenerationTasksChange} theme={theme} />
             <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />
+            <div className="flex items-center justify-between gap-3">
+                <span className="text-[var(--fs-label)] leading-4 opacity-45">保存后只影响下一次新运行。正在运行的 Agent 会固定原快照。</span>
+                <Button type="primary" onClick={() => void save()} loading={saving} disabled={!canSave}>保存</Button>
+            </div>
+            {error ? <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#d66b6b1f", color: "#d66b6b" }}>{error}</div> : null}
+            {notice && !error ? <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#53b36b1f", color: "#53b36b" }}>{notice}</div> : null}
         </div>
     );
 }

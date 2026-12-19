@@ -20,11 +20,18 @@ export type AgentMediaSettings = {
 };
 export type AgentProfileScope = "user" | "project" | "canvas";
 
+export type AgentBudget = {
+    maxCredits: number;
+    maxGenerationTasks?: number;
+    maxVideoSeconds?: number;
+};
+
 export type AgentProfileLayer = {
     scope: AgentProfileScope;
     projectId?: string;
     canvasId?: string;
     content: string;
+    budget?: AgentBudget;
     revision: number;
     hash: string;
 };
@@ -250,7 +257,7 @@ export function getAgentProfile(options: { projectId?: string; canvasId?: string
     return http.get<AgentProfileView>(`/agent/profile${query ? `?${query}` : ""}`, { timeout: 15_000 });
 }
 
-export function updateAgentProfile(input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; revision: number }) {
+export function updateAgentProfile(input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; budget?: AgentBudget; revision: number }) {
     return http.patch<AgentProfileView>("/agent/profile", input, { timeout: 15_000 });
 }
 

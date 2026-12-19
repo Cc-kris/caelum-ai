@@ -143,7 +143,7 @@ func TestPluginRuntimeRefreshesExistingOfficialPackageDocumentation(t *testing.T
 
 func TestSeedanceUpgradeRetainsInstalledRelease(t *testing.T) {
 	const id = "seedance-videos-compatible"
-	const deployedDigest = "2bc5fec854424a598d818c8bcd362aef93a37f714d35dd24a1777b8480b125f1"
+	const deployedDigest = "ff86e8ab8c255e52ba3cb5dba48fc1c8c67a4b6bc3090814bbdcedba5521ba8b"
 	for _, test := range []struct{ fixture, digest, status string }{
 		{"seedance-2.0.1", "1d875310d9ccffdbe7272a452761d3f5e268c3719cdff643298cc24146c5ac91", "disabled"},
 		{"seedance-2.0.1-v1.8.7.2", "a95060565059b023c3d0d413bb746bc777f2056b4cc3b7b2a14e953bdcc8baa3", "enabled"},
@@ -165,7 +165,7 @@ func TestSeedanceUpgradeRetainsInstalledRelease(t *testing.T) {
 					t.Fatal(err)
 				}
 				installed := current.plugins[id]
-				if installed.Status != test.status || installed.Metadata.Version != "2.0.2" || installed.SHA256 != deployedDigest {
+				if installed.Status != test.status || installed.Metadata.Version != "2.0.4" || installed.SHA256 != deployedDigest {
 					t.Fatalf("installed %s@%s (%s), status %q", id, installed.Metadata.Version, installed.SHA256, installed.Status)
 				}
 				if _, err := current.verifiedRequestManifest(id, requestPackageVersion{Version: "2.0.1", SHA256: test.digest}, test.status == "enabled"); err != nil {

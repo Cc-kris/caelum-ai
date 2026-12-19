@@ -56,19 +56,22 @@ func TestIndexedVideoReferenceSlots(t *testing.T) {
 	}
 }
 
+// 上游网关只接受 JSON，参考图必须走 body.image_urls 数组（multipart 一律 400）。
 func TestOpenAIVideoReferenceModes(t *testing.T) {
 	adapter := officialPackageAdapter(t, "openai-videos.yingce-plugin", "newapi")
-	images := []MediaReference{{ID: "image-b", URL: "same.png", Order: 2}, {ID: "image-a", URL: "same.png", Order: 1}}
+	images := []MediaReference{
+		{ID: "image-b", URL: "https://cdn.example.com/b.png", Order: 2},
+		{ID: "image-a", URL: "https://cdn.example.com/a.png", Order: 1},
+	}
 	for _, entry := range []struct {
 		operation string
 		count     int
-		field     string
 		invalid   bool
 	}{
-		{"text_to_video", 0, "", false}, {"text_to_video", 1, "", true},
-		{"", 1, "input_reference", false}, {"image_to_video", 1, "input_reference", false},
-		{"", 2, "", true}, {"image_to_video", 2, "", true},
-		{"reference_to_video", 1, "input_reference", false}, {"reference_to_video", 2, "input_reference[]", false},
+		{"text_to_video", 0, false}, {"text_to_video", 1, true},
+		{"", 1, false}, {"image_to_video", 1, false},
+		{"", 2, true}, {"image_to_video", 2, true},
+		{"reference_to_video", 1, false}, {"reference_to_video", 2, false},
 	} {
 		request := GenerationRequest{Model: "video", Prompt: "prompt", Operation: entry.operation, Images: images[:entry.count]}
 		spec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request})
@@ -78,13 +81,25 @@ func TestOpenAIVideoReferenceModes(t *testing.T) {
 		if entry.invalid {
 			continue
 		}
-		if len(spec.Files) != entry.count {
-			t.Fatalf("expected %d multipart parts, got %d", entry.count, len(spec.Files))
+		if spec.ContentType != "application/json" || len(spec.Files) != 0 {
+			t.Fatalf("operation %q count %d: contentType=%q files=%d, want JSON without parts",
+				entry.operation, entry.count, spec.ContentType, len(spec.Files))
 		}
-		for index, part := range spec.Files {
-			wantID := images[entry.count-1-index].ID
-			if part.Name != entry.field || part.Reference.ID != wantID {
-				t.Errorf("part %d = %s, %s; want %s, %s", index, part.Name, part.Reference.ID, entry.field, wantID)
+		body := manifestTestBody(t, spec)
+		want := make([]any, 0, entry.count)
+		for index := entry.count - 1; index >= 0; index-- {
+			want = append(want, images[index].URL)
+		}
+		got, _ := body["image_urls"].([]any)
+		if entry.count == 0 && body["image_urls"] == nil {
+			continue
+		}
+		if len(got) != len(want) {
+			t.Fatalf("operation %q: image_urls = %#v, want %#v", entry.operation, body["image_urls"], want)
+		}
+		for index := range want {
+			if got[index] != want[index] {
+				t.Errorf("operation %q: image_urls[%d] = %#v, want %#v", entry.operation, index, got[index], want[index])
 			}
 		}
 	}

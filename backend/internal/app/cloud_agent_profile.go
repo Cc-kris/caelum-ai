@@ -3,7 +3,9 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -19,20 +21,29 @@ import (
 const cloudAgentProfileMaxRunes = 12000
 
 type AgentProfileRequest struct {
-	Scope     string `json:"scope"`
-	ProjectID string `json:"projectId,omitempty"`
-	CanvasID  string `json:"canvasId,omitempty"`
-	Content   string `json:"content"`
-	Revision  int64  `json:"revision"`
+	Scope     string       `json:"scope"`
+	ProjectID string       `json:"projectId,omitempty"`
+	CanvasID  string       `json:"canvasId,omitempty"`
+	Content   string       `json:"content"`
+	Budget    *AgentBudget `json:"budget,omitempty"`
+	Revision  int64        `json:"revision"`
+}
+
+// AgentBudget 是用户为每轮 Agent 运行设置的预算上限；nil 表示该层未设置。
+type AgentBudget struct {
+	MaxCredits         float64 `json:"maxCredits"`
+	MaxGenerationTasks int     `json:"maxGenerationTasks,omitempty"`
+	MaxVideoSeconds    int     `json:"maxVideoSeconds,omitempty"`
 }
 
 type AgentProfileLayer struct {
-	Scope     string `json:"scope"`
-	ProjectID string `json:"projectId,omitempty"`
-	CanvasID  string `json:"canvasId,omitempty"`
-	Content   string `json:"content"`
-	Revision  int64  `json:"revision"`
-	Hash      string `json:"hash"`
+	Scope     string       `json:"scope"`
+	ProjectID string       `json:"projectId,omitempty"`
+	CanvasID  string       `json:"canvasId,omitempty"`
+	Content   string       `json:"content"`
+	Budget    *AgentBudget `json:"budget,omitempty"`
+	Revision  int64        `json:"revision"`
+	Hash      string       `json:"hash"`
 }
 
 type AgentProfileView struct {
@@ -53,7 +64,62 @@ func validateAgentProfileContent(content string) error {
 	return nil
 }
 
+func validateAgentProfileBudget(budget *AgentBudget) error {
+	if budget == nil {
+		return nil
+	}
+	if math.IsNaN(budget.MaxCredits) || math.IsInf(budget.MaxCredits, 0) || budget.MaxCredits <= 0 || budget.MaxCredits > 1000000 {
+		return BadAuthRequest("本轮积分上限必须大于 0 且不超过 1000000")
+	}
+	if budget.MaxGenerationTasks < 0 || budget.MaxVideoSeconds < 0 {
+		return BadAuthRequest("生成任务和视频秒数预算不能为负数")
+	}
+	return nil
+}
+
+// normalizeAgentProfileBudget 复制一份预算用于写入，避免调用方复用同一指针后被改。
+func normalizeAgentProfileBudget(budget *AgentBudget) *AgentBudget {
+	if budget == nil {
+		return nil
+	}
+	copyBudget := *budget
+	return &copyBudget
+}
+
+func agentProfileBudgetJSON(budget *AgentBudget) string {
+	if budget == nil {
+		return ""
+	}
+	raw, err := json.Marshal(budget)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+func parseAgentProfileBudget(raw string) *AgentBudget {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var budget AgentBudget
+	if json.Unmarshal([]byte(raw), &budget) != nil {
+		return nil
+	}
+	return &budget
+}
+
+// agentProfileContentHash 把偏好文本与预算合成在校验域里，预算变化也会改变 revision。
+func agentProfileContentHash(content string, budget *AgentBudget) string {
+	if budget == nil {
+		return agentProfileHash(content)
+	}
+	return agentProfileHash(content + "\x00budget:" + agentProfileBudgetJSON(budget))
+}
+
 func validateAgentProfileScope(req AgentProfileRequest) error {
+	if err := validateAgentProfileBudget(req.Budget); err != nil {
+		return err
+	}
 	if req.Scope != model.AgentProfileScopeUser && req.Scope != model.AgentProfileScopeProject && req.Scope != model.AgentProfileScopeCanvas {
 		return BadAuthRequest("无效的 Agent 偏好作用域")
 	}
@@ -129,9 +195,11 @@ func (s *Service) UpdateCloudAgentProfile(userID string, req AgentProfileRequest
 		canvasID = ""
 	}
 	content := strings.TrimSpace(req.Content)
+	budget := normalizeAgentProfileBudget(req.Budget)
 	profile := &model.AgentProfile{
 		ID: newID(), UserID: userID, Scope: req.Scope, ProjectID: projectID, CanvasID: canvasID,
-		Content: content, Revision: 1, Hash: agentProfileHash(content), UpdatedAt: time.Now(),
+		Content: content, BudgetJSON: agentProfileBudgetJSON(budget), Revision: 1,
+		Hash: agentProfileContentHash(content, budget), UpdatedAt: time.Now(),
 	}
 	if err := s.repo.SaveAgentProfile(profile, req.Revision); err != nil {
 		if errors.Is(err, repository.ErrTaskStateConflict) {
@@ -184,7 +252,11 @@ func (s *Service) cloudAgentProfileView(userID, projectID, canvasID string) (Age
 		if profile == nil {
 			return
 		}
-		layers = append(layers, AgentProfileLayer{Scope: scope, ProjectID: profile.ProjectID, CanvasID: profile.CanvasID, Content: profile.Content, Revision: profile.Revision, Hash: profile.Hash})
+		budget := parseAgentProfileBudget(profile.BudgetJSON)
+		if budget != nil && normalizeAgentProfileBudget(budget) != nil {
+			budget = normalizeAgentProfileBudget(budget)
+		}
+		layers = append(layers, AgentProfileLayer{Scope: scope, ProjectID: profile.ProjectID, CanvasID: profile.CanvasID, Content: profile.Content, Budget: budget, Revision: profile.Revision, Hash: profile.Hash})
 	}
 	user, err := s.repo.AgentProfile(userID, model.AgentProfileScopeUser, "", "")
 	if err == nil {
@@ -262,7 +334,7 @@ func validateCloudAgentProfileSnapshot(profile cloudAgentProfileSnapshot, policy
 				return errors.New("Agent runtime canvas profile scope is invalid")
 			}
 		}
-		if err := validateAgentProfileContent(layer.Content); err != nil || layer.Hash != agentProfileHash(layer.Content) {
+		if err := validateAgentProfileContent(layer.Content); err != nil || validateAgentProfileBudget(layer.Budget) != nil || layer.Hash != agentProfileContentHash(layer.Content, layer.Budget) {
 			return errors.New("Agent runtime profile content is invalid")
 		}
 		seen[layer.Scope], last = true, position

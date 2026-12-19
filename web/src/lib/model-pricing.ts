@@ -72,7 +72,7 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
     const timeBased = tokenTiers.some((tier) => tier.tokenPriceRules?.length);
     return (
         [
-            fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
+            fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分/次") : "",
             perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
             tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, compactTokenUnit ? "/M Token" : capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}${timeBased ? " · 分时" : ""}` : "",
         ]

@@ -192,6 +192,9 @@ type cloudAgentMediaArgs struct {
 	VideoStartFrameNodeID      string                              `json:"videoStartFrameNodeId"`
 	VideoEndFrameNodeID        string                              `json:"videoEndFrameNodeId"`
 	SnapshotHash               string                              `json:"snapshotHash"`
+	// ApprovedSpec 保存审批中用户已批准过的规格。编辑审批时用户改的是规格而不是
+	// 画布，依赖校验必须按已批准规格回放，否则新规格会被误判成画布冲突。
+	ApprovedSpec               *cloudAgentMediaApprovedSpec        `json:"approvedSpec,omitempty"`
 	NodeID                     string                              `json:"nodeId"`
 	Title                      string                              `json:"title"`
 	SourceNodeID               string                              `json:"sourceNodeId"`
@@ -205,6 +208,52 @@ type cloudAgentMediaArgs struct {
 type cloudAgentAudioVoiceBinding struct {
 	CharacterNodeID string `json:"characterNodeId"`
 	AudioNodeID     string `json:"audioNodeId"`
+}
+
+// cloudAgentMediaApprovedSpec 是审批中用户已经批准过的生成规格。编辑审批只改规格，
+// 不改画布；依赖哈希必须按这份规格回放，才能区分“画布被改动”与“用户改了参数”。
+type cloudAgentMediaApprovedSpec struct {
+	LogicalModelID             string `json:"logicalModelId,omitempty"`
+	Size                       string `json:"size,omitempty"`
+	ImageResolution            string `json:"imageResolution,omitempty"`
+	ImageParameters            string `json:"imageParameters,omitempty"`
+	Quality                    string `json:"quality,omitempty"`
+	Duration                   int    `json:"duration,omitempty"`
+	VideoGenerateAudio         *bool  `json:"videoGenerateAudio,omitempty"`
+	VideoWatermark             *bool  `json:"videoWatermark,omitempty"`
+	VideoArkPrivateAssetUpload *bool  `json:"videoArkPrivateAssetUpload,omitempty"`
+}
+
+func cloudAgentMediaSpecOf(args cloudAgentMediaArgs) *cloudAgentMediaApprovedSpec {
+	return &cloudAgentMediaApprovedSpec{
+		LogicalModelID:             args.LogicalModelID,
+		Size:                       args.Size,
+		ImageResolution:            args.ImageResolution,
+		ImageParameters:            args.ImageParameters,
+		Quality:                    args.Quality,
+		Duration:                   args.Duration,
+		VideoGenerateAudio:         args.VideoGenerateAudio,
+		VideoWatermark:             args.VideoWatermark,
+		VideoArkPrivateAssetUpload: args.VideoArkPrivateAssetUpload,
+	}
+}
+
+// withSpec 返回按给定规格回放后的副本，用于依赖哈希校验；其余字段（节点、参考、
+// 目标类型）保持不变，它们才代表画布侧依赖。
+func (a cloudAgentMediaArgs) withSpec(spec *cloudAgentMediaApprovedSpec) cloudAgentMediaArgs {
+	if spec == nil {
+		return a
+	}
+	a.LogicalModelID = spec.LogicalModelID
+	a.Size = spec.Size
+	a.ImageResolution = spec.ImageResolution
+	a.ImageParameters = spec.ImageParameters
+	a.Quality = spec.Quality
+	a.Duration = spec.Duration
+	a.VideoGenerateAudio = spec.VideoGenerateAudio
+	a.VideoWatermark = spec.VideoWatermark
+	a.VideoArkPrivateAssetUpload = spec.VideoArkPrivateAssetUpload
+	return a
 }
 
 type cloudAgentMediaPlan struct {
@@ -505,7 +554,9 @@ func cloudAgentMediaDocument(repo *repository.Repository, userID, canvasID strin
 	}
 	unchanged := args.SnapshotHash != "" && (cloudAgentCanvasHash(doc) == args.SnapshotHash || cloudAgentMediaContentHash(doc) == args.SnapshotHash)
 	if args.Prepared != nil {
-		dependency, err := cloudAgentMediaDependencyHash(doc, *args)
+		// 用户编辑审批规格时，args 里的规格已经换成新值，但 Prepared 绑定的是
+		// 旧规格。用旧规格回放再比较，才不会把“用户改了参数”误报成“画布被改动”。
+		dependency, err := cloudAgentMediaDependencyHash(doc, args.withSpec(args.ApprovedSpec))
 		if err != nil {
 			return nil, nil, nil, err
 		}

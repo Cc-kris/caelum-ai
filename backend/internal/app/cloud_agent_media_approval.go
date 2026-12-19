@@ -46,9 +46,12 @@ func (s *Service) updateCloudAgentMediaApproval(repo *repository.Repository, run
 	if err := decodeCloudAgentJSONObject(call.Function.Arguments, &args); err != nil {
 		return err
 	}
+	// 审批里的 call 参数仍是用户上次批准过的规格；先留快照，供画布依赖校验回放。
+	approvedSpec := cloudAgentMediaSpecOf(args)
 	if err := applyCloudAgentMediaApprovalSettings(&args, settings); err != nil {
 		return err
 	}
+	args.ApprovedSpec = approvedSpec
 	raw, err := json.Marshal(args)
 	if err != nil {
 		return err
@@ -199,6 +202,8 @@ func (s *Service) updateCloudAgentMediaBatchApproval(repo *repository.Repository
 		if itemArgs.Mode != args.Mode || itemArgs.NodeID != item.NodeID {
 			return creationConflict("批量生成审批条目不一致")
 		}
+		// 与单条审批一致：先记住已批准规格，供画布依赖校验回放。
+		itemArgs.ApprovedSpec = cloudAgentMediaSpecOf(itemArgs)
 		if err := applyCloudAgentMediaApprovalSettings(&itemArgs, settings); err != nil {
 			return err
 		}

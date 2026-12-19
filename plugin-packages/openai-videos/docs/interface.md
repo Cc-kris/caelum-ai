@@ -35,24 +35,20 @@
 
 ## 上游请求模板逐字段清单
 
-下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。
+下表由插件请求模板生成，覆盖 body、query 和 headers 中的每个字段。
 
 | 上游位置 | 值或转换表达式 |
 | --- | --- |
 | `create.method` | `"POST"` |
 | `create.path` | `"/v1/videos"` |
-| `create.contentType` | `"multipart/form-data"` |
+| `create.contentType` | `"application/json"` |
 | `create.body.model` | `{"$ref":"request.model"}` |
 | `create.body.prompt` | `{"$ref":"request.prompt"}` |
+| `create.body.image_urls` | `{"$omitEmpty":{"$map":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","in":{"$ref":"media.value"}}}}` |
 | `create.body.seconds` | `{"$toString":{"$ref":"request.duration"}}` |
 | `create.body.size` | `{"$omitEmpty":{"$ref":"request.aspectRatio"}}` |
 | `create.body.resolution_name` | `{"$omitEmpty":{"$ref":"request.resolution"}}` |
 | `create.body.variants` | `{"$omitEmpty":{"$ref":"request.providerOptions.newapi.variants"}}` |
-| `create.files[0].name` | `"input_reference"` |
-| `create.files[0].source` | `{"$if":{"condition":{"$eq":[{"$len":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}}},1]},"then":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}},"else":null}}` |
-| `create.files[0].filename` | `"input-reference.png"` |
-| `create.files[1].name` | `"input_reference[]"` |
-| `create.files[1].source` | `{"$if":{"condition":{"$gt":[{"$len":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}}},1]},"then":{"$filter":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","where":{"$ne":[{"$ref":"media.role"},"mask"]}}},"else":null}}` |
 | `poll.method` | `"GET"` |
 | `poll.path` | `"/v1/videos/{{taskId}}"` |
 | `cancel.method` | `"DELETE"` |
@@ -85,7 +81,7 @@
 
 ## 兼容边界
 
-标准图生视频以单个 input_reference 文件发送。兼容网关的模型显式启用 reference_to_video 时支持多图，单图沿用 input_reference，多图按顺序发送所有 input_reference[] 文件。参考上限应按上游配置。
+参考图以 JSON 数组 `image_urls` 发送，元素为公网可访问的图片 URL（由宿主在 requiresPublicMediaUrls 下先行转存对象存储）。标准图生视频为单图，兼容网关的模型显式启用 reference_to_video 时支持多图，按参考图顺序写入 `image_urls`。参考上限应按上游配置。
 
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
@@ -97,7 +93,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "openai-videos",
   "name": "OpenAI Videos / Sora",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "author": "OpenAI / Caelum AI",
   "description": "OpenAI Videos / Sora 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
@@ -131,13 +127,13 @@
           "agent"
         ],
         "baseUrl": "https://api.openai.com",
-        "requiresPublicMediaUrls": false,
+        "requiresPublicMediaUrls": true,
         "auth": {
           "type": "bearer",
           "field": "apiKey"
         },
         "videoReferences": {
-          "layout": "multipart-references",
+          "layout": "image-urls",
           "token": "参考图{n}",
           "maxImagesByOperation": {
             "text_to_video": 0,
@@ -227,13 +223,28 @@
         "create": {
           "method": "POST",
           "path": "/v1/videos",
-          "contentType": "multipart/form-data",
+          "contentType": "application/json",
           "body": {
             "model": {
               "$ref": "request.model"
             },
             "prompt": {
               "$ref": "request.prompt"
+            },
+            "image_urls": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.images"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
             },
             "seconds": {
               "$toString": {
@@ -255,112 +266,7 @@
                 "$ref": "request.providerOptions.newapi.variants"
               }
             }
-          },
-          "files": [
-            {
-              "name": "input_reference",
-              "source": {
-                "$if": {
-                  "condition": {
-                    "$eq": [
-                      {
-                        "$len": {
-                          "$filter": {
-                            "from": {
-                              "$sortByOrder": {
-                                "$ref": "request.images"
-                              }
-                            },
-                            "as": "media",
-                            "where": {
-                              "$ne": [
-                                {
-                                  "$ref": "media.role"
-                                },
-                                "mask"
-                              ]
-                            }
-                          }
-                        }
-                      },
-                      1
-                    ]
-                  },
-                  "then": {
-                    "$filter": {
-                      "from": {
-                        "$sortByOrder": {
-                          "$ref": "request.images"
-                        }
-                      },
-                      "as": "media",
-                      "where": {
-                        "$ne": [
-                          {
-                            "$ref": "media.role"
-                          },
-                          "mask"
-                        ]
-                      }
-                    }
-                  },
-                  "else": null
-                }
-              },
-              "filename": "input-reference.png"
-            },
-            {
-              "name": "input_reference[]",
-              "source": {
-                "$if": {
-                  "condition": {
-                    "$gt": [
-                      {
-                        "$len": {
-                          "$filter": {
-                            "from": {
-                              "$sortByOrder": {
-                                "$ref": "request.images"
-                              }
-                            },
-                            "as": "media",
-                            "where": {
-                              "$ne": [
-                                {
-                                  "$ref": "media.role"
-                                },
-                                "mask"
-                              ]
-                            }
-                          }
-                        }
-                      },
-                      1
-                    ]
-                  },
-                  "then": {
-                    "$filter": {
-                      "from": {
-                        "$sortByOrder": {
-                          "$ref": "request.images"
-                        }
-                      },
-                      "as": "media",
-                      "where": {
-                        "$ne": [
-                          {
-                            "$ref": "media.role"
-                          },
-                          "mask"
-                        ]
-                      }
-                    }
-                  },
-                  "else": null
-                }
-              }
-            }
-          ]
+          }
         },
         "poll": {
           "method": "GET",

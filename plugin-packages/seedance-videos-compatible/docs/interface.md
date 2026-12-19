@@ -9,6 +9,8 @@
 - 鉴权驱动：`bearer`。
 - 创建：`POST /v1/videos`。
 - 查询：`GET /v1/videos/{{taskId}}`。
+- 完成后优先读取返回的视频地址。没有地址时，用原任务 ID 请求 `GET /v1/videos/{{taskId}}/content`，接收 `video/mp4`。
+- `seedance2.0-fast-ci-j` 以整数 `seconds` 传时长，720p 下按画幅换算 `size`，例如 `16:9` 对应 `1280x720`。其他模型沿用原请求字段。
 
 ## 配置字段
 
@@ -22,12 +24,12 @@
 | --- | --- | --- | --- | --- |
 | `model` | string | 是 | `model` | 视频模型 ID。 |
 | `prompt` | string | 是 | `prompt/content/input` | 视频提示词。 |
-| `images` | media[] | 否 | `first/last/reference image` | 显式 role 图片输入。 |
-| `videos` | media[] | 否 | `reference video` | 参考视频。 |
-| `audios` | media[] | 否 | `reference audio/voice` | 参考音频或音色。 |
+| `images` | media[] | 否 | `images/image_urls` | 显式 role 图片输入。 |
+| `videos` | media[] | 否 | `videos/video_urls` | 参考视频。 |
+| `audios` | media[] | 否 | `audios/audio_urls` | 参考音频或音色。 |
 | `duration` | integer | 否 | `duration/seconds` | 时长秒数。 |
-| `aspectRatio` | string | 否 | `ratio/aspect_ratio/size` | 画幅比例或尺寸。 |
-| `resolution` | string | 否 | `resolution` | 分辨率档位。 |
+| `aspectRatio` | string | 否 | `aspect_ratio/size` | 画幅比例或尺寸。 |
+| `resolution` | string | 否 | `resolution/size` | 分辨率档位。 |
 | `generateAudio` | boolean | 否 | `generate_audio` | 是否生成音频。 |
 | `watermark` | boolean | 否 | `watermark` | 水印开关。 |
 | `providerOptions` | object | 否 | `provider-specific fields` | 插件命名空间内的厂商扩展字段。 |
@@ -41,7 +43,7 @@
 | `create.method` | `"POST"` |
 | `create.path` | `"/v1/videos"` |
 | `create.contentType` | `"application/json"` |
-| `create.body` | `{"$merge":[{"model":{"$ref":"request.model"},"prompt":{"$ref":"request.prompt"},"images":{"$omitEmpty":{"$map":{"from":{"$ref":"request.images"},"as":"media","in":{"$ref":"media.value"}}}},"videos":{"$omitEmpty":{"$map":{"from":{"$ref":"request.videos"},"as":"media","in":{"$ref":"media.value"}}}},"audios":{"$omitEmpty":{"$map":{"from":{"$ref":"request.audios"},"as":"media","in":{"$ref":"media.value"}}}},"duration":{"$omitEmpty":{"$ref":"request.duration"}},"aspect_ratio":{"$omitEmpty":{"$ref":"request.aspectRatio"}},"resolution":{"$omitEmpty":{"$ref":"request.resolution"}},"parameters":{"$omitEmpty":{"$ref":"request.providerOptions.seedance-videos-compatible.parameters"}}},{"$coalesce":[{"$ref":"request.providerOptions.seedance-videos-compatible.body"},{"$ref":"request.providerOptions.seedance-videos-compatible.extra_body"},{}]}]}` |
+| `create.body` | `{"$merge":[{"model":{"$ref":"request.model"},"prompt":{"$ref":"request.prompt"},"parameters":{"$omitEmpty":{"$ref":"request.providerOptions.seedance-videos-compatible.parameters"}}},{"$if":{"condition":{"$eq":[{"$ref":"request.model"},"seedance2.0-fast-ci-j"]},"then":{"image_urls":{"$omitEmpty":{"$map":{"from":{"$sortByOrder":{"$ref":"request.images"}},"as":"media","in":{"$ref":"media.value"}}}},"video_urls":{"$omitEmpty":{"$map":{"from":{"$sortByOrder":{"$ref":"request.videos"}},"as":"media","in":{"$ref":"media.value"}}}},"audio_urls":{"$omitEmpty":{"$map":{"from":{"$sortByOrder":{"$ref":"request.audios"}},"as":"media","in":{"$ref":"media.value"}}}},"seconds":{"$omitEmpty":{"$ref":"request.duration"}},"size":{"$omitEmpty":{"$switch":{"cases":[{"when":{"$and":[{"$eq":[{"$ref":"request.resolution"},"720p"]},{"$eq":[{"$ref":"request.aspectRatio"},"16:9"]}]},"then":"1280x720"},{"when":{"$and":[{"$eq":[{"$ref":"request.resolution"},"720p"]},{"$eq":[{"$ref":"request.aspectRatio"},"9:16"]}]},"then":"720x1280"},{"when":{"$and":[{"$eq":[{"$ref":"request.resolution"},"720p"]},{"$eq":[{"$ref":"request.aspectRatio"},"1:1"]}]},"then":"720x720"},{"when":{"$and":[{"$eq":[{"$ref":"request.resolution"},"720p"]},{"$eq":[{"$ref":"request.aspectRatio"},"4:3"]}]},"then":"960x720"},{"when":{"$and":[{"$eq":[{"$ref":"request.resolution"},"720p"]},{"$eq":[{"$ref":"request.aspectRatio"},"3:4"]}]},"then":"720x960"},{"when":{"$and":[{"$eq":[{"$ref":"request.resolution"},"720p"]},{"$eq":[{"$ref":"request.aspectRatio"},"21:9"]}]},"then":"1680x720"}],"default":{"$ref":"request.aspectRatio"}}}}},"else":{"images":{"$omitEmpty":{"$map":{"from":{"$ref":"request.images"},"as":"media","in":{"$ref":"media.value"}}}},"videos":{"$omitEmpty":{"$map":{"from":{"$ref":"request.videos"},"as":"media","in":{"$ref":"media.value"}}}},"audios":{"$omitEmpty":{"$map":{"from":{"$ref":"request.audios"},"as":"media","in":{"$ref":"media.value"}}}},"duration":{"$omitEmpty":{"$ref":"request.duration"}},"aspect_ratio":{"$omitEmpty":{"$ref":"request.aspectRatio"}},"resolution":{"$omitEmpty":{"$ref":"request.resolution"}}}}},{"$coalesce":[{"$ref":"request.providerOptions.seedance-videos-compatible.body"},{"$ref":"request.providerOptions.seedance-videos-compatible.extra_body"},{}]}]}` |
 | `poll.method` | `"GET"` |
 | `poll.path` | `"/v1/videos/{{taskId}}"` |
 
@@ -60,7 +62,7 @@
 | `response.taskId` | `{"$coalesce":[{"$ref":"response.id"},{"$ref":"response.task_id"},{"$ref":"response.taskId"},{"$ref":"response.data.id"},{"$ref":"taskId"}]}` |
 | `response.status` | `{"$coalesce":[{"$ref":"response.status"},{"$ref":"response.state"},{"$ref":"response.data.status"},"pending"]}` |
 | `response.message` | `{"$coalesce":[{"$ref":"response.error.message"},{"$ref":"response.message"},{"$ref":"response.fail_reason"}]}` |
-| `response.videos` | `{"$coalesce":[{"$ref":"response.metadata.url"},{"$ref":"response.data.metadata.url"},{"$ref":"response.video_url"},{"$ref":"response.videoUrl"},{"$ref":"response.result_url"},{"$ref":"response.url"},{"$ref":"response.data.video_url"},{"$ref":"response.output.url"}]}` |
+| `response.videos` | `{"$coalesce":[{"$ref":"response.metadata.url"},{"$ref":"response.data.metadata.url"},{"$ref":"response.video_url"},{"$ref":"response.videoUrl"},{"$ref":"response.result_url"},{"$ref":"response.url"},{"$ref":"response.data.video_url"},{"$ref":"response.output.url"},{"$ref":"response.data.url"},{"$ref":"response.result.url"},{"$ref":"response.content.video_url"}]}` |
 | `response.errorPaths[0]` | `"error.code"` |
 | `response.resultEphemeral` | `true` |
 
@@ -82,7 +84,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "seedance-videos-compatible",
   "name": "Seedance Compatible /videos",
-  "version": "2.0.2",
+  "version": "2.0.4",
   "author": "Gateway profile / Caelum AI",
   "description": "Seedance Compatible /videos 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
@@ -144,21 +146,21 @@
             "name": "images",
             "type": "media[]",
             "required": false,
-            "mapping": "first/last/reference image",
+            "mapping": "images/image_urls",
             "description": "显式 role 图片输入。"
           },
           {
             "name": "videos",
             "type": "media[]",
             "required": false,
-            "mapping": "reference video",
+            "mapping": "videos/video_urls",
             "description": "参考视频。"
           },
           {
             "name": "audios",
             "type": "media[]",
             "required": false,
-            "mapping": "reference audio/voice",
+            "mapping": "audios/audio_urls",
             "description": "参考音频或音色。"
           },
           {
@@ -172,14 +174,14 @@
             "name": "aspectRatio",
             "type": "string",
             "required": false,
-            "mapping": "ratio/aspect_ratio/size",
+            "mapping": "aspect_ratio/size",
             "description": "画幅比例或尺寸。"
           },
           {
             "name": "resolution",
             "type": "string",
             "required": false,
-            "mapping": "resolution",
+            "mapping": "resolution/size",
             "description": "分辨率档位。"
           },
           {
@@ -217,63 +219,278 @@
                 "prompt": {
                   "$ref": "request.prompt"
                 },
-                "images": {
-                  "$omitEmpty": {
-                    "$map": {
-                      "from": {
-                        "$ref": "request.images"
-                      },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.value"
-                      }
-                    }
-                  }
-                },
-                "videos": {
-                  "$omitEmpty": {
-                    "$map": {
-                      "from": {
-                        "$ref": "request.videos"
-                      },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.value"
-                      }
-                    }
-                  }
-                },
-                "audios": {
-                  "$omitEmpty": {
-                    "$map": {
-                      "from": {
-                        "$ref": "request.audios"
-                      },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.value"
-                      }
-                    }
-                  }
-                },
-                "duration": {
-                  "$omitEmpty": {
-                    "$ref": "request.duration"
-                  }
-                },
-                "aspect_ratio": {
-                  "$omitEmpty": {
-                    "$ref": "request.aspectRatio"
-                  }
-                },
-                "resolution": {
-                  "$omitEmpty": {
-                    "$ref": "request.resolution"
-                  }
-                },
                 "parameters": {
                   "$omitEmpty": {
                     "$ref": "request.providerOptions.seedance-videos-compatible.parameters"
+                  }
+                }
+              },
+              {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$ref": "request.model"
+                      },
+                      "seedance2.0-fast-ci-j"
+                    ]
+                  },
+                  "then": {
+                    "image_urls": {
+                      "$omitEmpty": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    },
+                    "video_urls": {
+                      "$omitEmpty": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.videos"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    },
+                    "audio_urls": {
+                      "$omitEmpty": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.audios"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    },
+                    "seconds": {
+                      "$omitEmpty": {
+                        "$ref": "request.duration"
+                      }
+                    },
+                    "size": {
+                      "$omitEmpty": {
+                        "$switch": {
+                          "cases": [
+                            {
+                              "when": {
+                                "$and": [
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "720p"
+                                    ]
+                                  },
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.aspectRatio"
+                                      },
+                                      "16:9"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": "1280x720"
+                            },
+                            {
+                              "when": {
+                                "$and": [
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "720p"
+                                    ]
+                                  },
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.aspectRatio"
+                                      },
+                                      "9:16"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": "720x1280"
+                            },
+                            {
+                              "when": {
+                                "$and": [
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "720p"
+                                    ]
+                                  },
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.aspectRatio"
+                                      },
+                                      "1:1"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": "720x720"
+                            },
+                            {
+                              "when": {
+                                "$and": [
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "720p"
+                                    ]
+                                  },
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.aspectRatio"
+                                      },
+                                      "4:3"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": "960x720"
+                            },
+                            {
+                              "when": {
+                                "$and": [
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "720p"
+                                    ]
+                                  },
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.aspectRatio"
+                                      },
+                                      "3:4"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": "720x960"
+                            },
+                            {
+                              "when": {
+                                "$and": [
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "720p"
+                                    ]
+                                  },
+                                  {
+                                    "$eq": [
+                                      {
+                                        "$ref": "request.aspectRatio"
+                                      },
+                                      "21:9"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "then": "1680x720"
+                            }
+                          ],
+                          "default": {
+                            "$ref": "request.aspectRatio"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "images": {
+                      "$omitEmpty": {
+                        "$map": {
+                          "from": {
+                            "$ref": "request.images"
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    },
+                    "videos": {
+                      "$omitEmpty": {
+                        "$map": {
+                          "from": {
+                            "$ref": "request.videos"
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    },
+                    "audios": {
+                      "$omitEmpty": {
+                        "$map": {
+                          "from": {
+                            "$ref": "request.audios"
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    },
+                    "duration": {
+                      "$omitEmpty": {
+                        "$ref": "request.duration"
+                      }
+                    },
+                    "aspect_ratio": {
+                      "$omitEmpty": {
+                        "$ref": "request.aspectRatio"
+                      }
+                    },
+                    "resolution": {
+                      "$omitEmpty": {
+                        "$ref": "request.resolution"
+                      }
+                    }
                   }
                 }
               },
@@ -293,7 +510,8 @@
         },
         "poll": {
           "method": "GET",
-          "path": "/v1/videos/{{taskId}}"
+          "path": "/v1/videos/{{taskId}}",
+          "contentType": "application/json"
         },
         "response": {
           "taskId": {
@@ -367,6 +585,15 @@
               },
               {
                 "$ref": "response.output.url"
+              },
+              {
+                "$ref": "response.data.url"
+              },
+              {
+                "$ref": "response.result.url"
+              },
+              {
+                "$ref": "response.content.video_url"
               }
             ]
           },
@@ -374,6 +601,13 @@
             "error.code"
           ],
           "resultEphemeral": true
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}/content",
+          "headers": {
+            "Accept": "video/mp4"
+          }
         }
       }
     ]

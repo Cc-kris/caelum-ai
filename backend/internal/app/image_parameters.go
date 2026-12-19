@@ -724,5 +724,22 @@ func effectiveImageParameterSpec(spec CapabilitySpec, routes []CapabilitySpec) C
 	if _, ok := result.Options["size"]; !ok {
 		result.ImageSize = nil
 	}
+	// 存量前台模型未声明生成方式（早期版本不维护 operations），
+	// 由线路共同支持的操作补齐，避免规格为空与线路白名单冲突导致无法保存。
+	if len(result.Operations) == 0 {
+		shared := make([]string, 0, 2)
+		for _, operation := range []string{ImageOperationTextToImage, ImageOperationImageToImage} {
+			all := len(routes) > 0
+			for _, route := range routes {
+				all = all && containsCapabilityString(route.Operations, operation)
+			}
+			if all {
+				shared = append(shared, operation)
+			}
+		}
+		if len(shared) > 0 {
+			result.Operations = shared
+		}
+	}
 	return result
 }

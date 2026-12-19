@@ -145,6 +145,8 @@ func (video *VideoCapabilityConfig) maxImagesFor(operation string) int {
 }
 
 const (
+	ImageOperationTextToImage       = "text_to_image"
+	ImageOperationImageToImage      = "image_to_image"
 	ImageOperationLayeredGeneration = "layered_generation"
 	ImageOperationDecomposition     = "layer_decomposition"
 	ImageOptionLayerCount           = "layerCount"
@@ -624,8 +626,17 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 			spec.Options["transparentBackground"] = boolValues(false)
 		}
 		spec.Options["count"] = numericRange(1, float64(image.MaxOutputs), 1)
+		// 操作名必须与前台/适配层使用的 image operation 契约一致：
+		// 文生图恒可用，能接收参考图时才有图生图。
+		spec.Operations = append(spec.Operations, ImageOperationTextToImage)
+		if image.References.MaxImages > 0 {
+			spec.Operations = append(spec.Operations, ImageOperationImageToImage)
+		}
 		if image.LayeredGeneration.Supported {
-			spec.Operations = append(spec.Operations, "image", ImageOperationLayeredGeneration)
+			spec.Operations = append(spec.Operations, ImageOperationLayeredGeneration)
+		}
+		if image.LayerDecomposition.Supported {
+			spec.Operations = append(spec.Operations, ImageOperationDecomposition)
 		}
 		if image.Parameters != nil {
 			spec.Options = imageParameterConstraints(image.Parameters)

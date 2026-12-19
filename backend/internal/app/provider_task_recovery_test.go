@@ -17,7 +17,16 @@ import (
 )
 
 func TestVideoResultParserRequiresSameCompletedTask(t *testing.T) {
-	adapter := loadOfficialProtocolAdapterForTest(t, "seedance-videos-compatible.yingce-plugin")
+	// 此处验证旧任务的二次解析。旧协议没有独立下载接口，不能依赖持续更新的官方包。
+	adapter, err := protocol.LoadManifest([]byte(`{
+   "apiVersion":"yingce.plugin/v2","id":"legacy-video","version":"1.0.0","name":"Legacy Video","author":"Test","documentation":"Legacy video",
+   "contributes":{"providers":[{"id":"legacy-video","label":"Legacy Video","capabilities":["video"],"scopes":["canvas"],"create":{"method":"POST","path":"/v1/videos"},
+   "poll":{"method":"GET","path":"/v1/videos/{{taskId}}"},
+   "response":{"taskIdPaths":["id"],"statusPaths":["status"],"videos":{"$ref":"response.video_url"}}}]}
+ }`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	poll := protocol.PollContext{TaskID: "original"}
 	for _, test := range []struct {
 		name, response, reparsedID string

@@ -362,3 +362,34 @@ func TestCloudAgentConversationKeepsRecentRounds(t *testing.T) {
 		t.Fatal("trimmed away the conversation")
 	}
 }
+
+// 编辑审批时，已批准规格必须跟着工具参数走完一次 JSON 往返（update 路径就是先把
+// 参数 marshal 再 decode），否则依赖校验会拿新规格去比对旧哈希，误报“画布内容已变化”。
+func TestCloudAgentMediaApprovedSpecSurvivesArgumentsRoundTrip(t *testing.T) {
+	approved := cloudAgentMediaArgs{Mode: "image", NodeID: "image-shot-1", Size: "1:1", Quality: "2k", ChannelModelKey: "grok-image"}
+	approved.ApprovedSpec = cloudAgentMediaSpecOf(approved)
+	edited := approved
+	edited.Size, edited.ChannelModelKey = "16:9", "grok-image-alternative"
+
+	raw, err := json.Marshal(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded cloudAgentMediaArgs
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.ApprovedSpec == nil {
+		t.Fatal("approved spec was dropped by the arguments round trip")
+	}
+	replayed := decoded.withSpec(decoded.ApprovedSpec)
+	if replayed.Size != "1:1" {
+		t.Fatalf("replay used the edited spec instead of the approved one: size=%s", replayed.Size)
+	}
+	if decoded.Size != "16:9" {
+		t.Fatalf("decoded args lost the edited size: %s", decoded.Size)
+	}
+	if edited.Size != "16:9" {
+		t.Fatal("edited args were mutated")
+	}
+}

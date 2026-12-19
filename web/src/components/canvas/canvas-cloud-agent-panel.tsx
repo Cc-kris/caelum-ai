@@ -56,6 +56,7 @@ import {
     subscribeAgentEvents,
     undoAgentCanvasRun,
     updateAgentProfile,
+    type AgentBudget,
     type AgentPermissionMode,
     type AgentProfileScope,
     type AgentProfileView,
@@ -242,6 +243,20 @@ const agentSkillLookupPattern = /@(?!\[)|@\[skill:|(?:^|\s)[/、]/u;
  * 平台唯一的 Agent 面板，挂在用户布局上，所有页面共用同一份对话。
  * 页面通过 useGlobalAgentStore 发布画布或短剧上下文，发送时冻结当前目标。
  */
+// 审批点「同意执行」前先确认画布改动已落库：后端用画布快照校验生成依赖，编辑还在
+// 保存时就发请求会被判定成“画布内容已变化”。这里等保存完成再发，而不是丢掉点击。
+async function prepareCanvasForApproval(canvasId: string) {
+    const deadline = Date.now() + 20_000;
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            return await prepareCanvasForCloudAction(canvasId);
+        } catch (error) {
+            if (!(error instanceof CanvasSyncPendingError) || Date.now() >= deadline || attempt >= 7) throw error;
+            await new Promise((resolve) => setTimeout(resolve, Math.min(300 * 2 ** attempt, 3_000)));
+        }
+    }
+}
+
 export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const location = useLocation();
     const navigate = useNavigate();
@@ -792,10 +807,51 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         void reloadProfile();
     }, [reloadProfile]);
 
-    const saveProfile = async (input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; revision: number }) => {
+    const saveProfile = async (input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; budget?: AgentBudget; revision: number }) => {
         setProfileSaving(true);
         try {
             const result = await updateAgentProfile(input);
+            setProfileView(result);
+            setProfileError(undefined);
+            return result;
+        } finally {
+            setProfileSaving(false);
+        }
+    };
+
+    /** 从 profile 视图把「生效中的」预算回填到面板状态：canvas 层优先，其次 project，最后 user。 */
+    const budgetFromProfile = useCallback((view: AgentProfileView | null): AgentBudget | undefined => {
+        if (!view) return undefined;
+        const order = ["canvas", "project", "user"];
+        for (const scope of order) {
+            const layer = view.layers.find((item) => item.scope === scope);
+            if (layer?.budget) return layer.budget;
+        }
+        return undefined;
+    }, []);
+    const budgetDirty = useRef(false);
+    useEffect(() => {
+        const budget = budgetFromProfile(profileView);
+        if (!budget || budgetDirty.current) return;
+        setMaxCredits(String(budget.maxCredits));
+        setMaxGenerationTasks(String(budget.maxGenerationTasks ?? 0));
+        setMaxVideoSeconds(String(budget.maxVideoSeconds ?? 0));
+    }, [budgetFromProfile, profileView, setMaxCredits, setMaxGenerationTasks, setMaxVideoSeconds]);
+    const saveBudget = async (budget: AgentBudget): Promise<AgentProfileView> => {
+        const scope: AgentProfileScope = canvasId ? "canvas" : domainProjectId ? "project" : "user";
+        const layer = profileView?.layers.find((item) => item.scope === scope);
+        const revision = layer?.revision ?? 0;
+        setProfileSaving(true);
+        try {
+            const result = await updateAgentProfile({
+                scope,
+                ...(scope === "canvas" ? { projectId: domainProjectId || undefined, canvasId } : {}),
+                ...(scope === "project" ? { projectId: domainProjectId } : {}),
+                content: layer?.content ?? "",
+                budget,
+                revision,
+            });
+            budgetDirty.current = false;
             setProfileView(result);
             setProfileError(undefined);
             return result;
@@ -2188,7 +2244,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         setApprovalSubmitting(true);
         try {
             if (decision === "approve" && run.canvasId) {
-                await prepareCanvasForCloudAction(run.canvasId);
+                await prepareCanvasForApproval(run.canvasId);
                 if (!accountIsCurrent() || currentScope.current !== scope) return;
             }
             if (!accountIsCurrent() || currentScope.current !== scope) return;
@@ -2993,9 +3049,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         onSkillAgentModeChange={changeSkillAgentMode}
                                         onOpenSkillRecommendations={() => setSkillRecommendationsOpen(true)}
                                         onLoadMoreSkills={loadMoreSkills}
-                                        onMaxCreditsChange={setMaxCredits}
-                                        onMaxGenerationTasksChange={setMaxGenerationTasks}
-                                        onMaxVideoSecondsChange={setMaxVideoSeconds}
+                                        onSaveBudget={saveBudget}
+                                        onMaxCreditsChange={(value) => { budgetDirty.current = true; setMaxCredits(value); }}
+                                        onMaxGenerationTasksChange={(value) => { budgetDirty.current = true; setMaxGenerationTasks(value); }}
+                                        onMaxVideoSecondsChange={(value) => { budgetDirty.current = true; setMaxVideoSeconds(value); }}
                                     />
                                 </motion.div>
                             ) : view === "history" ? (
