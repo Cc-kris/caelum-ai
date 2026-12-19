@@ -830,6 +830,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         try {
             const result = await updateAgentProfile(input);
             if (profileRequestRef.current === requestId && targetIsCurrent()) {
+                // PATCH returns only the saved layer and its ancestors, not the active canvas revision.
+                if ((input.scope !== "canvas" && canvasId) || (input.scope === "user" && domainProjectId)) {
+                    await reloadProfile();
+                    return result;
+                }
                 setProfileView(result);
                 setProfileViewTarget(targetKey);
                 setProfileError(undefined);
@@ -1671,7 +1676,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             ...(presentation?.requiresVision ? { requiresVision: true } : {}),
             ...target,
             ...(target.canvasId === canvasId ? liveFocusSnapshot(extras) : { focusNodeIds: [], focusNodeOmittedCount: 0 }),
-            settings: currentRunSettings(),
+            settings: { ...currentRunSettings(), budgetOverride: budgetTargetRef.current === profileContextKey && budgetDirty.current },
             status: "queued",
             createdAt: new Date().toISOString(),
         };
@@ -1908,7 +1913,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         let outboxReleased = false;
         let bubbleId: string | undefined;
         let settings = outboxItem ? outboxItem.settings : currentRunSettings();
-        const budgetWasDirty = !outboxItem && budgetTargetRef.current === profileContextKey && budgetDirty.current;
+        const budgetWasDirty = outboxItem ? outboxItem.settings.budgetOverride === true : budgetTargetRef.current === profileContextKey && budgetDirty.current;
         try {
             const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
             if (options?.requiresVision && !effectiveModel) throw new Error("当前没有配置支持图片输入的文本模型，请在模型能力设置中为一个文本模型开启图片输入后重试");
@@ -1930,7 +1935,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 // 打开面板时的预读失败（草稿画布）不能挡住发送。
                 const profile = profileView && profileViewTarget === profileContextKey && !profileError && !profileLoading ? profileView : await fetchProfile();
                 if (!accountIsCurrent() || currentScope.current !== scope) return "skipped";
-                if (!outboxItem && !budgetWasDirty) {
+                if (!budgetWasDirty) {
                     const budget = budgetFromProfile(profile) || DEFAULT_AGENT_BUDGET;
                     settings = {
                         ...settings,

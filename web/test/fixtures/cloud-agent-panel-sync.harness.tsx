@@ -91,6 +91,7 @@ mock.module("antd", () => ({
 }));
 mock.module("@/services/api/agent", () => ({
     ...agent,
+    updateAgentProfile: async () => ({ revision: "user-only", hash: "user-hash", layers: [] }),
     getAgentProfile: async (options: { projectId?: string; canvasId?: string }) => {
         cloudCalls.push("profile");
         if (draftCanvasUntilPrepared && !canvasPrepared) throw new Error("画布不存在或尚未保存到服务端，请先完成画布同步");
@@ -501,6 +502,12 @@ test("首次发送读取有效预算，画布、项目和账号切换会清除�
         await act(async () => header.onSettings());
         await settle();
         expect(settingsUI.maxCredits).toBe("725");
+        await act(async () => {
+            await settingsUI.onSaveProfile({ scope: "user", content: "user preference", revision: 0 });
+            await settle();
+        });
+        expect(settingsUI.profileView.revision).toBe(savedProfile.revision);
+        expect(settingsUI.maxCredits).toBe("725");
         await act(async () => settingsUI.onMaxCreditsChange("999"));
         expect(settingsUI.maxCredits).toBe("999");
         await act(async () => {
@@ -536,6 +543,8 @@ test("首次发送读取有效预算，画布、项目和账号切换会清除�
 });
 
 test("新建草稿画布上排队的消息，在本轮结束后自动发出，不会一直显示正在准备", async () => {
+    const savedBudget = { maxCredits: 20, maxGenerationTasks: 1, maxVideoSeconds: 12 };
+    profileOverride = async () => ({ revision: "profile", hash: "hash", layers: [{ scope: "canvas", canvasId: "shared-canvas", content: "", revision: 1, hash: "hash", budget: savedBudget }] });
     const initial = chat("draft-queued", makeRun("working", "running"));
     const mounted = await mount(initial, [initial], null, undefined, undefined, { draftCanvas: true });
     try {
@@ -553,8 +562,10 @@ test("新建草稿画布上排队的消息，在本轮结束后自动发出，�
         expect(cloudCalls).toEqual(["profile", "prepare", "profile"]);
         expect(sendInputs).toHaveLength(1);
         expect(sendInputs[0]?.profileRevision).toBe("profile");
+        expect(sendInputs[0]?.budget).toEqual(savedBudget);
         expect(composer.tray?.props.outbox.items ?? []).toHaveLength(0);
     } finally {
+        profileOverride = undefined;
         await mounted.close();
     }
 });

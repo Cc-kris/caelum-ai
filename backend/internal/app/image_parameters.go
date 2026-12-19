@@ -590,6 +590,9 @@ func imagePriceSelectorForParameters(parameters []protocol.ImageParameter, inten
 	operation := normalizeCapabilityValue(intent.Operation)
 	if operation == ImageOperationLayeredGeneration || operation == ImageOperationDecomposition {
 		selector["operation"] = operation
+		if count := intent.Options[ImageOptionLayerCount]; count != nil {
+			selector[ImageOptionLayerCount] = fmt.Sprint(count)
+		}
 	} else if intent.Inputs["image"] > 0 {
 		selector["operation"] = "image_to_image"
 	}

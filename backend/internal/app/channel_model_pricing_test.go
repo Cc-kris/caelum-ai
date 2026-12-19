@@ -40,6 +40,19 @@ func TestImagePriceTierCapabilitiesValidateOperationsAndLayerCount(t *testing.T)
 	if err := testTier(map[string]string{"operation": ImageOperationLayeredGeneration, ImageOptionLayerCount: "2", "quality": "standard"}); err == nil {
 		t.Fatal("out-of-range layered price tier accepted")
 	}
+	spec, err := CapabilitySpecFromModelCapabilityConfig(config, "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel := model.ChannelModel{Capability: "image", CapabilityConfigJSON: string(raw)}
+	for _, count := range []string{"3", "4"} {
+		selector, _ := json.Marshal(map[string]string{"operation": ImageOperationLayeredGeneration, ImageOptionLayerCount: count, "quality": "standard"})
+		channel.PriceTiers = append(channel.PriceTiers, model.ChannelModelPriceTier{ID: count, SelectorJSON: string(selector), Enabled: true, PriceConfigured: true})
+	}
+	intent := ModelRequestIntent{Capability: "image", Operation: ImageOperationLayeredGeneration, Options: map[string]any{ImageOptionLayerCount: 4, "quality": "standard"}}
+	if tier := channelModelPriceTierForIntent(channel, intent, spec); tier == nil || tier.ID != "4" {
+		t.Fatalf("four-layer price not selected: %#v", tier)
+	}
 	if err := testTier(map[string]string{"operation": ImageOperationImageToImage, "quality": "standard"}); err == nil {
 		t.Fatal("image-to-image tier accepted without reference image capability")
 	}
@@ -75,6 +88,34 @@ func TestImagePriceTierRoutingSkipsUnsupportedImageOperation(t *testing.T) {
 	intent := ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"quality": "standard"}}
 	if tier := channelModelPriceTierForIntent(channelModel, intent, spec); tier != nil {
 		t.Fatalf("unsupported image operation selected: %#v", tier)
+	}
+}
+
+func TestImageBatchSelectorValidatesLayerCountAndStandardSize(t *testing.T) {
+	config := &ModelCapabilityConfig{
+		Version: 1,
+		Image: &ImageCapabilityConfig{
+			Size:       ImageSizeConfig{Parameter: "size", Values: []string{"1:1"}, Default: "1:1"},
+			MaxOutputs: 1,
+			LayeredGeneration: ImageLayeringCapabilityConfig{
+				Supported:     true,
+				MinLayers:     3,
+				MaxLayers:     4,
+				DefaultLayers: 3,
+			},
+		},
+	}
+	valid := map[string]string{"operation": ImageOperationLayeredGeneration, ImageOptionLayerCount: "3"}
+	if err := validateBatchSelectorCapability(valid, "image", config); err != nil {
+		t.Fatalf("valid batch selector rejected: %v", err)
+	}
+	invalidLayerCount := map[string]string{"operation": ImageOperationLayeredGeneration, ImageOptionLayerCount: "2"}
+	if err := validateBatchSelectorCapability(invalidLayerCount, "image", config); err == nil {
+		t.Fatal("invalid layer count accepted by batch selector")
+	}
+	invalidSize := map[string]string{"size": "2:1"}
+	if err := validateBatchSelectorCapability(invalidSize, "image", config); err == nil {
+		t.Fatal("unsupported standard size accepted by batch selector")
 	}
 }
 

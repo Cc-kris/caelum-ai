@@ -407,7 +407,7 @@ func imageCapabilityOperationSupported(spec CapabilitySpec, operation string) bo
 	if containsNormalized(spec.Operations, operation) {
 		return true
 	}
-	if spec.Capability != "image" || !containsNormalized(spec.Operations, "image") {
+	if normalizeCapability(spec.Capability) != "image" || !containsNormalized(spec.Operations, "image") {
 		return false
 	}
 	switch operation {
