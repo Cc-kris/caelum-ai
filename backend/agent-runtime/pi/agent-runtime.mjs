@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { Agent, setGlobalDispatcher } from "undici";
-import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { convertToLlm, createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 
@@ -16,6 +16,21 @@ setGlobalDispatcher(new Agent({
 const providerID = "yingce";
 const api = "openai-completions";
 
+
+// Pi converts its summary to a user message before streaming. Go needs the
+// original role to prefer the shorter history over its pre-compaction copy.
+// Only restore a projection of a real session entry, never user text alone.
+function conversationMessages(messages, session) {
+  const summary = session.messages.findLast((message) => message.role === "compactionSummary");
+  if (!summary) return messages;
+  const [projected] = convertToLlm([summary]);
+  const index = messages.findIndex((message) =>
+    message.role === "user" && message.timestamp === projected.timestamp &&
+    message.content?.length === 1 && message.content[0]?.type === "text" &&
+    message.content[0].text === projected.content[0].text
+  );
+  return index < 0 ? messages : messages.with(index, summary);
+}
 
 async function readRequest() {
   let raw = "";
@@ -159,7 +174,7 @@ async function run() {
             modelId: model.id,
             purpose,
             systemPrompt: context.systemPrompt,
-            messages: context.messages,
+            messages: purpose === "conversation" ? conversationMessages(context.messages, session) : context.messages,
             tools: (context.tools ?? []).map((tool) => ({
               name: tool.name,
               description: tool.description,

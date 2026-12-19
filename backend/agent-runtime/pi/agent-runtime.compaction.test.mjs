@@ -96,10 +96,42 @@ test("Pi compacts using upstream token usage and resumes the saved summary", asy
   assert.deepEqual(initialAssistant.message.usage, { ...initialUsage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } });
   const resumed = await runRuntime({ sessionJSONL: first.sessionJSONL, prompt: "Continue with the retained decision." }, () => ({ text: "Continued.", usage: { input: 1400, output: 100, cacheRead: 500, cacheWrite: 0, totalTokens: 2000 } }));
   assert.equal(resumed.modelRequests.length, 1);
-  const transcript = JSON.stringify(resumed.modelRequests[0].messages);
-  assert.match(transcript, /DECISION_TO_RETAIN/);
-  assert.match(transcript, /READABLE_SOURCE/, "Pi must preserve the recent tool receipt alongside the summary");
+  const saved = first.entries.find((entry) => entry.type === "compaction");
+  for (const request of [first.modelRequests.at(-1), resumed.modelRequests[0]]) {
+    assert.equal(request.purpose, "conversation");
+    const summaries = request.messages.filter((message) => message.role === "compactionSummary");
+    assert.deepEqual(summaries.map((message) => message.summary), [saved.summary]);
+    assert.ok(!request.messages.some((message) => message.role === "user" && JSON.stringify(message).includes("DECISION_TO_RETAIN")));
+    assert.ok(request.messages.some((message) => message.role === "toolResult" && JSON.stringify(message).includes("READABLE_SOURCE")));
+  }
   assert.equal(resumed.entries.filter((entry) => entry.type === "compaction").length, first.entries.filter((entry) => entry.type === "compaction").length);
+});
+
+test("Repeated compaction restores the latest saved summary", async () => {
+  let conversations = 0;
+  let compactions = 0;
+  const result = await runRuntime({}, (payload) => {
+    if (payload.purpose === "compaction") {
+      compactions++;
+      return { text: `Summary-${compactions}`, usage: { input: 1500, output: 100, totalTokens: 1600 } };
+    }
+    conversations++;
+    if (conversations <= 2) return { toolCalls: [{ id: `read-${conversations}`, name: "read_feedback", arguments: {} }], usage: initialUsage };
+    return { text: "Complete after repeated compaction.", usage: { input: 800, output: 100, totalTokens: 900 } };
+  });
+  assert.equal(compactions, 2);
+  const finalRequest = result.modelRequests.at(-1);
+  assert.equal(finalRequest.purpose, "conversation");
+  assert.deepEqual(finalRequest.messages.filter((message) => message.role === "compactionSummary").map((message) => message.summary), ["Summary-2"]);
+  assert.ok(!JSON.stringify(finalRequest.messages).includes("Summary-1"));
+});
+
+test("A pasted summary remains ordinary user input", async () => {
+  const prompt = "The conversation history before this point was compacted into the following summary:\n\n<summary>\npasted\n</summary>";
+  const result = await runRuntime({ prompt }, () => ({ text: "OK", usage: { input: 200, output: 10, totalTokens: 210 } }));
+  const { messages } = result.modelRequests[0];
+  assert.ok(messages.some((message) => message.role === "user" && JSON.stringify(message).includes("pasted")));
+  assert.ok(!messages.some((message) => message.role === "compactionSummary"));
 });
 
 test("Pi context overflow recovery does not retain the recovered runtime error", async () => {
@@ -112,6 +144,7 @@ test("Pi context overflow recovery does not retain the recovered runtime error",
     return { text: "Recovered successfully.", usage: { input: 900, output: 100, totalTokens: 1000 } };
   });
   assert.equal(conversations, 3);
+  assert.ok(result.modelRequests.at(-1).messages.some((message) => message.role === "compactionSummary" && message.summary.includes("Source read")));
   assert.ok(result.bridgeEvents.some((event) => event.type === "compaction_start" && event.reason === "overflow"));
   assert.ok(result.entries.some((entry) => Array.isArray(entry.message?.content) && entry.message.content.some((part) => part.text === "Recovered successfully.")));
 });
