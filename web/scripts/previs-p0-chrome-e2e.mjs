@@ -428,10 +428,14 @@ async function smokeWorkbench(cdp, baseUrl) {
             injectLocal: !!document.querySelector('[data-testid="inject-local-model"]'),
             injectMissing: !!document.querySelector('[data-testid="inject-missing-model"]'),
             shellCount: document.querySelectorAll('.previs-viewport-shell').length,
+            viewport: innerWidth + "x" + innerHeight + " dpr=" + devicePixelRatio + " ready=" + document.readyState,
+            headings: headings.map((value) => value.trim()),
+            page: document.body.innerText.slice(0, 700),
+            errors: [...document.querySelectorAll('[role="alert"]')].map((item) => item.innerText).filter(Boolean),
         };
     })()`);
-    assert(initial.snapshot, "A1 环境快照 rendered");
-    assert(initial.matrix15, "A2 P0 手工复现矩阵（15）rendered");
+    assert(initial.snapshot, "A1 环境快照 rendered", JSON.stringify(initial));
+    assert(initial.matrix15, "A2 P0 手工复现矩阵（15）rendered", JSON.stringify(initial));
     assert(initial.injectLocal && initial.injectMissing, "A3 both inject buttons present");
     assert(initial.shellCount === 0, "A4 workbench closed initially", `shellCount=${initial.shellCount}`);
 
@@ -458,7 +462,7 @@ async function smokeWorkbench(cdp, baseUrl) {
             label: button.getAttribute('aria-label'),
         } : null;
     })()`);
-    if (!tooltipMode) throw new Error("A: 适配全部对象 dock button disappeared");
+    if (!tooltipMode) throw new Error(`A: 适配全部对象 dock button disappeared; width=${await cdp.evaluate("innerWidth")} toolbar=${await cdp.evaluate(`JSON.stringify([...document.querySelectorAll("[aria-label*=\'世界引擎视口工具\']")].map((x)=>({tag:x.tagName,role:x.getAttribute("role"),text:x.innerText.slice(0,100)})))`)}`);
     if (tooltipMode.nativeTitle) {
         // 窄屏/触控模式下产品有意使用原生 title，避免自定义浮层被可滚动 dock 裁切。
         assert(tooltipMode.title.includes("适配全部对象") && tooltipMode.label.includes("适配全部对象"), "A5b native Tooltip fallback names the actual control", JSON.stringify(tooltipMode));
