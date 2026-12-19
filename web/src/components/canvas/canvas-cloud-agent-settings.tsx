@@ -589,10 +589,20 @@ function BudgetWorkspace({ props, theme }: { props: AgentSettingsProps; theme: C
             <BudgetInput label="视频秒数上限" hint="0 表示不限；按请求时长累计" value={props.maxVideoSeconds} onChange={props.onMaxVideoSecondsChange} theme={theme} />
             <div className="flex items-center justify-between gap-3">
                 <span className="text-[var(--fs-label)] leading-4 opacity-45">保存后只影响下一次新运行。正在运行的 Agent 会固定原快照。</span>
-                <Button type="primary" onClick={() => void save()} loading={saving} disabled={!canSave}>保存</Button>
+                <Button type="primary" onClick={() => void save()} loading={saving} disabled={!canSave}>
+                    保存
+                </Button>
             </div>
-            {error ? <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#d66b6b1f", color: "#d66b6b" }}>{error}</div> : null}
-            {notice && !error ? <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#53b36b1f", color: "#53b36b" }}>{notice}</div> : null}
+            {error ? (
+                <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#d66b6b1f", color: "#d66b6b" }}>
+                    {error}
+                </div>
+            ) : null}
+            {notice && !error ? (
+                <div className="rounded-lg px-3 py-2 text-xs" style={{ background: "#53b36b1f", color: "#53b36b" }}>
+                    {notice}
+                </div>
+            ) : null}
         </div>
     );
 }

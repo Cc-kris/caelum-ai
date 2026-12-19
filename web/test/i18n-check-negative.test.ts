@@ -57,13 +57,55 @@ describe("i18n:check negative cases", () => {
 
         const cases: { id: string; mutate: (b: any) => void; expect: Expectation }[] = [
             { id: "正例：六语齐全且无中文回抄", mutate: () => {}, expect: "PASS" },
-            { id: "缺键：en-US 删掉一个 key", mutate: (b) => { delete b["en-US"][entries[0].key]; }, expect: { locale: "en-US", field: "missingKeys" } },
-            { id: "空值：de-DE 置空串", mutate: (b) => { b["de-DE"][entries[1].key] = ""; }, expect: { locale: "de-DE", field: "emptyKeys" } },
-            { id: "空值：fr-FR 仅空白", mutate: (b) => { b["fr-FR"][entries[2].key] = "   "; }, expect: { locale: "fr-FR", field: "emptyKeys" } },
-            { id: "zhMismatch：zh-CN 与原文不一致", mutate: (b) => { b["zh-CN"][entries[0].key] = "被篡改的译文"; }, expect: { locale: "zh-CN", field: "zhMismatchKeys" } },
-            { id: "fakeCopy：ko-KR 直接抄中文原文", mutate: (b) => { b["ko-KR"][entries[1].key] = entries[1].text; }, expect: { locale: "ko-KR", field: "fakeCopyKeys" } },
-            { id: "缺文件：ja-JP.json 不存在", mutate: (b) => { delete b["ja-JP"]; }, expect: { locale: "ja-JP", field: "missingKeys" } },
-            { id: "坏JSON：en-US 非法 JSON", mutate: (b) => { b["en-US"] = "{{{broken"; }, expect: { locale: "en-US", field: "parseError" } },
+            {
+                id: "缺键：en-US 删掉一个 key",
+                mutate: (b) => {
+                    delete b["en-US"][entries[0].key];
+                },
+                expect: { locale: "en-US", field: "missingKeys" },
+            },
+            {
+                id: "空值：de-DE 置空串",
+                mutate: (b) => {
+                    b["de-DE"][entries[1].key] = "";
+                },
+                expect: { locale: "de-DE", field: "emptyKeys" },
+            },
+            {
+                id: "空值：fr-FR 仅空白",
+                mutate: (b) => {
+                    b["fr-FR"][entries[2].key] = "   ";
+                },
+                expect: { locale: "fr-FR", field: "emptyKeys" },
+            },
+            {
+                id: "zhMismatch：zh-CN 与原文不一致",
+                mutate: (b) => {
+                    b["zh-CN"][entries[0].key] = "被篡改的译文";
+                },
+                expect: { locale: "zh-CN", field: "zhMismatchKeys" },
+            },
+            {
+                id: "fakeCopy：ko-KR 直接抄中文原文",
+                mutate: (b) => {
+                    b["ko-KR"][entries[1].key] = entries[1].text;
+                },
+                expect: { locale: "ko-KR", field: "fakeCopyKeys" },
+            },
+            {
+                id: "缺文件：ja-JP.json 不存在",
+                mutate: (b) => {
+                    delete b["ja-JP"];
+                },
+                expect: { locale: "ja-JP", field: "missingKeys" },
+            },
+            {
+                id: "坏JSON：en-US 非法 JSON",
+                mutate: (b) => {
+                    b["en-US"] = "{{{broken";
+                },
+                expect: { locale: "en-US", field: "parseError" },
+            },
         ];
 
         const failures: string[] = [];
@@ -84,15 +126,12 @@ describe("i18n:check negative cases", () => {
             if (!report.ok) {
                 const bad = locales.filter((l) => !report.locales[l].ok);
                 const detail: any = report.locales[bad[0]];
-                const field =
-                    ["missingKeys", "emptyKeys", "zhMismatchKeys", "fakeCopyKeys"].find((f) => (detail[f] ?? []).length) ??
-                    (detail.parseError ? "parseError" : "unknown");
+                const field = ["missingKeys", "emptyKeys", "zhMismatchKeys", "fakeCopyKeys"].find((f) => (detail[f] ?? []).length) ?? (detail.parseError ? "parseError" : "unknown");
                 actual = { locale: bad[0], field };
             }
 
             const expected = item.expect;
-            const pass =
-                expected === "PASS" ? actual === "PASS" : actual !== "PASS" && actual.locale === expected.locale && actual.field === expected.field;
+            const pass = expected === "PASS" ? actual === "PASS" : actual !== "PASS" && actual.locale === expected.locale && actual.field === expected.field;
             if (!pass) failures.push(`${item.id} | 期望 ${JSON.stringify(expected)} | 实际 ${JSON.stringify(actual)}`);
         }
 

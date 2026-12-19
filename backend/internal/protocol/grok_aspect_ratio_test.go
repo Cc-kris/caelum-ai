@@ -11,11 +11,11 @@ import (
 func TestGrokImagesAspectRatioReachesCreate(t *testing.T) {
 	adapter := officialPackageAdapter(t, "xai-grok-images.yingce-plugin", "grok-image")
 	request := GenerationRequest{
-		Capability:    CapabilityImage,
-		Model:         "grok-imagine-image-2.0",
-		Prompt:        "a cat",
-		AspectRatio:   "3:4",
-		ImageCount:    1,
+		Capability:  CapabilityImage,
+		Model:       "grok-imagine-image-2.0",
+		Prompt:      "a cat",
+		AspectRatio: "3:4",
+		ImageCount:  1,
 		ImageParameters: map[string]any{
 			"size": "3:4",
 		},

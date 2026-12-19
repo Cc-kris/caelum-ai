@@ -20,9 +20,7 @@ const parser = require("@babel/parser");
 const RUNTIME = "@/i18n/generated-auto/runtime";
 
 function parseOk(code: string) {
-    expect(() =>
-        parser.parse(code, { sourceType: "unambiguous", plugins: ["jsx", "typescript", "decorators-legacy", "classProperties", "importAttributes"] }),
-    ).not.toThrow();
+    expect(() => parser.parse(code, { sourceType: "unambiguous", plugins: ["jsx", "typescript", "decorators-legacy", "classProperties", "importAttributes"] })).not.toThrow();
 }
 
 const PIPELINE_FIXTURE = `
@@ -69,7 +67,7 @@ describe("i18n-auto extract: module-level UI constants rendered by JSX", () => {
         expect(code).toContain('const PIPELINE = [__t("解析章节"), __t("建立角色、道具与场景")');
         expect(code).toContain('{ value: "all", label: __t("全部") }');
         // 逻辑字段 value 不得被翻译
-        expect(code).not.toContain('value: __t(');
+        expect(code).not.toContain("value: __t(");
         // 普通字符串常量（未被渲染到固定位置）保持原样
         expect(code).toContain('const TOTAL_LABEL = "共 xx 部"');
 
@@ -224,7 +222,7 @@ describe("i18n-auto extract: interpolated templates in render position", () => {
         const a = analyzeSource(TEMPLATE_FIXTURE, "fixture/template.tsx");
         const { code } = rewriteWithCandidates(TEMPLATE_FIXTURE, a, { runtime: RUNTIME });
         parseOk(code);
-        expect(code).not.toContain('`__t(');
+        expect(code).not.toContain("`__t(");
         expect(code).toContain('`${__t("描述这组")}${type}');
         expect(code).toContain('${type}${__t("短语，点击加入或移出描述")}');
         expect(analyzeSource(code, "fixture/template.tsx").candidates).toHaveLength(0);
@@ -234,12 +232,7 @@ describe("i18n-auto extract: interpolated templates in render position", () => {
     test("every static segment of an interpolated template is actually wrapped in __t", () => {
         const a = analyzeSource(TEMPLATE_FIXTURE, "fixture/template.tsx");
         const segments = a.templates.flatMap((t) => t.texts);
-        expect(segments).toEqual([
-            "描述这组",
-            "：商品、场景、光线与要强调的细节。",
-            "短语，点击加入或移出描述",
-            "· 拖动可调整位置",
-        ]);
+        expect(segments).toEqual(["描述这组", "：商品、场景、光线与要强调的细节。", "短语，点击加入或移出描述", "· 拖动可调整位置"]);
         const { code } = rewriteWithCandidates(TEMPLATE_FIXTURE, a, { runtime: RUNTIME });
         parseOk(code);
         for (const seg of segments) {

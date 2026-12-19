@@ -3050,9 +3050,18 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         onOpenSkillRecommendations={() => setSkillRecommendationsOpen(true)}
                                         onLoadMoreSkills={loadMoreSkills}
                                         onSaveBudget={saveBudget}
-                                        onMaxCreditsChange={(value) => { budgetDirty.current = true; setMaxCredits(value); }}
-                                        onMaxGenerationTasksChange={(value) => { budgetDirty.current = true; setMaxGenerationTasks(value); }}
-                                        onMaxVideoSecondsChange={(value) => { budgetDirty.current = true; setMaxVideoSeconds(value); }}
+                                        onMaxCreditsChange={(value) => {
+                                            budgetDirty.current = true;
+                                            setMaxCredits(value);
+                                        }}
+                                        onMaxGenerationTasksChange={(value) => {
+                                            budgetDirty.current = true;
+                                            setMaxGenerationTasks(value);
+                                        }}
+                                        onMaxVideoSecondsChange={(value) => {
+                                            budgetDirty.current = true;
+                                            setMaxVideoSeconds(value);
+                                        }}
                                     />
                                 </motion.div>
                             ) : view === "history" ? (

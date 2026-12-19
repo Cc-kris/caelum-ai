@@ -140,12 +140,7 @@ export async function checkMessages(options: CheckOptions): Promise<CheckReport>
             if (!expectedKeys.has(key)) detail.staleKeys.push(key);
         }
 
-        detail.ok =
-            detail.missingKeys.length === 0 &&
-            detail.emptyKeys.length === 0 &&
-            detail.zhMismatchKeys.length === 0 &&
-            detail.fakeCopyKeys.length === 0 &&
-            detail.placeholderMismatchKeys.length === 0;
+        detail.ok = detail.missingKeys.length === 0 && detail.emptyKeys.length === 0 && detail.zhMismatchKeys.length === 0 && detail.fakeCopyKeys.length === 0 && detail.placeholderMismatchKeys.length === 0;
         if (!detail.ok) allOk = false;
         locales[loc] = detail;
     }
