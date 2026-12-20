@@ -440,8 +440,12 @@ func (s *Service) advanceCloudAgent(run *model.CloudAgentExecution) (err error) 
 	stepThinking := cloudAgentThinkingLevel(state.Policy.ReasoningMode, state.ForceThinkingOff)
 	stepOutputTokens := cloudAgentStepOutputBudget(state.StepLimits, state.BoostStepOutputBudget)
 	input := map[string]any{"mode": "text", "prompt": state.Request.Prompt, "agentRequests": map[string]any{"canonical": canonical}, "config": map[string]any{"channelId": state.Request.ChannelID, "channelModelKey": state.Request.ChannelModelKey, "model": firstNonEmpty(state.Request.ChannelModelKey, state.Request.Model)}, "textOptions": map[string]any{"stream": true, "thinkingLevel": stepThinking, "maxOutputTokens": stepOutputTokens}}
-	if len(references) > 0 {
-		input["referenceImages"] = references
+	images, videos := splitCloudAgentMedia(references)
+	if len(images) > 0 {
+		input["referenceImages"] = images
+	}
+	if len(videos) > 0 {
+		input["referenceVideos"] = videos
 	}
 	tokens, tokenErr := cloudAgentRequestEstimatedTokens(&canonical)
 	if tokenErr != nil {

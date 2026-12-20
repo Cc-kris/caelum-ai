@@ -47,6 +47,31 @@ func cloudAgentVisionFixture(t *testing.T) (*Service, *gorm.DB, []byte) {
 			t.Fatal(err)
 		}
 	}
+	video := []byte("test-video-bytes")
+	if err := os.WriteFile(filepath.Join(s.dataDir, "resources", "clip.mp4"), video, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.Resource{ID: "ref-video", UserID: "user", Kind: "video", Status: "ready", MimeType: "video/mp4", Size: int64(len(video)), Provider: "local", ObjectKey: "clip.mp4"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var canvas model.CanvasProject
+	if err := db.First(&canvas, "id = ?", "agent-canvas").Error; err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(canvas.PayloadJSON), &doc); err != nil {
+		t.Fatal(err)
+	}
+	nodes := doc["nodes"].([]any)
+	nodes = append(nodes, map[string]any{"id": "clip", "type": "video", "title": "样片", "position": map[string]any{"x": 800, "y": 300}, "width": 320, "metadata": map[string]any{"status": "success", "storageKey": "resource:ref-video"}})
+	doc["nodes"] = nodes
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.CanvasProject{}).Where("id = ?", "agent-canvas").Update("payload_json", string(raw)).Error; err != nil {
+		t.Fatal(err)
+	}
 	return s, db, encoded.Bytes()
 }
 
@@ -692,5 +717,125 @@ func TestCloudAgentVisionRejectsMissingFileAndExternalURL(t *testing.T) {
 		if _, err := s.cloudAgentImageReferences("user", agentTestRequest(), &canonical); err == nil {
 			t.Errorf("accepted unapproved image source %q", url)
 		}
+	}
+}
+
+func TestCloudAgentInspectMediaVideoAndMixedBatch(t *testing.T) {
+	s, db, _ := cloudAgentVisionFixture(t)
+	capability := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "text-test")
+	capability.Text.References.MaxImages = 2
+	capability.Text.References.MaxVideos = 1
+	capability.Text.References.MaxVideoBytes = 1024
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("capability_config_json", mustEncodeModelCapabilityConfig(t, capability)).Error; err != nil {
+		t.Fatal(err)
+	}
+	state := cloudAgentRuntime{Request: agentTestRequest()}
+	state.Request.VisionEnabled = true
+	state.Request.VideoEnabled = true
+	call := cloudAgentStoryboardCall(t, "canvas_inspect_media", "media-mixed", map[string]any{"nodeIds": []string{"clip", "cat"}, "purpose": "检查视频与参考图"})
+	result, err := s.prepareCloudAgentImageInspection("user", "agent-canvas", &state, call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, ok := result.(cloudAgentImageInspectionBatch)
+	if !ok || len(batch.Inspections) != 2 {
+		t.Fatalf("mixed batch = %#v", result)
+	}
+	if batch.Inspections[0].VideoURL != "resource:ref-video" || batch.Inspections[1].ImageURL != "resource:ref-one" {
+		t.Fatalf("media order/content = %#v", batch.Inspections)
+	}
+	canonical := canonicalAgentRequest{Messages: []map[string]any{{"role": "user", "content": cloudAgentImageContentParts(batch.Inspections...)}}}
+	refs, err := s.cloudAgentImageReferences("user", state.Request, &canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	images, videos := splitCloudAgentMedia(refs)
+	if len(images) != 1 || len(videos) != 1 {
+		t.Fatalf("split image/video refs = %d/%d", len(images), len(videos))
+	}
+}
+
+func TestCloudAgentInspectMediaReportsUnsupportedVideoAndKeepsImage(t *testing.T) {
+	s, db, _ := cloudAgentVisionFixture(t)
+	capability := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "text-test")
+	capability.Text.References.MaxImages = 2
+	capability.Text.References.MaxVideos = 1
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("capability_config_json", mustEncodeModelCapabilityConfig(t, capability)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("protocol", string(model.ChannelInterfaceClaudeAPI)).Error; err != nil {
+		t.Fatal(err)
+	}
+	state := cloudAgentRuntime{Request: agentTestRequest()}
+	state.Request.VisionEnabled = true
+	state.Request.VideoEnabled = true
+	call := cloudAgentStoryboardCall(t, "canvas_inspect_media", "media-mixed", map[string]any{"nodeIds": []string{"clip", "cat"}, "purpose": "检查素材"})
+	result, err := s.prepareCloudAgentImageInspection("user", "agent-canvas", &state, call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := result.(cloudAgentImageInspectionBatch)
+	if len(batch.Inspections) != 1 || batch.Inspections[0].ImageURL == "" {
+		t.Fatalf("valid image discarded: %#v", batch)
+	}
+	items := batch.Receipt["items"].([]map[string]any)
+	if items[0]["ok"] != false || !strings.Contains(items[0]["error"].(string), "协议不支持视频") {
+		t.Fatalf("video failure receipt = %#v", items[0])
+	}
+}
+
+func TestCloudAgentInspectMediaVideoCapabilityAndLimits(t *testing.T) {
+	s, db, _ := cloudAgentVisionFixture(t)
+	capability := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "text-test")
+	capability.Text.References.MaxVideos = 1
+	capability.Text.References.MaxVideoBytes = 2
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("capability_config_json", mustEncodeModelCapabilityConfig(t, capability)).Error; err != nil {
+		t.Fatal(err)
+	}
+	state := cloudAgentRuntime{Request: agentTestRequest()}
+	state.Request.VideoEnabled = true
+	call := cloudAgentStoryboardCall(t, "canvas_inspect_media", "media-video", map[string]any{"nodeIds": []string{"clip"}, "purpose": "检查视频"})
+	result, err := s.prepareCloudAgentImageInspection("user", "agent-canvas", &state, call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := result.(cloudAgentImageInspectionBatch)
+	items := batch.Receipt["items"].([]map[string]any)
+	if items[0]["ok"] != false || !strings.Contains(items[0]["error"].(string), "大小") {
+		t.Fatalf("oversized video receipt = %#v", items[0])
+	}
+	state.Request.VideoEnabled = false
+	result, err = s.prepareCloudAgentImageInspection("user", "agent-canvas", &state, call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch = result.(cloudAgentImageInspectionBatch)
+	items = batch.Receipt["items"].([]map[string]any)
+	if items[0]["ok"] != false || !strings.Contains(items[0]["error"].(string), "未启用") {
+		t.Fatalf("disabled video receipt = %#v", items[0])
+	}
+}
+
+func TestCloudAgentInspectMediaEnforcesVideoCountPerBatch(t *testing.T) {
+	s, db, _ := cloudAgentVisionFixture(t)
+	capability := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "text-test")
+	capability.Text.References.MaxVideos = 1
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("capability_config_json", mustEncodeModelCapabilityConfig(t, capability)).Error; err != nil {
+		t.Fatal(err)
+	}
+	state := cloudAgentRuntime{Request: agentTestRequest()}
+	state.Request.VideoEnabled = true
+	call := cloudAgentStoryboardCall(t, "canvas_inspect_media", "media-video", map[string]any{"nodeIds": []string{"clip", "clip"}, "purpose": "检查视频"})
+	result, err := s.prepareCloudAgentImageInspection("user", "agent-canvas", &state, call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := result.(cloudAgentImageInspectionBatch)
+	if len(batch.Inspections) != 1 {
+		t.Fatalf("accepted videos = %d", len(batch.Inspections))
+	}
+	items := batch.Receipt["items"].([]map[string]any)
+	if items[0]["error"] != nil || items[1]["ok"] != false || !strings.Contains(items[1]["error"].(string), "数量已达上限") {
+		t.Fatalf("count receipt = %#v", items)
 	}
 }

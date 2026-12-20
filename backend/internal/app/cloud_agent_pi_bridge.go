@@ -261,7 +261,7 @@ func runtimeUserContent(content interface{}) interface{} {
 			if data != "" && mimeType != "" {
 				converted = append(converted, map[string]interface{}{"type": "image_url", "image_url": map[string]interface{}{"url": "data:" + mimeType + ";base64," + data}})
 			}
-		case "image_url", "file_url":
+		case "image_url", "file_url", "video_url":
 			converted = append(converted, part)
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -210,26 +209,22 @@ func TestProviderDramaReferenceReportedWireRequests(t *testing.T) {
 						}
 					}
 				case "POST /v1/videos":
-					if err := r.ParseMultipartForm(1 << 20); err != nil {
+					if got := r.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
+						t.Errorf("Content-Type = %q, want application/json", got)
+					}
+					var body map[string]any
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 						t.Error(err)
 						return
 					}
-					defer r.MultipartForm.RemoveAll()
-					files := r.MultipartForm.File["input_reference[]"]
-					if r.FormValue("prompt") != wantPrompt || len(files) != len(images) || len(r.MultipartForm.File) != 1 {
-						t.Errorf("multipart prompt=%q files=%d, want %q and %d files", r.FormValue("prompt"), len(files), wantPrompt, len(images))
+					urls, ok := body["image_urls"].([]any)
+					if body["prompt"] != wantPrompt || !ok || len(urls) != len(images) {
+						t.Errorf("JSON prompt=%q image_urls=%v, want %q and %d URLs", body["prompt"], body["image_urls"], wantPrompt, len(images))
 						return
 					}
-					for index, part := range files {
-						file, err := part.Open()
-						if err != nil {
-							t.Error(err)
-							return
-						}
-						data, err := io.ReadAll(file)
-						file.Close()
-						if err != nil || string(data) != images[index].ID {
-							t.Errorf("file %d = %q, %v", index, data, err)
+					for index, image := range images {
+						if urls[index] != image.DataURL {
+							t.Errorf("image_urls[%d] = %v, want %q", index, urls[index], image.DataURL)
 						}
 					}
 				default:

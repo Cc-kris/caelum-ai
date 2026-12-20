@@ -151,7 +151,7 @@ func cloudAgentToolResult(runID string, state *cloudAgentRuntime, call cloudAgen
 		state.Canonical.Messages = append(state.Canonical.Messages,
 			map[string]any{"role": "tool", "tool_call_id": call.ID, "content": string(rawReceipt)})
 		for _, inspection := range inspections {
-			if strings.TrimSpace(inspection.ImageURL) != "" {
+			if strings.TrimSpace(inspection.ImageURL) != "" || strings.TrimSpace(inspection.VideoURL) != "" {
 				cloudAgentStageImageInspection(state, inspection)
 			}
 		}
