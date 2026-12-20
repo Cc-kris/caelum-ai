@@ -60,6 +60,7 @@ describe("Agent window layout", () => {
 describe("Agent submission sync preflight contract", () => {
     it("scopes submit saves to the captured target and approval saves to the run canvas before Agent POST", () => {
         const source = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-cloud-agent-panel.tsx"), "utf8");
+        const settings = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-cloud-agent-settings.tsx"), "utf8");
         // 提交前冻结目标，等待能力检查或同步时切页不能换绑；审批仍同步该轮运行自己的画布。无画布时跳过。
         const submit = source.slice(source.indexOf("const submit = async"), source.indexOf("const outboxDispatchReady ="));
         const capturedTarget = submit.indexOf("const target: AgentRequestTarget =");
@@ -71,8 +72,21 @@ describe("Agent submission sync preflight contract", () => {
         expect(sync).toBeGreaterThan(capabilities);
         expect(request).toBeGreaterThan(sync);
         expect(submit.indexOf("requestSent = true;")).toBeGreaterThan(request);
-        expect(source).toContain('if (decision === "approve" && run.canvasId) {');
-        expect(source).toContain("await prepareCanvasForCloudAction(run.canvasId);");
+        const approval = source.slice(source.indexOf("const submitApproval = async"), source.indexOf("const installSkill = async"));
+        const approvalSync = approval.indexOf("await prepareCanvasForApproval(run.canvasId);");
+        const approvalPost = approval.indexOf("await decideAgentApproval(runId");
+        const approvalPreparation = source.slice(source.indexOf("async function prepareCanvasForApproval"), source.indexOf("export const CanvasCloudAgentPanel"));
+        expect(approval).toContain('if (decision === "approve" && run.canvasId) {');
+        expect(approval).toContain("const runId = run.id;");
+        expect(approval).toContain("const approvalId = approval.approvalId;");
+        expect(approvalSync).toBeGreaterThanOrEqual(0);
+        expect(approvalPost).toBeGreaterThan(approvalSync);
+        expect(approvalPreparation).toContain("return await prepareCanvasForCloudAction(canvasId);");
+        expect(approvalPreparation).toContain("error instanceof CanvasSyncPendingError");
+        expect(approvalPreparation).toContain("await new Promise((resolve) => setTimeout(resolve");
+        expect(approvalPreparation).toContain("attempt >= 7");
+        expect(approvalPreparation).toContain("Date.now() + 20_000");
+        expect(approval).toContain("run.canvasId");
         expect(source).not.toContain("cloudNodeIds");
         // 发送新一轮时画布占用会禁用按钮；排队只写本机，不受占用影响。
         expect(source).toContain('composerSubmitMode === "send"\n            ? (otherAgentRunning && !pendingNow?.request)');
@@ -80,6 +94,8 @@ describe("Agent submission sync preflight contract", () => {
         expect(source).toContain("重新读取记录");
         expect(source).toContain("requestSent = true;\n            const result = submission.parentRunId ? await sendAgentMessage");
         expect(source).toContain("agentSubmissionErrorTitle(cause, accepted, requestSent)");
+        expect(settings).toContain("<ProfileWorkspace key={props.profileContextKey}");
+        expect(settings).toContain("<BudgetWorkspace key={props.profileContextKey}");
     });
 
     it("reports a sync failure as unsent while keeping POST ambiguity idempotent", () => {

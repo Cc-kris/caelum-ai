@@ -535,6 +535,55 @@ func TestCapabilitySpecFromModelCapabilityConfigRestoresLegacyWildcardImageSizes
 	}
 }
 
+func TestCapabilitySpecFromModelCapabilityConfigProjectsAllImageOperations(t *testing.T) {
+	config := &ModelCapabilityConfig{
+		Version: 1,
+		Image: &ImageCapabilityConfig{
+			References: ImageReferenceConfig{MaxImages: 2},
+			Size:       ImageSizeConfig{Parameter: "none"},
+			MaxOutputs: 1,
+			LayeredGeneration: ImageLayeringCapabilityConfig{
+				Supported:     true,
+				MinLayers:     3,
+				MaxLayers:     4,
+				DefaultLayers: 3,
+			},
+			LayerDecomposition: ImageLayeringCapabilityConfig{
+				Supported:     true,
+				MinLayers:     3,
+				MaxLayers:     4,
+				DefaultLayers: 3,
+			},
+		},
+	}
+
+	spec, err := CapabilitySpecFromModelCapabilityConfig(config, "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{ImageOperationTextToImage, ImageOperationImageToImage, ImageOperationLayeredGeneration, ImageOperationDecomposition}
+	if !slices.Equal(spec.Operations, want) {
+		t.Fatalf("image operations = %v, want %v", spec.Operations, want)
+	}
+}
+
+func TestValidateImageCapabilityRequiresReferenceForDecomposition(t *testing.T) {
+	profile := &ImageCapabilityConfig{
+		References: ImageReferenceConfig{PromptMaxChars: 1},
+		Size:       ImageSizeConfig{Parameter: "none"},
+		MaxOutputs: 1,
+		LayerDecomposition: ImageLayeringCapabilityConfig{
+			Supported:     true,
+			MinLayers:     3,
+			MaxLayers:     3,
+			DefaultLayers: 3,
+		},
+	}
+	if err := validateImageCapabilityConfig(profile); err == nil {
+		t.Fatal("decomposition without a reference image was accepted")
+	}
+}
+
 func TestNormalizeResolutionSupportsCommonAliases(t *testing.T) {
 	tests := map[string]string{
 		"1440":  "1440p",

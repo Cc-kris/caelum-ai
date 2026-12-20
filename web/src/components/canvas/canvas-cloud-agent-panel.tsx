@@ -186,6 +186,7 @@ const DRAMA_MUTATION_TOOLS = new Set(["drama_settings_update", "drama_shot_updat
 const PAGE_ACTIVITY_MIN_DURATION = 280;
 const PAGE_NAVIGATION_TIMEOUT = 3000;
 const PAGE_NAVIGATION_POLL_INTERVAL = 50;
+const DEFAULT_AGENT_BUDGET: AgentBudget = { maxCredits: 200, maxGenerationTasks: 0, maxVideoSeconds: 0 };
 
 function agentPageActivityDescriptor(tool: string) {
     if (tool === "drama_project_create") return { kind: "navigation" as const, label: "创建短剧" };
@@ -291,6 +292,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const userId = useUserStore((state) => state.user?.id);
     const canUseSkills = useSkillLibraryAccess();
     const accountScope = getActiveUserScope();
+    const profileContextKey = JSON.stringify([accountScope, userId ?? "", domainProjectId ?? "", canvasId]);
     const accountIsCurrent = () => getActiveUserScope() === accountScope && useUserStore.getState().user?.id === userId;
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
@@ -321,7 +323,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const outboxRunEndRef = useRef("");
     const [escapeArmedAt, setEscapeArmedAt] = useState(0);
     const [profileView, setProfileView] = useState<AgentProfileView | null>(null);
-    const [profileLoading, setProfileLoading] = useState(false);
+    const [profileViewTarget, setProfileViewTarget] = useState<string | null>(null);
+    const [profileLoading, setProfileLoading] = useState(true);
     const [profileSaving, setProfileSaving] = useState(false);
     const [profileError, setProfileError] = useState<string>();
     const profileRequestRef = useRef(0);
@@ -362,9 +365,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const approvalTargetGenerating = useGlobalAgentStore((state) => (approvalDetail ? agentApprovalTargetGenerating(approvalDetail, state.canvas?.canvasNodes, state.canvas?.runningNodeId) : undefined));
     const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
     const [contextScope, setContextScope] = useState<AgentContextKey[]>(["canvas"]);
-    const [maxCredits, setMaxCredits] = useState("200");
-    const [maxGenerationTasks, setMaxGenerationTasks] = useState("0");
-    const [maxVideoSeconds, setMaxVideoSeconds] = useState("0");
+    const [maxCredits, setMaxCredits] = useState(String(DEFAULT_AGENT_BUDGET.maxCredits));
+    const [maxGenerationTasks, setMaxGenerationTasks] = useState(String(DEFAULT_AGENT_BUDGET.maxGenerationTasks));
+    const [maxVideoSeconds, setMaxVideoSeconds] = useState(String(DEFAULT_AGENT_BUDGET.maxVideoSeconds));
     const [conversations, setConversations] = useState<CloudAgentConversation[]>([]);
     const conversationSnapshots = useRef(conversations);
     conversationSnapshots.current = conversations;
@@ -784,20 +787,29 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     const fetchProfile = useCallback(async () => {
         const requestId = ++profileRequestRef.current;
+        const targetKey = profileContextKey;
+        const targetIsCurrent = () => {
+            const currentCanvas = useGlobalAgentStore.getState().canvas;
+            return accountIsCurrent() && (currentCanvas?.canvasId ?? "") === canvasId && (currentCanvas?.domainProjectId ?? "") === (domainProjectId ?? "");
+        };
         setProfileLoading(true);
         setProfileError(undefined);
         setProfileView(null);
+        setProfileViewTarget(null);
         try {
             const result = await getAgentProfile({ projectId: domainProjectId, canvasId });
-            if (profileRequestRef.current === requestId) setProfileView(result);
+            if (profileRequestRef.current === requestId && targetIsCurrent()) {
+                setProfileView(result);
+                setProfileViewTarget(targetKey);
+            }
             return result;
         } catch (cause) {
-            if (profileRequestRef.current === requestId) setProfileError(cause instanceof Error ? cause.message : String(cause));
+            if (profileRequestRef.current === requestId && targetIsCurrent()) setProfileError(cause instanceof Error ? cause.message : String(cause));
             throw cause;
         } finally {
-            if (profileRequestRef.current === requestId) setProfileLoading(false);
+            if (profileRequestRef.current === requestId && targetIsCurrent()) setProfileLoading(false);
         }
-    }, [canvasId, domainProjectId]);
+    }, [accountScope, canvasId, domainProjectId, profileContextKey, userId]);
 
     const reloadProfile = useCallback(async () => {
         await fetchProfile().catch(() => undefined);
@@ -808,11 +820,25 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     }, [reloadProfile]);
 
     const saveProfile = async (input: { scope: AgentProfileScope; projectId?: string; canvasId?: string; content: string; budget?: AgentBudget; revision: number }) => {
+        const targetKey = profileContextKey;
+        const requestId = ++profileRequestRef.current;
+        const targetIsCurrent = () => {
+            const currentCanvas = useGlobalAgentStore.getState().canvas;
+            return accountIsCurrent() && (currentCanvas?.canvasId ?? "") === canvasId && (currentCanvas?.domainProjectId ?? "") === (domainProjectId ?? "");
+        };
         setProfileSaving(true);
         try {
             const result = await updateAgentProfile(input);
-            setProfileView(result);
-            setProfileError(undefined);
+            if (profileRequestRef.current === requestId && targetIsCurrent()) {
+                // PATCH returns only the saved layer and its ancestors, not the active canvas revision.
+                if ((input.scope !== "canvas" && canvasId) || (input.scope === "user" && domainProjectId)) {
+                    await reloadProfile();
+                    return result;
+                }
+                setProfileView(result);
+                setProfileViewTarget(targetKey);
+                setProfileError(undefined);
+            }
             return result;
         } finally {
             setProfileSaving(false);
@@ -830,19 +856,36 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         return undefined;
     }, []);
     const budgetDirty = useRef(false);
+    const budgetTargetRef = useRef(profileContextKey);
     useEffect(() => {
+        if (budgetTargetRef.current === profileContextKey) return;
+        budgetTargetRef.current = profileContextKey;
+        budgetDirty.current = false;
+        setMaxCredits(String(DEFAULT_AGENT_BUDGET.maxCredits));
+        setMaxGenerationTasks(String(DEFAULT_AGENT_BUDGET.maxGenerationTasks));
+        setMaxVideoSeconds(String(DEFAULT_AGENT_BUDGET.maxVideoSeconds));
+    }, [profileContextKey]);
+    useEffect(() => {
+        if (!profileView || profileViewTarget !== profileContextKey || budgetDirty.current) return;
         const budget = budgetFromProfile(profileView);
-        if (!budget || budgetDirty.current) return;
-        setMaxCredits(String(budget.maxCredits));
-        setMaxGenerationTasks(String(budget.maxGenerationTasks ?? 0));
-        setMaxVideoSeconds(String(budget.maxVideoSeconds ?? 0));
-    }, [budgetFromProfile, profileView, setMaxCredits, setMaxGenerationTasks, setMaxVideoSeconds]);
+        const effectiveBudget = budget || DEFAULT_AGENT_BUDGET;
+        setMaxCredits(String(effectiveBudget.maxCredits));
+        setMaxGenerationTasks(String(effectiveBudget.maxGenerationTasks ?? 0));
+        setMaxVideoSeconds(String(effectiveBudget.maxVideoSeconds ?? 0));
+    }, [budgetFromProfile, profileContextKey, profileView, profileViewTarget]);
     const saveBudget = async (budget: AgentBudget): Promise<AgentProfileView> => {
         const scope: AgentProfileScope = canvasId ? "canvas" : domainProjectId ? "project" : "user";
-        const layer = profileView?.layers.find((item) => item.scope === scope);
-        const revision = layer?.revision ?? 0;
+        const targetKey = profileContextKey;
+        const targetIsCurrent = () => {
+            const currentCanvas = useGlobalAgentStore.getState().canvas;
+            return accountIsCurrent() && (currentCanvas?.canvasId ?? "") === canvasId && (currentCanvas?.domainProjectId ?? "") === (domainProjectId ?? "");
+        };
         setProfileSaving(true);
         try {
+            const currentView = profileView && profileViewTarget === targetKey ? profileView : await fetchProfile();
+            const layer = currentView.layers.find((item) => item.scope === scope);
+            const revision = layer?.revision ?? 0;
+            const requestId = ++profileRequestRef.current;
             const result = await updateAgentProfile({
                 scope,
                 ...(scope === "canvas" ? { projectId: domainProjectId || undefined, canvasId } : {}),
@@ -851,9 +894,12 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 budget,
                 revision,
             });
-            budgetDirty.current = false;
-            setProfileView(result);
-            setProfileError(undefined);
+            if (profileRequestRef.current === requestId && targetIsCurrent()) {
+                budgetDirty.current = false;
+                setProfileView(result);
+                setProfileViewTarget(targetKey);
+                setProfileError(undefined);
+            }
             return result;
         } finally {
             setProfileSaving(false);
@@ -1596,6 +1642,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     };
     const pauseOutbox = (reason: AgentOutboxPauseReason, detail?: string) => updateOutbox(conversationScope, (current) => pauseAgentOutbox(current, reason, detail));
     const currentRunSettings = (): AgentRunSettings => ({
+        budgetOverride: budgetTargetRef.current === profileContextKey && budgetDirty.current,
         model: selectedModel,
         permissionMode,
         reasoningMode,
@@ -1866,7 +1913,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         // 队列项交给待确认提交之后就由它持有（不再留在队列里），失败时按它的结果处理。
         let outboxReleased = false;
         let bubbleId: string | undefined;
-        const settings = outboxItem ? outboxItem.settings : currentRunSettings();
+        let settings = outboxItem ? outboxItem.settings : currentRunSettings();
+        const budgetWasDirty = settings.budgetOverride === true;
         try {
             const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
             if (options?.requiresVision && !effectiveModel) throw new Error("当前没有配置支持图片输入的文本模型，请在模型能力设置中为一个文本模型开启图片输入后重试");
@@ -1886,8 +1934,17 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 if (!accountIsCurrent() || currentScope.current !== scope) return "skipped";
                 // 新建画布在首次保存前只是浏览器草稿，服务端读不到它的偏好；所以偏好在画布落库之后读取，
                 // 打开面板时的预读失败（草稿画布）不能挡住发送。
-                const profile = profileView && !profileError && !profileLoading ? profileView : await fetchProfile();
+                const profile = profileView && profileViewTarget === profileContextKey && !profileError && !profileLoading ? profileView : await fetchProfile();
                 if (!accountIsCurrent() || currentScope.current !== scope) return "skipped";
+                if (!budgetWasDirty) {
+                    const budget = budgetFromProfile(profile) || DEFAULT_AGENT_BUDGET;
+                    settings = {
+                        ...settings,
+                        maxCredits: String(budget.maxCredits),
+                        maxGenerationTasks: String(budget.maxGenerationTasks ?? 0),
+                        maxVideoSeconds: String(budget.maxVideoSeconds ?? 0),
+                    };
+                }
                 const agentConfig = { ...config, model: effectiveModel };
                 const requestConfig = resolveModelRequestConfig(agentConfig, effectiveModel);
                 const logicalModelId = logicalModelIDForConfig(agentConfig);
@@ -3034,10 +3091,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         onPermissionChange={setPermissionMode}
                                         reasoningMode={reasoningMode}
                                         onReasoningModeChange={setReasoningMode}
-                                        profileView={profileView}
-                                        profileLoading={profileLoading}
+                                        profileView={profileViewTarget === profileContextKey ? profileView : null}
+                                        profileLoading={profileLoading || profileViewTarget !== profileContextKey}
                                         profileSaving={profileSaving}
-                                        profileError={profileError}
+                                        profileError={profileViewTarget === profileContextKey ? profileError : undefined}
+                                        profileContextKey={profileContextKey}
                                         projectId={domainProjectId}
                                         canvasId={canvasId}
                                         onReloadProfile={reloadProfile}
@@ -3050,9 +3108,18 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         onOpenSkillRecommendations={() => setSkillRecommendationsOpen(true)}
                                         onLoadMoreSkills={loadMoreSkills}
                                         onSaveBudget={saveBudget}
-                                        onMaxCreditsChange={(value) => { budgetDirty.current = true; setMaxCredits(value); }}
-                                        onMaxGenerationTasksChange={(value) => { budgetDirty.current = true; setMaxGenerationTasks(value); }}
-                                        onMaxVideoSecondsChange={(value) => { budgetDirty.current = true; setMaxVideoSeconds(value); }}
+                                        onMaxCreditsChange={(value) => {
+                                            budgetDirty.current = true;
+                                            setMaxCredits(value);
+                                        }}
+                                        onMaxGenerationTasksChange={(value) => {
+                                            budgetDirty.current = true;
+                                            setMaxGenerationTasks(value);
+                                        }}
+                                        onMaxVideoSecondsChange={(value) => {
+                                            budgetDirty.current = true;
+                                            setMaxVideoSeconds(value);
+                                        }}
                                     />
                                 </motion.div>
                             ) : view === "history" ? (

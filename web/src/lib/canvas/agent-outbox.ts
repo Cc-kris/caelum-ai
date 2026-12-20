@@ -25,6 +25,7 @@ export type AgentRunSettings = {
     reasoningMode: AgentReasoningMode;
     skillIds: string[];
     contextScope: string[];
+    budgetOverride?: boolean;
     maxCredits: string;
     maxGenerationTasks: string;
     maxVideoSeconds: string;

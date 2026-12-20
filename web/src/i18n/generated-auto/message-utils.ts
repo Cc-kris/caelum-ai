@@ -1,9 +1,7 @@
 type MessageMap = Record<string, unknown>;
 
 export function nonEmptyTranslations(messages: MessageMap): Record<string, string> {
-    return Object.fromEntries(
-        Object.entries(messages).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim().length > 0),
-    );
+    return Object.fromEntries(Object.entries(messages).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim().length > 0));
 }
 
 export interface AutoTranslator {

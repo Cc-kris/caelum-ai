@@ -23,8 +23,7 @@ function loadDeps(root?: string) {
     deps = { parser, traverse: _traverse.default || _traverse, MagicString };
     return deps;
 }
-const parseModule = (source: string, root?: string) =>
-    loadDeps(root).parser.parse(source, { sourceType: "unambiguous", plugins: ["jsx", "typescript", "decorators-legacy", "classProperties", "importAttributes"], errorRecovery: false });
+const parseModule = (source: string, root?: string) => loadDeps(root).parser.parse(source, { sourceType: "unambiguous", plugins: ["jsx", "typescript", "decorators-legacy", "classProperties", "importAttributes"], errorRecovery: false });
 const traverseAst = (ast: any, visitor: any, root?: string) => loadDeps(root).traverse(ast, visitor);
 
 export const CJK_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
@@ -45,16 +44,39 @@ export interface Candidate {
     /** 模板文本段：仅入字典，实际改写由 templates 单元整段重建。 */
     templateOnly?: boolean;
     /** 自定义注入代码，缺省为 __t(JSON.stringify(text))。 */
-    code?: string;
+    code?: string | ((localName: string) => string);
 }
-export interface Protected { start: number; end: number; reason: string; text: string; line: number }
-export interface Dynamic { start: number; end: number; text: string; context: string; line: number }
-export type TemplateSegment =
-    | { kind: "text"; value: string }
-    | { kind: "raw"; value: string }
-    | { kind: "expr"; value: string; start: number; end: number };
-export interface TemplateUnit { start: number; end: number; segments: TemplateSegment[]; texts: string[]; context: string; line: number }
-export interface Analysis { id: string; candidates: Candidate[]; protected: Protected[]; dynamic: Dynamic[]; templates: TemplateUnit[]; parseError?: string }
+export interface Protected {
+    start: number;
+    end: number;
+    reason: string;
+    text: string;
+    line: number;
+}
+export interface Dynamic {
+    start: number;
+    end: number;
+    text: string;
+    context: string;
+    line: number;
+}
+export type TemplateSegment = { kind: "text"; value: string } | { kind: "raw"; value: string } | { kind: "expr"; value: string; start: number; end: number };
+export interface TemplateUnit {
+    start: number;
+    end: number;
+    segments: TemplateSegment[];
+    texts: string[];
+    context: string;
+    line: number;
+}
+export interface Analysis {
+    id: string;
+    candidates: Candidate[];
+    protected: Protected[];
+    dynamic: Dynamic[];
+    templates: TemplateUnit[];
+    parseError?: string;
+}
 
 export const DEFAULT_WHITELIST = {
     // actionLabel（#102）：WorkspaceErrorState/WorkspaceState 等空态组件的操作按钮文案属性，
@@ -65,7 +87,29 @@ export const DEFAULT_WHITELIST = {
     /** 显式点名的 UI 常量（模块级数组/对象字面量，且被渲染到 JSX）才翻译其中文案。 */
     uiConstantNames: ["PIPELINE", "STATUS_FILTERS"] as string[],
     /** 上述常量对象里被视为界面文案的字段；value/id/key/status 等逻辑字段一律不动。 */
-    uiObjectTextFields: ["label", "title", "description", "placeholder", "hint", "tooltip", "text", "caption", "content", "message", "tip", "tips", "note", "notes", "summary", "subtitle", "heading", "emptyText", "okText", "cancelText", "confirmText"] as string[],
+    uiObjectTextFields: [
+        "label",
+        "title",
+        "description",
+        "placeholder",
+        "hint",
+        "tooltip",
+        "text",
+        "caption",
+        "content",
+        "message",
+        "tip",
+        "tips",
+        "note",
+        "notes",
+        "summary",
+        "subtitle",
+        "heading",
+        "emptyText",
+        "okText",
+        "cancelText",
+        "confirmText",
+    ] as string[],
     /** 这些调用只产生界面提示/弹窗，其字符串实参必然是 UI 文案（不含提示词协议与业务数据）。 */
     uiCallObjects: ["message", "notification", "toast", "Modal", "modal", "Toast", "Notify"] as string[],
     /** 状态设置器（React setState）实参必然是待展示文案：setStage("项目恢复失败…")。 */
@@ -103,11 +147,14 @@ function lineIndex(source: string) {
 export function isExcluded(relPath: string, patterns: string[]): boolean {
     const target = relPath.replace(/\\/g, "/");
     return patterns.some((pattern) => {
-        const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*");
+        const escaped = pattern
+            .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+            .replace(/\*\*/g, "\u0000")
+            .replace(/\*/g, "[^/]*")
+            .replace(/\u0000/g, ".*");
         return new RegExp("^" + escaped + "$").test(target);
     });
 }
-
 
 /**
  * 通道 G（#102）：被 JSX 渲染的展示标签变量里的条件/逻辑分支字面量。
@@ -134,9 +181,19 @@ function currentTextFunctionName(p: any, suffixes: string[]): string | null {
     let crossedReturn = false;
     for (let depth = 0; cur && depth < 12; depth += 1) {
         const t = cur.node?.type;
-        if (t === "ReturnStatement") { crossedReturn = true; cur = cur.parentPath; continue; }
-        if (t === "ConditionalExpression" || t === "LogicalExpression" || t === "ParenthesizedExpression" || t === "BinaryExpression" || t === "TemplateLiteral") { cur = cur.parentPath; continue; }
-        if (t === "BlockStatement" || t === "SwitchCase" || t === "SwitchStatement" || t === "IfStatement") { cur = cur.parentPath; continue; }
+        if (t === "ReturnStatement") {
+            crossedReturn = true;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (t === "ConditionalExpression" || t === "LogicalExpression" || t === "ParenthesizedExpression" || t === "BinaryExpression" || t === "TemplateLiteral") {
+            cur = cur.parentPath;
+            continue;
+        }
+        if (t === "BlockStatement" || t === "SwitchCase" || t === "SwitchStatement" || t === "IfStatement") {
+            cur = cur.parentPath;
+            continue;
+        }
         if (t === "FunctionDeclaration" || t === "FunctionExpression" || t === "ArrowFunctionExpression" || t === "ObjectMethod" || t === "ClassMethod") {
             if (!crossedReturn) return null;
             const name = cur.node.id?.name ?? cur.node.key?.name ?? "";
@@ -158,24 +215,41 @@ function renderedLabelVariable(p: any, renderedNames: Set<string>, textFields: s
         const node = cur.node;
         const t = node?.type;
         if (!t) return null;
-        if (t === "StringLiteral") { cur = cur.parentPath; continue; } // 起点
+        if (t === "StringLiteral") {
+            cur = cur.parentPath;
+            continue;
+        } // 起点
         if (t === "TemplateLiteral") return null;
-        if (t === "ParenthesizedExpression") { cur = cur.parentPath; continue; }
+        if (t === "ParenthesizedExpression") {
+            cur = cur.parentPath;
+            continue;
+        }
         if (t === "ConditionalExpression") {
             // 只接受分支位置；test 里的字面量是逻辑比较值，必须排除。
             if (node.test && node.test.start <= start && node.test.end >= start) return null;
             branchPosition = true;
-            cur = cur.parentPath; continue;
+            cur = cur.parentPath;
+            continue;
         }
         if (t === "LogicalExpression") {
             if (node.left && node.left.start <= start && node.left.end >= start && node.operator === "??") return null;
             branchPosition = true;
-            cur = cur.parentPath; continue;
+            cur = cur.parentPath;
+            continue;
         }
         if (t === "BinaryExpression") return null; // ==/===/!== 的比较值一律不收
-        if (t === "UnaryExpression") { cur = cur.parentPath; continue; }
-        if (t === "ArrayExpression") { cur = cur.parentPath; continue; }
-        if (t === "ObjectExpression") { cur = cur.parentPath; continue; }
+        if (t === "UnaryExpression") {
+            cur = cur.parentPath;
+            continue;
+        }
+        if (t === "ArrayExpression") {
+            cur = cur.parentPath;
+            continue;
+        }
+        if (t === "ObjectExpression") {
+            cur = cur.parentPath;
+            continue;
+        }
         if (t === "ObjectProperty") {
             const keyName = String(node.key?.name ?? node.key?.value ?? "");
             const isValueSide = node.value && node.value.start <= start && node.value.end >= start;
@@ -184,7 +258,8 @@ function renderedLabelVariable(p: any, renderedNames: Set<string>, textFields: s
                 if (!textFields.includes(keyName)) return null;
                 textFieldHit = true;
             }
-            cur = cur.parentPath; continue;
+            cur = cur.parentPath;
+            continue;
         }
         if (t === "ArrowFunctionExpression" || t === "FunctionExpression") {
             if (crossedCallback) return null;
@@ -192,12 +267,14 @@ function renderedLabelVariable(p: any, renderedNames: Set<string>, textFields: s
             const calleeName = String(holder?.callee?.name ?? holder?.callee?.property?.name ?? "");
             if (holder?.type !== "CallExpression" || !["useMemo", "useCallback"].includes(calleeName)) return null;
             crossedCallback = true;
-            cur = cur.parentPath; continue;
+            cur = cur.parentPath;
+            continue;
         }
         if (t === "CallExpression") {
             const calleeName = String(node.callee?.name ?? node.callee?.property?.name ?? "");
             if (!["useMemo", "useCallback"].includes(calleeName)) return null;
-            cur = cur.parentPath; continue;
+            cur = cur.parentPath;
+            continue;
         }
         if (t === "VariableDeclarator") {
             const idName = node.id?.type === "Identifier" ? node.id.name : "";
@@ -229,6 +306,7 @@ function renderedLabelVariable(p: any, renderedNames: Set<string>, textFields: s
  * 返回上下文标签（用于报告），否则 null。
  */
 function renderedPosition(p: any, translatableAttrs: string[]): string | null {
+    if (!isRenderedExpressionValue(p)) return null;
     let cur = p.parentPath;
     while (cur) {
         const t = cur.node?.type;
@@ -250,6 +328,119 @@ function renderedPosition(p: any, translatableAttrs: string[]): string | null {
         cur = cur.parentPath;
     }
     return null;
+}
+
+/**
+ * JSX 表达式中的字符串只有在表达式结果本身是展示值时才可翻译。
+ * 条件测试、函数实参、对象/数组数据和模板插值都不是展示值。
+ */
+function isRenderedExpressionValue(p: any): boolean {
+    let cur = p;
+    while (cur?.parentPath) {
+        const parent = cur.parentPath.node;
+        const child = cur.node;
+        if (parent?.type === "JSXExpressionContainer") return parent.expression === child;
+        if (["ParenthesizedExpression", "TSAsExpression", "TSTypeAssertion", "TypeCastExpression"].includes(parent?.type)) {
+            if (parent.expression !== child) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (parent?.type === "ConditionalExpression") {
+            if (parent.test === child) return false;
+            if (parent.consequent !== child && parent.alternate !== child) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (parent?.type === "LogicalExpression") {
+            if (parent.right !== child) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        if (parent?.type === "BinaryExpression") {
+            if (parent.operator !== "+" || (parent.left !== child && parent.right !== child)) return false;
+            cur = cur.parentPath;
+            continue;
+        }
+        return false;
+    }
+    return false;
+}
+
+interface StringOptionLabelSite {
+    start: number;
+    end: number;
+    parameter: string;
+    sourceText: string;
+    translated: boolean;
+}
+
+/** Find safe string-option maps where one callback value feeds both value and label. */
+function stringOptionLabelSites(declarationPath: any, initializer: any): StringOptionLabelSite[] {
+    if (declarationPath.parentPath?.node?.kind !== "const") return [];
+    if (!initializer?.elements?.length || !initializer.elements.every((item: any) => item?.type === "StringLiteral")) return [];
+    const firstText = initializer.elements.find((item: any) => hasCJK(item.value))?.value;
+    if (!firstText) return [];
+
+    const name = declarationPath.node.id?.name;
+    const binding = name ? declarationPath.scope.getBinding?.(name) : null;
+    if (!binding || !binding.referencePaths.length) return [];
+
+    const sites: StringOptionLabelSite[] = [];
+    let safeReferenceCount = 0;
+    for (const reference of binding.referencePaths) {
+        const member = reference.parentPath;
+        if (
+            member?.node?.type === "MemberExpression" &&
+            member.node.object === reference.node &&
+            member.node.computed &&
+            member.node.property?.type === "NumericLiteral" &&
+            Number.isInteger(member.node.property.value) &&
+            member.node.property.value >= 0 &&
+            member.node.property.value < initializer.elements.length
+        ) {
+            safeReferenceCount += 1;
+            continue;
+        }
+        const call = member?.parentPath;
+        const callback = call?.node?.arguments?.[0];
+        if (
+            member?.node?.type !== "MemberExpression" ||
+            member.node.computed ||
+            member.node.object !== reference.node ||
+            member.node.property?.name !== "map" ||
+            call?.node?.type !== "CallExpression" ||
+            call.node.callee !== member.node ||
+            call.node.arguments.length !== 1 ||
+            !callback ||
+            callback.type !== "ArrowFunctionExpression" ||
+            callback.params.length !== 1 ||
+            callback.params[0]?.type !== "Identifier" ||
+            callback.body?.type !== "ObjectExpression"
+        ) {
+            return [];
+        }
+
+        const containerPath = call.parentPath;
+        const attributePath = containerPath?.parentPath;
+        if (containerPath?.node?.type !== "JSXExpressionContainer" || attributePath?.node?.type !== "JSXAttribute" || attributePath.node.name?.name !== "options") {
+            return [];
+        }
+
+        const properties = callback.body.properties;
+        if (properties.length !== 2 || properties.some((property: any) => property?.type !== "ObjectProperty" || property.computed)) return [];
+        const valueProperty = properties.find((property: any) => (property.key?.name ?? property.key?.value) === "value");
+        const labelProperty = properties.find((property: any) => (property.key?.name ?? property.key?.value) === "label");
+        const parameter = callback.params[0].name;
+        if (valueProperty?.value?.type !== "Identifier" || valueProperty.value.name !== parameter) return [];
+        const labelValue = labelProperty?.value;
+        const translated =
+            labelValue?.type === "CallExpression" && ["__t", "t", "i18nT"].includes(labelValue.callee?.name) && labelValue.arguments.length === 1 && labelValue.arguments[0]?.type === "Identifier" && labelValue.arguments[0].name === parameter;
+        if (!(labelValue?.type === "Identifier" && labelValue.name === parameter) && !translated) return [];
+
+        sites.push({ start: labelValue.start, end: labelValue.end, parameter, sourceText: normalizeText(firstText), translated });
+        safeReferenceCount += 1;
+    }
+    return sites.length > 0 && safeReferenceCount === binding.referencePaths.length ? sites : [];
 }
 
 /**
@@ -279,7 +470,7 @@ function directUiCallObject(p: any, uiCallObjects: string[], node: any, textFiel
                     walker = walker.parentPath;
                 }
             }
-            const objectName = callee?.type === "MemberExpression" ? callee.object?.name ?? "" : "";
+            const objectName = callee?.type === "MemberExpression" ? (callee.object?.name ?? "") : "";
             return uiCallObjects.includes(objectName) ? objectName : null;
         }
         cur = cur.parentPath;
@@ -339,8 +530,14 @@ export function normalizeJsxText(raw: string, baseOffset: number): { text: strin
     const kept: { text: string; offset: number; width: number }[] = [];
     let pendingSpace = false;
     for (const u of units) {
-        if (/\s/.test(u.text)) { if (kept.length) pendingSpace = true; continue; }
-        if (pendingSpace) { kept.push({ text: " ", offset: u.offset, width: 0 }); pendingSpace = false; }
+        if (/\s/.test(u.text)) {
+            if (kept.length) pendingSpace = true;
+            continue;
+        }
+        if (pendingSpace) {
+            kept.push({ text: " ", offset: u.offset, width: 0 });
+            pendingSpace = false;
+        }
         kept.push(u);
     }
     if (!kept.length) return { text: "", start: baseOffset, end: baseOffset };
@@ -372,10 +569,10 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
     const protect = (node: any, reason: string) => {
         protectedItems.push({ start: node.start, end: node.end, reason, text: source.slice(node.start, node.end), line: at(node.start).line });
     };
-    const add = (start: number, end: number, text: string, context: string, templateOnly = false) => {
+    const add = (start: number, end: number, text: string, context: string, templateOnly = false, code?: Candidate["code"]) => {
         const pos = at(start);
         // templateOnly：文本段由 templates 单元负责整段重建，此处只登记键、不单独占编辑区间。
-        candidates.push({ text, key: autoKeyOf(text), start, end, context, line: pos.line, column: pos.column, templateOnly });
+        candidates.push({ text, key: autoKeyOf(text), start, end, context, line: pos.line, column: pos.column, templateOnly, code });
     };
 
     // ---- 扩展覆盖：模块级常量集合被 JSX 渲染时，其中的静态文案也属于 UI 通道 ----
@@ -386,6 +583,9 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
     const collectionOwner = new Map<any, string>();
     const jsxRenderedNames = new Set<string>();
     const optionTableNames = new Set<string>();
+    const displayOnlyOptionOwners = new Set<string>();
+    const optionValueCandidateOwners = new Set<string>();
+    const optionLabelUses: Array<{ owner: string; site: StringOptionLabelSite }> = [];
     // 预扫描：收集"在比较运算里出现过的标识符"（===/!==/==/!=）。
     // 通道 G 需要靠它排除源→目标映射变量：`const sourceLabel = x === "系统插件" ? "系统插件" : …`
     // 若把分支字面量改写为 __t("系统插件")，比较侧仍是原文，语义会瞬间改变（英文下永不相等）。
@@ -417,9 +617,7 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // `const X = [...] as const` / `<T>[...]`：init 是 TSAsExpression / TSTypeAssertion，
             // 旧实现直接 return，导致整张「id → 展示名」表一张都采集不到（电商 catalog.ts 全军覆没）。
             const rawInit = p.node.init;
-            const init = rawInit?.type === "TSAsExpression" || rawInit?.type === "TSTypeAssertion"
-                ? rawInit.expression
-                : rawInit;
+            const init = rawInit?.type === "TSAsExpression" || rawInit?.type === "TSTypeAssertion" ? rawInit.expression : rawInit;
             if (!init || (init.type !== "ArrayExpression" && init.type !== "ObjectExpression")) return;
             const named = whitelist.uiConstantNames.includes(idNode.name);
             const moduleScope = Boolean(p.parentPath?.parentPath?.isProgram?.());
@@ -427,6 +625,14 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 通道 B（扩展）：任何作用域的**数组**常量，只要该名字确实出现在 JSX 渲染子树中。
             //   对象常量（如 { status, label } 数据表）仍只在通道 A 下覆盖，避免把字段整体当文案。
             const renderedArray = !named && jsxRenderedNames.has(idNode.name) && init.type === "ArrayExpression";
+            const optionSites = renderedArray ? stringOptionLabelSites(p, init) : [];
+            if (optionSites.length) {
+                displayOnlyOptionOwners.add(idNode.name);
+                if (optionSites.some((site) => !site.translated)) optionValueCandidateOwners.add(idNode.name);
+                for (const site of optionSites) {
+                    if (!site.translated) optionLabelUses.push({ owner: idNode.name, site });
+                }
+            }
             // 通道 C（扩展）：模块级**选项表/标签页配置**——数组元素全是对象，且每个元素同时
             // 具备「视觉文案字段」(label/hint/choices/placeholder…) 与「逻辑字段」(value/id/key)。
             // 这类表常放在 .ts 里（如 previs-optics 的画幅选项、电商类型配置），JSX 侧只读取
@@ -452,14 +658,16 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             //   2) 每个属性值都是含中文的字符串字面量（只要有数字/布尔/表达式/空串就整体放弃）。
             // 防同名/死表误采：未被任何代码引用且未导出的常量表不进候选
             // （声明了却从未使用的文案表不构成展示位）。
-            const exported = p.parentPath?.parentPath?.type === "ExportNamedDeclaration"
-                || p.parentPath?.parentPath?.type === "ExportDefaultDeclaration";
+            const exported = p.parentPath?.parentPath?.type === "ExportNamedDeclaration" || p.parentPath?.parentPath?.type === "ExportDefaultDeclaration";
             const referenced = exported || (p.scope.getBinding?.(idNode.name)?.referencePaths ?? []).length > 0;
             if (!named && !renderedArray && !optionTable && !referenced) return;
-            const plainTextMap = !named && moduleScope && init.type === "ObjectExpression" && /(?:labels?|texts?|titles?|copy|names?|msgs?|messages?)$/i.test(idNode.name)
-                && init.properties.length > 0
-                && init.properties.every((x: any) => x?.type === "ObjectProperty" && !x.computed
-                    && x.value?.type === "StringLiteral" && hasCJK(x.value.value));
+            const plainTextMap =
+                !named &&
+                moduleScope &&
+                init.type === "ObjectExpression" &&
+                /(?:labels?|texts?|titles?|copy|names?|msgs?|messages?)$/i.test(idNode.name) &&
+                init.properties.length > 0 &&
+                init.properties.every((x: any) => x?.type === "ObjectProperty" && !x.computed && x.value?.type === "StringLiteral" && hasCJK(x.value.value));
             if (plainTextMap) optionTableNames.add(idNode.name);
             if (plainTextMap) {
                 for (const x of init.properties as any[]) collectionOwner.set(x.value, idNode.name);
@@ -468,12 +676,14 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 通道 E（实证补口）：**对象数组的文案表**——每个元素都至少有一个 UI 文案字段
             // 且该字段值是中文；同时不含“长中文非文案字段”（提示词/指令模板的特征）。
             // 例：电商用途表 `[{ label: "主副图", imageType: "set", count: 2, summary: "…" }]`。
-            const copyTable = !named && init.type === "ArrayExpression" && init.elements.length > 0
-                && init.elements.every((el: any) => {
+            const copyTable =
+                !named &&
+                init.type === "ArrayExpression" &&
+                init.elements.length > 0 &&
+                init.elements.every((el: any) => {
                     if (el?.type !== "ObjectExpression") return false;
                     const props = el.properties.filter((x: any) => x?.type === "ObjectProperty" && !x.computed);
-                    const textHit = props.some((x: any) => textFields.includes(String(x.key?.name ?? x.key?.value ?? ""))
-                        && x.value?.type === "StringLiteral" && hasCJK(x.value.value));
+                    const textHit = props.some((x: any) => textFields.includes(String(x.key?.name ?? x.key?.value ?? "")) && x.value?.type === "StringLiteral" && hasCJK(x.value.value));
                     if (!textHit) return false;
                     // 提示词/指令模板的特征：非文案字段里塞了长篇中文（>50 字），或字段名属 prompt 族。
                     return !props.some((x: any) => {
@@ -489,12 +699,13 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 而这类表此前一张都没被采集（连 as const 都进不来）。
             // 门控：每个元素都是长度 ≥2 的纯字符串数组；下标 0 一律非中文（id/枚举）；
             //      下标 ≥1 至少有一个中文（展示名）。id 位置永远不产生候选。
-            const tupleTable = !named && init.type === "ArrayExpression" && init.elements.length > 0
-                && init.elements.every((el: any) => el?.type === "ArrayExpression"
-                    && el.elements.length >= 2
-                    && el.elements.every((x: any) => x?.type === "StringLiteral"))
-                && init.elements.every((el: any) => !hasCJK(el.elements[0].value))
-                && init.elements.some((el: any) => el.elements.slice(1).some((x: any) => hasCJK(x.value)));
+            const tupleTable =
+                !named &&
+                init.type === "ArrayExpression" &&
+                init.elements.length > 0 &&
+                init.elements.every((el: any) => el?.type === "ArrayExpression" && el.elements.length >= 2 && el.elements.every((x: any) => x?.type === "StringLiteral")) &&
+                init.elements.every((el: any) => !hasCJK(el.elements[0].value)) &&
+                init.elements.some((el: any) => el.elements.slice(1).some((x: any) => hasCJK(x.value)));
             if (!named && !renderedArray && !optionTable && !plainTextMap && !copyTable && !tupleTable) return;
             if (named && !moduleScope) return;
             if (optionTable || copyTable || tupleTable) optionTableNames.add(idNode.name);
@@ -530,6 +741,9 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
         },
     });
 
+    for (const { owner, site } of optionLabelUses) {
+        add(site.start, site.end, site.sourceText, "jsx-rendered-option-label:" + owner, false, (localName) => `${localName}(${site.parameter})`);
+    }
 
     traverseAst(ast, {
         JSXText(p: any) {
@@ -537,9 +751,7 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 因此必须按源码重新截取：以 node.start 为起点向后扫描到下一个 '<' 为止。
             const nodeStart: number = p.node.start;
             // 用真实节点边界：node.end 在含实体/转义时会偏小，取后续内容直到下一个标签或表达式。
-            const limit: number = Math.min(
-                ...[source.indexOf("<", nodeStart), source.indexOf("{", nodeStart)].filter((x) => x > nodeStart).concat([source.length]),
-            );
+            const limit: number = Math.min(...[source.indexOf("<", nodeStart), source.indexOf("{", nodeStart)].filter((x) => x > nodeStart).concat([source.length]));
             const raw: string = source.slice(nodeStart, limit);
             // 已在表达式容器内的文本（含 `{__t("…")}`、`{"中文"}`）不是 UI 通道，跳过，
             // 保证重写结果再次分析时不再产生候选（幂等）。
@@ -551,9 +763,7 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 含 `{expr}` 插值时用 Babel children 精确切分：表达式节点的 source 区间已知，
             // 用它把文本段切成互不重叠的连续纯文本片段（正则切分会被表达式内的括号/字符串破坏）。
             const segs: { text: string; start: number; end: number }[] = [];
-            const children: any[] = (p.parent?.node?.children ?? []).filter(
-                (c: any) => typeof c.start === "number" && typeof c.end === "number",
-            );
+            const children: any[] = (p.parent?.node?.children ?? []).filter((c: any) => typeof c.start === "number" && typeof c.end === "number");
             if (children.some((c) => c.start > nodeStart && c.start < limit)) {
                 let cur = nodeStart;
                 for (const ch of children) {
@@ -567,7 +777,10 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             }
             for (const seg of segs) {
                 if (!seg.text) continue;
-                if (manualSkip.has(normalizeText(seg.text))) { protect(p.node, "manual-skip"); continue; }
+                if (manualSkip.has(normalizeText(seg.text))) {
+                    protect(p.node, "manual-skip");
+                    continue;
+                }
                 add(seg.start, seg.end, seg.text, "jsx-text");
             }
         },
@@ -589,14 +802,20 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
                     for (const branch of [expr.consequent, expr.alternate]) {
                         if (branch?.type !== "StringLiteral" || !hasCJK(branch.value)) continue;
                         const t = normalizeText(branch.value);
-                        if (manualSkip.has(t)) { protect(branch, "manual-skip"); continue; }
+                        if (manualSkip.has(t)) {
+                            protect(branch, "manual-skip");
+                            continue;
+                        }
                         add(branch.start, branch.end, t, "attr-expr:" + name);
                     }
                 }
                 return;
             }
             if (!value || value.type !== "StringLiteral" || !hasCJK(value.value)) return;
-            if (manualSkip.has(normalizeText(value.value))) { protect(value, "manual-skip"); return; }
+            if (manualSkip.has(normalizeText(value.value))) {
+                protect(value, "manual-skip");
+                return;
+            }
             add(value.start, value.end, normalizeText(value.value), (container ? "attr-expr:" : "attr:") + name);
         },
         StringLiteral(p: any) {
@@ -604,47 +823,83 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             if (!hasCJK(node.value)) return;
             const parent = p.parent;
             const normalized = normalizeText(node.value);
-            if (manualSkip.has(normalized)) { protect(node, "manual-skip"); return; }
+            if (manualSkip.has(normalized)) {
+                protect(node, "manual-skip");
+                return;
+            }
             // 幂等性前置：已被 __t/t 包裹的字符串不得再登记（重写产物会被再次分析）。
             // 必须排在所有新增通道之前，否则渲染位置判定会把它重新收成候选。
             {
                 const holder = p.parent;
                 const callee = holder?.type === "CallExpression" ? holder.callee : null;
                 const calleeName = callee?.name ?? callee?.property?.name ?? callee?.object?.name ?? "";
-                if (callee && ["t", "i18nT", "__t"].includes(calleeName)) { protect(node, "already-t"); return; }
+                if (callee && ["t", "i18nT", "__t"].includes(calleeName)) {
+                    protect(node, "already-t");
+                    return;
+                }
             }
-            if (isModuleSpecifier(p)) { protect(node, "module-specifier"); return; }
-            if (p.findParent((q: any) => q.isTSType() || q.isTSTypeAnnotation() || q.isTSLiteralType())) { protect(node, "ts-type"); return; }
+            if (isModuleSpecifier(p)) {
+                protect(node, "module-specifier");
+                return;
+            }
+            if (p.findParent((q: any) => q.isTSType() || q.isTSTypeAnnotation() || q.isTSLiteralType())) {
+                protect(node, "ts-type");
+                return;
+            }
             // JSX 属性字面量统一由 JSXAttribute visitor 判定（避免重复登记/重复报告保护项）
             if (parent?.type === "JSXAttribute") return;
             if (parent?.type === "JSXExpressionContainer" && parent.parent?.type === "JSXAttribute") return; // 由 JSXAttribute 处理
-            if (parent?.type === "SwitchCase" && parent.test === node) { protect(node, "switch-case-value"); return; }
-            if (parent?.type === "BinaryExpression" && ["==", "===", "!=", "!==", "in"].includes(parent.operator)) { protect(node, "comparison-operand"); return; }
-            if (parent?.type === "ObjectProperty" && parent.key === node) { protect(node, "object-key"); return; }
-            if (parent?.type === "ObjectProperty" && whitelist.dataFields.includes(parent.key?.name ?? parent.key?.value ?? "")) { protect(node, "data-field"); return; }
+            if (parent?.type === "SwitchCase" && parent.test === node) {
+                protect(node, "switch-case-value");
+                return;
+            }
+            if (parent?.type === "BinaryExpression" && ["==", "===", "!=", "!==", "in"].includes(parent.operator)) {
+                protect(node, "comparison-operand");
+                return;
+            }
+            if (parent?.type === "ObjectProperty" && parent.key === node) {
+                protect(node, "object-key");
+                return;
+            }
+            if (parent?.type === "ObjectProperty" && whitelist.dataFields.includes(parent.key?.name ?? parent.key?.value ?? "")) {
+                protect(node, "data-field");
+                return;
+            }
             // 模块级常量集合中、且该集合确实被渲染到 JSX 的静态文案 → 视为 UI 通道。
             // 只改值不改结构：字面量本身位于数组/对象字面量内，替换成 __t("…") 仍是合法表达式。
             const owner = collectionOwner.get(node);
             if (owner && (jsxRenderedNames.has(owner) || optionTableNames.has(owner))) {
-                add(node.start, node.end, normalized, "jsx-rendered-collection:" + owner);
+                if (!displayOnlyOptionOwners.has(owner) || optionValueCandidateOwners.has(owner)) {
+                    const end = displayOnlyOptionOwners.has(owner) ? node.start : node.end;
+                    add(node.start, end, normalized, "jsx-rendered-collection:" + owner);
+                }
                 return;
             }
             // ---- 新增通道 3（#102）：被 JSX 渲染的展示标签变量中的条件/逻辑分支 ----
             // 必须在 collection-literal 保护之前判定：`useMemo(() => [...])` 回调里的对象数组
             // 正是 collection-literal 的典型命中，但它最终渲染为下拉菜单 label。
             const labelVar = renderedLabelVariable(p, jsxRenderedNames, whitelist.uiObjectTextFields, node.start, comparedNames);
-            if (labelVar) { add(node.start, node.end, normalized, "jsx-rendered-label:" + labelVar); return; }
+            if (labelVar) {
+                add(node.start, node.end, normalized, "jsx-rendered-label:" + labelVar);
+                return;
+            }
             // ---- 新增通道 1：处于 JSX 渲染位置（花括号容器/白名单属性）内的静态字符串 ----
             // 覆盖：内联数组/对象里的 UI 文案、三元与逻辑分支、拼接、容器直写。
             // 边界：向上查找遇到函数体（回调/内部函数）即放弃——回调里的字符串通常是传参/协议；
             //       遇到非白名单 JSXAttribute 也放弃（配置对象/数据属性）。
             const rendered = renderedPosition(p, whitelist.translatableAttrs);
-            if (rendered) { add(node.start, node.end, normalized, rendered); return; }
+            if (rendered) {
+                add(node.start, node.end, normalized, rendered);
+                return;
+            }
             // ---- 新增通道 2：UI 反馈调用（message.success / notification.error …）的实参 ----
             // 这类调用只产生界面提示（toast/弹窗），其字符串必然是文案，不是数据或协议。
             // 判定必须在 collection-literal 之前：toast 的对象实参本身也是"集合字面量"。
             const uiObj = directUiCallObject(p, whitelist.uiCallObjects, node, whitelist.uiObjectTextFields);
-            if (uiObj) { add(node.start, node.end, normalized, "ui-call:" + uiObj); return; }
+            if (uiObj) {
+                add(node.start, node.end, normalized, "ui-call:" + uiObj);
+                return;
+            }
             // ---- 新增通道 4（#109）：状态设置器实参 ----
             // setStage("项目恢复失败：…") / setLoadError("…")：React setState 的字符串实参
             // 最终一定被渲染出来，属于纯展示文案；但它既不在 JSX 内，也不是 UI 调用对象。
@@ -661,13 +916,25 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             {
                 const inUiLayer = whitelist.uiTextFunctionPathHints.some((h) => ("/" + id.replace(/\\/g, "/")).includes(h));
                 const fnName = inUiLayer ? currentTextFunctionName(p, whitelist.uiTextFunctionSuffixes) : null;
-                if (fnName) { add(node.start, node.end, normalized, "ui-text-return:" + fnName); return; }
+                if (fnName) {
+                    add(node.start, node.end, normalized, "ui-text-return:" + fnName);
+                    return;
+                }
             }
-            if (parent?.type === "ObjectProperty" || parent?.type === "ArrayExpression") { protect(node, "collection-literal"); return; }
+            if (parent?.type === "ObjectProperty" || parent?.type === "ArrayExpression") {
+                protect(node, "collection-literal");
+                return;
+            }
             const callee = parent?.type === "CallExpression" ? parent.callee : null;
             const calleeName = callee?.name ?? callee?.property?.name ?? callee?.object?.name ?? "";
-            if (callee && whitelist.nonUiCallees.includes(calleeName)) { protect(node, "non-ui-call"); return; }
-            if (callee && ["t", "i18nT", "__t"].includes(calleeName)) { protect(node, "already-t"); return; }
+            if (callee && whitelist.nonUiCallees.includes(calleeName)) {
+                protect(node, "non-ui-call");
+                return;
+            }
+            if (callee && ["t", "i18nT", "__t"].includes(calleeName)) {
+                protect(node, "already-t");
+                return;
+            }
             const pos = at(node.start);
             // 冻结口径（T2 验收第 20 条）：仅 JSX 静态文本与白名单属性可注入；
             // 其余中文串一律只做统计，不生成候选（避免误译枚举/数据/普通实参）。
@@ -684,9 +951,15 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
                 const text = normalizeText(p.node.quasis.map((q: any) => q.value.cooked ?? q.value.raw).join(""));
                 if (!text) return;
                 const uiObj = directUiCallObject(p, whitelist.uiCallObjects, p.node, whitelist.uiObjectTextFields);
-                if (uiObj) { add(p.node.start, p.node.end, text, "ui-call:" + uiObj); return; }
+                if (uiObj) {
+                    add(p.node.start, p.node.end, text, "ui-call:" + uiObj);
+                    return;
+                }
                 const rendered = renderedPosition(p, whitelist.translatableAttrs);
-                if (rendered) { add(p.node.start, p.node.end, text, rendered); return; }
+                if (rendered) {
+                    add(p.node.start, p.node.end, text, rendered);
+                    return;
+                }
                 const pos0 = at(p.node.start);
                 protectedItems.push({ start: p.node.start, end: p.node.end, reason: "not-jsx-eligible", text: source.slice(p.node.start, p.node.end), line: pos0.line });
                 return;
@@ -701,18 +974,24 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
             // 通道4b（#110）：setStage(`项目恢复失败：${errorText(cause)}，可从历史项目重试或新建项目`)
             // 只收录模板的**静态段**（`项目恢复失败：` / `，可从历史项目重试或新建项目`），
             // 动态插值 ${errorText(...)} 原样保留，不包裹、不翻译。
-            const tplSetter = !tplRendered && !tplUiObj && (() => {
-                let cur = p.parentPath;
-                for (let d = 0; cur && d < 6; d += 1) {
-                    if (cur.node?.type === "CallExpression") {
-                        const n = cur.node.callee?.name ?? cur.node.callee?.property?.name ?? "";
-                        return n && whitelist.uiStateSetters.includes(n) ? n : null;
+            const tplSetter =
+                !tplRendered &&
+                !tplUiObj &&
+                (() => {
+                    let cur = p.parentPath;
+                    for (let d = 0; cur && d < 6; d += 1) {
+                        if (cur.node?.type === "CallExpression") {
+                            const n = cur.node.callee?.name ?? cur.node.callee?.property?.name ?? "";
+                            return n && whitelist.uiStateSetters.includes(n) ? n : null;
+                        }
+                        if (cur.node?.type === "TemplateLiteral") {
+                            cur = cur.parentPath;
+                            continue;
+                        }
+                        return null;
                     }
-                    if (cur.node?.type === "TemplateLiteral") { cur = cur.parentPath; continue; }
                     return null;
-                }
-                return null;
-            })();
+                })();
             const inUiLayerTpl = whitelist.uiTextFunctionPathHints.some((h) => ("/" + id.replace(/\\/g, "/")).includes(h));
             const tplContext = tplRendered || (tplUiObj ? "ui-call:" + tplUiObj : null) || (tplSetter && inUiLayerTpl ? "ui-setter:" + tplSetter : null);
             if (tplContext) {
@@ -722,11 +1001,16 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
                 for (let k = 0; k < p.node.quasis.length; k++) {
                     const q = p.node.quasis[k];
                     const raw: string = q.value.raw;
-                    if ((q.value.cooked ?? raw) !== raw) { usable = false; break; }
+                    if ((q.value.cooked ?? raw) !== raw) {
+                        usable = false;
+                        break;
+                    }
                     if (hasCJK(raw)) {
                         const trimmed = normalizeText(raw);
-                        if (trimmed) { segments.push({ kind: "text", value: trimmed }); texts.push(trimmed); }
-                        else segments.push({ kind: "raw", value: raw });
+                        if (trimmed) {
+                            segments.push({ kind: "text", value: trimmed });
+                            texts.push(trimmed);
+                        } else segments.push({ kind: "raw", value: raw });
                     } else {
                         segments.push({ kind: "raw", value: raw });
                     }
@@ -747,14 +1031,8 @@ export function analyzeSource(source: string, id: string, whitelist: Whitelist =
     // 理由：这类字符串是"逻辑键"，只要有一处被改写成 __t("…") 而另一处仍是原文，
     // 分支匹配/相等判断立刻失配（英文界面下永不命中）。宁可漏翻，不可断逻辑。
     const unquote = (s: string) => s.replace(/^[`"']|[`"']$/g, "");
-    const logicTexts = new Set(
-        protectedItems
-            .filter((p) => p.reason === "switch-case-value" || p.reason === "comparison-operand")
-            .map((p) => unquote(p.text)),
-    );
-    const keptCandidates = logicTexts.size
-        ? candidates.filter((c) => !logicTexts.has(c.text))
-        : candidates;
+    const logicTexts = new Set(protectedItems.filter((p) => p.reason === "switch-case-value" || p.reason === "comparison-operand").map((p) => unquote(p.text)));
+    const keptCandidates = logicTexts.size ? candidates.filter((c) => !logicTexts.has(c.text)) : candidates;
 
     return { id, candidates: keptCandidates, protected: protectedItems, dynamic, templates };
 }
@@ -796,8 +1074,9 @@ export function scanProject(root: string, options: { include?: string[]; whiteli
         if (analysis.parseError) totals.parseErrors += 1;
         for (const c of analysis.candidates) {
             const hit = byText.get(c.text);
-            if (hit) { if (!hit.files.includes(rel)) hit.files.push(rel); }
-            else byText.set(c.text, { key: c.key, text: c.text, files: [rel] });
+            if (hit) {
+                if (!hit.files.includes(rel)) hit.files.push(rel);
+            } else byText.set(c.text, { key: c.key, text: c.text, files: [rel] });
         }
     }
     const entries = [...byText.values()].sort((a, b) => a.key.localeCompare(b.key));
@@ -819,6 +1098,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
     if (!analysis.candidates.length) return { code: source, changed: false };
     const localName = options.localName ?? "__t";
     const runtime = options.runtime ?? "/src/i18n/generated-auto/runtime.ts";
+    const candidateCode = (candidate: Candidate) => (typeof candidate.code === "function" ? candidate.code(localName) : (candidate.code ?? localName + "(" + JSON.stringify(candidate.text) + ")"));
     const ms = new (loadDeps().MagicString)(source);
     // 区间治理：整句 JSX 文本可能包含内层表达式产生的候选，MagicString 不允许重叠编辑。
     // 按 start 升序、区间长的优先；被包含的子区间直接丢弃（已由整句覆盖）。
@@ -829,16 +1109,9 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
     const escapeTplText = (text: string) => text.replace(/[`\\]/g, (m) => "\\" + m).replace(/\$\{/g, "\\${");
     // ${} 表达式内部可能还嵌着模板串：内层模板整段重建，普通候选只替换字面量。
     const rewriteExpr = (text: string, base: number, endPos: number, self: TemplateUnit) => {
-        const innerTpl = tplUnits
-            .filter((t) => t !== self && t.start >= base && t.end <= endPos)
-            .sort((a, b) => a.start - b.start);
-        const inner = analysis.candidates
-            .filter((c) => !c.templateOnly && c.start >= base && c.end <= endPos && !innerTpl.some((t) => c.start >= t.start && c.start < t.end))
-            .sort((a, b) => a.start - b.start);
-        const pieces = [
-            ...innerTpl.map((t) => ({ start: t.start, end: t.end, code: buildTemplate(t) })),
-            ...inner.map((c) => ({ start: c.start, end: c.end, code: localName + "(" + JSON.stringify(c.text) + ")" })),
-        ].sort((a, b) => a.start - b.start);
+        const innerTpl = tplUnits.filter((t) => t !== self && t.start >= base && t.end <= endPos).sort((a, b) => a.start - b.start);
+        const inner = analysis.candidates.filter((c) => !c.templateOnly && c.start >= base && c.end <= endPos && !innerTpl.some((t) => c.start >= t.start && c.start < t.end)).sort((a, b) => a.start - b.start);
+        const pieces = [...innerTpl.map((t) => ({ start: t.start, end: t.end, code: buildTemplate(t) })), ...inner.map((c) => ({ start: c.start, end: c.end, code: candidateCode(c) }))].sort((a, b) => a.start - b.start);
         if (!pieces.length) return text;
         let out = "";
         let at2 = base;
@@ -850,15 +1123,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
         return out + source.slice(at2, endPos);
     };
     function buildTemplate(unit: TemplateUnit): string {
-        const body = unit.segments
-            .map((seg) =>
-                seg.kind === "text"
-                    ? "${" + localName + "(" + JSON.stringify(seg.value) + ")}"
-                    : seg.kind === "expr"
-                      ? "${" + rewriteExpr(seg.value, seg.start, seg.end, unit) + "}"
-                      : escapeTplText(seg.value),
-            )
-            .join("");
+        const body = unit.segments.map((seg) => (seg.kind === "text" ? "${" + localName + "(" + JSON.stringify(seg.value) + ")}" : seg.kind === "expr" ? "${" + rewriteExpr(seg.value, seg.start, seg.end, unit) + "}" : escapeTplText(seg.value))).join("");
         return "`" + body + "`";
     }
     // 模板文本段：整段重建，作为单个区间参与重叠治理。
@@ -872,8 +1137,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
         column: 0,
         templateOnly: true,
     }));
-    const ordered = [...analysis.candidates.filter((c) => !c.templateOnly), ...tplCandidates]
-        .sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+    const ordered = [...analysis.candidates.filter((c) => !c.templateOnly), ...tplCandidates].sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
     const kept: Candidate[] = [];
     let cursor = -1;
     for (const c of ordered) {
@@ -900,7 +1164,7 @@ export function rewriteWithCandidates(source: string, analysis: Analysis, option
             ms.overwrite(unit.start, unit.end, "`" + body + "`");
             continue;
         }
-        const call = `${localName}(${JSON.stringify(c.text)})`;
+        const call = candidateCode(c);
         // jsx-text / attr（裸字符串值）需要包成表达式容器；attr-expr 已在容器内，直接替换字面量。
         // jsx-expr / jsx-rendered-collection 本身就是表达式位置（数组元素、条件分支、表达式容器内），只替换字面量。
         const needsBraces = c.context === "jsx-text" || (c.context.startsWith("attr:") && !c.context.startsWith("attr-expr:"));

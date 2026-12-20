@@ -20,12 +20,16 @@ func validateChannelModelTierCapabilities(tiers []model.ChannelModelPriceTier, r
 			return BadAuthRequest("图片模型能力配置无效，无法校验价格档规格")
 		}
 		image := config.Image
-		if image.Parameters != nil {
-			for _, tier := range tiers {
-				if err := validateImageParameterPriceSelector(image.Parameters, tier.Selector); err != nil {
-					return err
-				}
+		capabilitySpec, specErr := CapabilitySpecFromModelCapabilityConfig(config, capability)
+		if specErr != nil {
+			return specErr
+		}
+		for _, tier := range tiers {
+			if err := validateImagePriceSelectorForSpec(capabilitySpec, tier.Selector); err != nil {
+				return err
 			}
+		}
+		if image.Parameters != nil {
 			return nil
 		}
 		normalizeLegacyImageResolutionConfig(protocol, image)
@@ -264,7 +268,8 @@ func normalizeChannelModelTierSelector(capability string, input ChannelModelPric
 			}
 			selector[name] = value
 		}
-		if err := validateImageParameterPriceSelector(parameters[0], selector); err != nil {
+		normalizeImagePriceSelector(selector)
+		if err := validateImageProtocolPriceSelector(parameters[0], selector); err != nil {
 			return nil, "", 0, err
 		}
 		return selector, "*", 0, nil

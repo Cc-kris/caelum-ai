@@ -260,8 +260,9 @@ func (s *Service) sanitizeChannelModel(cm *model.ChannelModel) (PublicChannelMod
 		if !tier.Enabled || !tier.PriceConfigured || !ValidatePriceTierPrice(&tier, cm.Capability, cm.Protocol) {
 			continue
 		}
-		if normalized != nil && normalized.Image != nil && normalized.Image.Parameters != nil {
-			if validateImageParameterPriceSelector(normalized.Image.Parameters, model.DecodeSKUSelector(tier.SelectorJSON)) != nil {
+		if normalized != nil && normalized.Image != nil {
+			capabilitySpec, specErr := CapabilitySpecFromModelCapabilityConfig(normalized, cm.Capability)
+			if specErr != nil || validateImagePriceSelectorForSpec(capabilitySpec, model.DecodeSKUSelector(tier.SelectorJSON)) != nil {
 				continue
 			}
 		}

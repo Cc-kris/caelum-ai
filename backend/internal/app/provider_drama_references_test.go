@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -209,22 +211,50 @@ func TestProviderDramaReferenceReportedWireRequests(t *testing.T) {
 						}
 					}
 				case "POST /v1/videos":
-					if got := r.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
-						t.Errorf("Content-Type = %q, want application/json", got)
+					if test.protocol == "newapi" {
+						if got := r.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
+							t.Errorf("request Content-Type = %q, want application/json", got)
+						}
+						var body map[string]any
+						if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+							t.Error(err)
+							return
+						}
+						urls, ok := body["image_urls"].([]any)
+						if body["prompt"] != wantPrompt || !ok || len(urls) != len(images) {
+							t.Errorf("JSON prompt=%q image_urls=%v, want %q and %d URLs", body["prompt"], body["image_urls"], wantPrompt, len(images))
+						} else {
+							for index, image := range images {
+								if urls[index] != image.DataURL {
+									t.Errorf("image_urls[%d] = %v, want %s", index, urls[index], image.DataURL)
+								}
+							}
+						}
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = w.Write([]byte(`{"error":{"message":"wire captured"}}`))
+						return
 					}
-					var body map[string]any
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					if err := r.ParseMultipartForm(1 << 20); err != nil {
 						t.Error(err)
 						return
 					}
-					urls, ok := body["image_urls"].([]any)
-					if body["prompt"] != wantPrompt || !ok || len(urls) != len(images) {
-						t.Errorf("JSON prompt=%q image_urls=%v, want %q and %d URLs", body["prompt"], body["image_urls"], wantPrompt, len(images))
+					defer r.MultipartForm.RemoveAll()
+					files := r.MultipartForm.File["input_reference[]"]
+					if r.FormValue("prompt") != wantPrompt || len(files) != len(images) || len(r.MultipartForm.File) != 1 {
+						t.Errorf("multipart prompt=%q files=%d, want %q and %d files", r.FormValue("prompt"), len(files), wantPrompt, len(images))
 						return
 					}
-					for index, image := range images {
-						if urls[index] != image.DataURL {
-							t.Errorf("image_urls[%d] = %v, want %q", index, urls[index], image.DataURL)
+					for index, part := range files {
+						file, err := part.Open()
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						data, err := io.ReadAll(file)
+						file.Close()
+						if err != nil || string(data) != images[index].ID {
+							t.Errorf("file %d = %q, %v", index, data, err)
 						}
 					}
 				default:
@@ -238,7 +268,56 @@ func TestProviderDramaReferenceReportedWireRequests(t *testing.T) {
 			if creates != 1 || err == nil || !strings.Contains(err.Error(), "wire captured") {
 				t.Fatalf("expected one create and its upstream error, got creates=%d err=%v", creates, err)
 			}
+			if test.protocol == "newapi" {
+				var upstreamErr providerHTTPError
+				if !errors.As(err, &upstreamErr) || upstreamErr.StatusCode != http.StatusBadRequest {
+					t.Fatalf("expected the upstream HTTP 400 to be preserved, got %#v", err)
+				}
+			}
 		})
+	}
+}
+
+func TestProviderDramaReferenceNewAPIJSONUsesActualImageURLOrder(t *testing.T) {
+	images := make([]providerMedia, 9)
+	bindings := make([]dramaReferenceBinding, 9)
+	labels := make([]string, 9)
+	for index := range images {
+		id := fmt.Sprintf("cast:asset-%d", index+1)
+		label := fmt.Sprintf("参考图%d", index+1)
+		images[index] = providerMedia{ID: id, URL: fmt.Sprintf("https://media.example/%d.png", index+1)}
+		bindings[index] = dramaReferenceBinding{Label: label, MediaID: id}
+		labels[index] = label
+	}
+	input := dramaReferenceProviderInput("newapi", images, bindings...)
+	input.Config.Model = "seedance-2-5-flash-request-line-n"
+	input.Prompt = strings.Join(labels, "、") + "。@参考图 2入画。"
+	request := protocolRequestFromInput(input)
+	request.Images[0].Order = 9
+	request.Images[1].Order = 0
+	spec := buildDramaReferenceSpec(t, input, request)
+	if spec.ContentType != "application/json" || len(spec.Files) != 0 {
+		t.Fatalf("newapi transport = %q with %d file parts, want JSON", spec.ContentType, len(spec.Files))
+	}
+	if err := compileDramaReferenceRequest(input, request, &spec, "newapi"); err != nil {
+		t.Fatal(err)
+	}
+	body, ok := spec.Body.(map[string]any)
+	if !ok {
+		t.Fatalf("create body = %#v, want object", spec.Body)
+	}
+	urls, ok := body["image_urls"].([]any)
+	wantURLs := []any{
+		images[1].URL, images[2].URL, images[3].URL, images[4].URL, images[5].URL,
+		images[6].URL, images[7].URL, images[8].URL, images[0].URL,
+	}
+	if !ok || !reflect.DeepEqual(urls, wantURLs) {
+		t.Fatalf("newapi image_urls = %#v, want %#v", body["image_urls"], wantURLs)
+	}
+	wantTokens := []string{"参考图9", "参考图1", "参考图2", "参考图3", "参考图4", "参考图5", "参考图6", "参考图7", "参考图8"}
+	wantPrompt := strings.Join(wantTokens, "、") + "。参考图1入画。"
+	if body["prompt"] != wantPrompt {
+		t.Fatalf("newapi compiled prompt = %q, want %q", body["prompt"], wantPrompt)
 	}
 }
 

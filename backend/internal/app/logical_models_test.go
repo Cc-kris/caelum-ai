@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +25,74 @@ func TestCapabilitySpecWithRoutePresetsRestoresImageSize(t *testing.T) {
 	got := capabilitySpecWithRoutePresets(product, []CapabilitySpec{route})
 	if got.ImageSize == nil || got.ImageSize.Parameter != "aspect_ratio" || len(got.ImageSize.Presets) != 1 || got.ImageSize.Presets[0].Tier != "4k" {
 		t.Fatalf("restored imageSize = %#v", got.ImageSize)
+	}
+}
+
+func TestCapabilitySpecWithRoutePresetsNormalizesLegacyImageOperations(t *testing.T) {
+	product := CapabilitySpec{Version: 1, Capability: "image", Operations: []string{"image"}}
+	route := CapabilitySpec{
+		Version:    1,
+		Capability: "image",
+		Operations: []string{ImageOperationTextToImage, ImageOperationImageToImage},
+		Inputs:     map[string]InputConstraint{"image": {Min: 0, Max: 2}},
+	}
+	got := capabilitySpecWithRoutePresets(product, []CapabilitySpec{route})
+	want := []string{ImageOperationTextToImage, ImageOperationImageToImage}
+	if !slices.Equal(got.Operations, want) {
+		t.Fatalf("normalized operations = %v, want %v", got.Operations, want)
+	}
+	if err := validateProductSpecWithinRoutes(product, []CapabilitySpec{route}); err != nil {
+		t.Fatalf("legacy image operation rejected by route coverage: %v", err)
+	}
+}
+
+func TestCapabilitySpecWithRoutePresetsFillsLegacyEmptyImageOperations(t *testing.T) {
+	product := CapabilitySpec{Version: 1, Capability: "image"}
+	route := CapabilitySpec{
+		Version:    1,
+		Capability: "image",
+		Operations: []string{ImageOperationTextToImage, ImageOperationImageToImage},
+		Inputs:     map[string]InputConstraint{"image": {Min: 0, Max: 2}},
+	}
+	got := capabilitySpecWithRoutePresets(product, []CapabilitySpec{route})
+	if !slices.Equal(got.Operations, route.Operations) {
+		t.Fatalf("filled operations = %v, want %v", got.Operations, route.Operations)
+	}
+	if err := validateProductSpecWithinRoutes(product, []CapabilitySpec{route}); err != nil {
+		t.Fatalf("legacy empty operation contract rejected: %v", err)
+	}
+}
+
+func TestLogicalModelBundlePersistsCanonicalImageOperations(t *testing.T) {
+	profile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceGrokImage), "grok-imagine-image-quality")
+	svc, _, _, channelModel := createSystemChannelSelectionFixture(t, "image", model.ChannelInterfaceGrokImage, profile, nil)
+	item, revision, _, _, err := svc.logicalModelBundle(&model.User{ID: "admin"}, "", LogicalModelRequest{
+		Code:        "image-legacy",
+		Name:        "Legacy image",
+		Capability:  "image",
+		Enabled:     true,
+		PricePolicy: "unified",
+		BillingMode: "fixed_request",
+		CapabilitySpec: CapabilitySpec{
+			Version:    1,
+			Capability: "image",
+			Operations: []string{"image"},
+		},
+		Routes: []LogicalRouteRequest{{ChannelModelID: channelModel.ID, Enabled: true, Weight: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item == nil || revision == nil {
+		t.Fatalf("logical model bundle missing result: item=%#v revision=%#v", item, revision)
+	}
+	var stored CapabilitySpec
+	if err := json.Unmarshal([]byte(revision.CapabilitySpecJSON), &stored); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{ImageOperationTextToImage, ImageOperationImageToImage}
+	if !slices.Equal(stored.Operations, want) {
+		t.Fatalf("persisted operations = %v, want %v", stored.Operations, want)
 	}
 }
 

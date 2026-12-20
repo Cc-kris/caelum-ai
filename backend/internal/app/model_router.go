@@ -280,7 +280,9 @@ func channelModelHasActivePriceTier(channelModel model.ChannelModel) bool {
 func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent ModelRequestIntent, specs ...CapabilitySpec) *model.ChannelModelPriceTier {
 	selector := skuSelectorForIntent(intent)
 	parameters := imagePriceParametersForChannel(channelModel, specs...)
-	if parameters != nil {
+	if len(specs) > 0 && normalizeCapability(specs[0].Capability) == "image" {
+		selector = imagePriceSelectorForSpec(specs[0], intent)
+	} else if parameters != nil {
 		selector = imagePriceSelectorForParameters(parameters, intent)
 	}
 	bestScore := -1
@@ -291,9 +293,16 @@ func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent Mode
 			continue
 		}
 		tierSelector := skuSelectorForTier(*tier)
-		if parameters != nil {
+		if len(specs) > 0 && normalizeCapability(specs[0].Capability) == "image" {
 			tierSelector = model.DecodeSKUSelector(tier.SelectorJSON)
-			if validateImageParameterPriceSelector(parameters, tierSelector) != nil {
+			if len(tierSelector) == 0 {
+				tierSelector = skuSelectorForTier(*tier)
+			}
+			if validateImagePriceSelectorForSpec(specs[0], tierSelector) != nil {
+				continue
+			}
+		} else if parameters != nil {
+			if validateImageProtocolPriceSelector(parameters, tierSelector) != nil {
 				continue
 			}
 		}
@@ -314,7 +323,9 @@ func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent Mode
 func channelModelHasCompatiblePriceTier(channelModel model.ChannelModel, intent ModelRequestIntent, specs ...CapabilitySpec) bool {
 	requested := skuSelectorForIntent(intent)
 	parameters := imagePriceParametersForChannel(channelModel, specs...)
-	if parameters != nil {
+	if len(specs) > 0 && normalizeCapability(specs[0].Capability) == "image" {
+		requested = imagePriceSelectorForSpec(specs[0], intent)
+	} else if parameters != nil {
 		requested = imagePriceSelectorForParameters(parameters, intent)
 	}
 	for _, tier := range channelModel.PriceTiers {
@@ -323,9 +334,16 @@ func channelModelHasCompatiblePriceTier(channelModel model.ChannelModel, intent 
 		}
 		compatible := true
 		tierSelector := skuSelectorForTier(tier)
-		if parameters != nil {
+		if len(specs) > 0 && normalizeCapability(specs[0].Capability) == "image" {
 			tierSelector = model.DecodeSKUSelector(tier.SelectorJSON)
-			if validateImageParameterPriceSelector(parameters, tierSelector) != nil {
+			if len(tierSelector) == 0 {
+				tierSelector = skuSelectorForTier(tier)
+			}
+			if validateImagePriceSelectorForSpec(specs[0], tierSelector) != nil {
+				continue
+			}
+		} else if parameters != nil {
+			if validateImageProtocolPriceSelector(parameters, tierSelector) != nil {
 				continue
 			}
 		}
@@ -381,13 +399,14 @@ func skuSelectorForIntent(intent ModelRequestIntent) map[string]string {
 			selector["fpsBand"] = band
 		}
 	case "image":
+		operation := normalizeCapabilityValue(intent.Operation)
 		for name, value := range intent.Options {
 			if value != nil {
 				selector[name] = fmt.Sprint(value)
 			}
 		}
-		if intent.Operation == ImageOperationLayeredGeneration || intent.Operation == ImageOperationDecomposition {
-			selector["operation"] = intent.Operation
+		if operation == ImageOperationLayeredGeneration || operation == ImageOperationDecomposition {
+			selector["operation"] = operation
 		} else if intent.Inputs["image"] > 0 {
 			selector["operation"] = "image_to_image"
 		} else {

@@ -72,6 +72,9 @@ func validateImageCapabilityConfig(value *ImageCapabilityConfig) error {
 	if value.References.MaxImages < 0 || value.References.MaxImages > 100 || value.References.MaxImageBytes < 0 {
 		return BadAuthRequest("图片引用限制无效")
 	}
+	if value.LayerDecomposition.Supported && value.References.MaxImages < 1 {
+		return BadAuthRequest("拆分已有图至少需要支持 1 张图片引用")
+	}
 	if value.MaxOutputs < 1 || value.MaxOutputs > 100 {
 		return BadAuthRequest("单次图片数量必须在 1-100 之间")
 	}

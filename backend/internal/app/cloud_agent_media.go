@@ -194,15 +194,15 @@ type cloudAgentMediaArgs struct {
 	SnapshotHash               string                              `json:"snapshotHash"`
 	// ApprovedSpec 保存审批中用户已批准过的规格。编辑审批时用户改的是规格而不是
 	// 画布，依赖校验必须按已批准规格回放，否则新规格会被误判成画布冲突。
-	ApprovedSpec               *cloudAgentMediaApprovedSpec        `json:"approvedSpec,omitempty"`
-	NodeID                     string                              `json:"nodeId"`
-	Title                      string                              `json:"title"`
-	SourceNodeID               string                              `json:"sourceNodeId"`
-	ReferenceNodeIDs           []string                            `json:"referenceNodeIds"`
-	ReferenceTransientIDs      []string                            `json:"referenceTransientIds"`
-	VideoTarget                *cloudAgentDramaVideoTarget         `json:"videoTarget,omitempty"`
-	dramaVideo                 *cloudAgentDramaVideoBasis
-	dramaService               *Service
+	ApprovedSpec          *cloudAgentMediaApprovedSpec `json:"approvedSpec,omitempty"`
+	NodeID                string                       `json:"nodeId"`
+	Title                 string                       `json:"title"`
+	SourceNodeID          string                       `json:"sourceNodeId"`
+	ReferenceNodeIDs      []string                     `json:"referenceNodeIds"`
+	ReferenceTransientIDs []string                     `json:"referenceTransientIds"`
+	VideoTarget           *cloudAgentDramaVideoTarget  `json:"videoTarget,omitempty"`
+	dramaVideo            *cloudAgentDramaVideoBasis
+	dramaService          *Service
 }
 
 type cloudAgentAudioVoiceBinding struct {

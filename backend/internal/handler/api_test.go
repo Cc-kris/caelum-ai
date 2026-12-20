@@ -75,8 +75,20 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/openapi.yaml", nil))
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "openapi: 3.0.3") || !strings.Contains(recorder.Body.String(), "url: /api") {
+	openAPI := recorder.Body.String()
+	if recorder.Code != http.StatusOK || !strings.Contains(openAPI, "openapi: 3.0.3") || !strings.Contains(openAPI, "url: /api") {
 		t.Fatalf("openapi.yaml status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	for _, fragment := range []string{
+		"AgentProfileRequest:",
+		"AgentProfileBudget:",
+		"AgentProfileView:",
+		"#/components/responses/AgentProfile",
+		"#/components/schemas/AgentProfileView",
+	} {
+		if !strings.Contains(openAPI, fragment) {
+			t.Errorf("agent profile OpenAPI contract is missing %q", fragment)
+		}
 	}
 
 	recorder = httptest.NewRecorder()

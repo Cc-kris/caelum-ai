@@ -49,7 +49,7 @@ const maxAdminChannelModelBatchDeleteCount = 100
 type ChannelModelPriceTierRequest struct {
 	ImagePricing *model.ImagePricing     `json:"imagePricing,omitempty"`
 	CostPricing  model.CreditCostPricing `json:"costPricing"`
-	// Selector 是 SKU 的规范匹配条件。支持 operation、quality、size、vquality、videoSeconds、imageCount、videoGenerateAudio；
+	// Selector 是 SKU 的规范匹配条件。支持 operation、layerCount、quality、size、vquality、videoSeconds、imageCount、videoGenerateAudio；
 	// operation 可区分文生/图生/视频生，避免同一分辨率下错误复用价格。
 	Selector                         map[string]string `json:"selector"`
 	Resolution                       string            `json:"resolution"`

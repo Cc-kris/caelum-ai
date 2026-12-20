@@ -16,13 +16,12 @@ import { analyzeSource, rewriteWithCandidates } from "../scripts/i18n-auto/extra
 
 const require = createRequire(import.meta.url);
 const parser = require("@babel/parser");
+const traverse = require("@babel/traverse").default;
 
 const RUNTIME = "@/i18n/generated-auto/runtime";
 
 function parseOk(code: string) {
-    expect(() =>
-        parser.parse(code, { sourceType: "unambiguous", plugins: ["jsx", "typescript", "decorators-legacy", "classProperties", "importAttributes"] }),
-    ).not.toThrow();
+    expect(() => parser.parse(code, { sourceType: "unambiguous", plugins: ["jsx", "typescript", "decorators-legacy", "classProperties", "importAttributes"] })).not.toThrow();
 }
 
 const PIPELINE_FIXTURE = `
@@ -69,7 +68,7 @@ describe("i18n-auto extract: module-level UI constants rendered by JSX", () => {
         expect(code).toContain('const PIPELINE = [__t("解析章节"), __t("建立角色、道具与场景")');
         expect(code).toContain('{ value: "all", label: __t("全部") }');
         // 逻辑字段 value 不得被翻译
-        expect(code).not.toContain('value: __t(');
+        expect(code).not.toContain("value: __t(");
         // 普通字符串常量（未被渲染到固定位置）保持原样
         expect(code).toContain('const TOTAL_LABEL = "共 xx 部"');
 
@@ -119,6 +118,84 @@ export default function View() {
         // "制作中" 作为 switch 分支和比较操作数出现，不得进入候选
         expect(analysis.candidates.some((c) => c.text === "制作中")).toBe(false);
         expect(analysis.candidates.some((c) => c.text === "已完成")).toBe(false);
+    });
+});
+
+const LANGUAGE_OPTIONS_FIXTURE = `
+const LANGUAGES = ["中文普通话", "粤语", "英语", "日语"];
+
+export function LanguageSelect() {
+    const [language] = useState(LANGUAGES[0]);
+    return <Select value={language} options={LANGUAGES.map((value) => ({ value, label: value }))} />;
+}
+`;
+
+describe("i18n-auto extract: option values and labels", () => {
+    test("translates option labels at render time and preserves the submitted values", () => {
+        const analysis = analyzeSource(LANGUAGE_OPTIONS_FIXTURE, "fixture/language-options.tsx");
+        expect(analysis.candidates.filter((candidate) => candidate.context === "jsx-rendered-collection:LANGUAGES").map((candidate) => candidate.text)).toEqual(["中文普通话", "粤语", "英语", "日语"]);
+        expect(analysis.candidates.filter((candidate) => candidate.context === "jsx-rendered-option-label:LANGUAGES")).toHaveLength(1);
+
+        const { code } = rewriteWithCandidates(LANGUAGE_OPTIONS_FIXTURE, analysis, { runtime: RUNTIME });
+        parseOk(code);
+        expect(code).toContain('const LANGUAGES = ["中文普通话", "粤语", "英语", "日语"]');
+        expect(code).toContain("({ value, label: __t(value) })");
+        expect(code).not.toContain("value: __t(value)");
+
+        const ast = parser.parse(code, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] });
+        let values: string[] = [];
+        let mapperSource = "";
+        traverse(ast, {
+            VariableDeclarator(path: any) {
+                if (path.node.id?.name === "LANGUAGES") values = path.node.init.elements.map((item: any) => item.value);
+            },
+            JSXAttribute(path: any) {
+                if (path.node.name?.name !== "options") return;
+                const callback = path.node.value.expression.arguments[0];
+                mapperSource = code.slice(callback.start, callback.end);
+            },
+        });
+        expect(values).toEqual(["中文普通话", "粤语", "英语", "日语"]);
+        expect(mapperSource).toContain("label: __t(value)");
+
+        const translations: Record<string, string> = {
+            中文普通话: "Chinese Mandarin",
+            粤语: "Cantonese",
+            英语: "English",
+            日语: "Japanese",
+        };
+        const makeOption = new Function("__t", `return (${mapperSource})`)((value: string) => translations[value] ?? value) as (value: string) => { value: string; label: string };
+        const cantonese = makeOption("粤语");
+        expect(cantonese.value).toBe("粤语");
+        expect(cantonese.label).toBe("Cantonese");
+        expect(analyzeSource(code, "fixture/language-options.tsx").candidates).toHaveLength(0);
+    });
+});
+
+const BATCH_RECOVERY_FIXTURE = `
+export function RecoveryResult({ item }: any) {
+    return <div>{item.recovered ? "成功" : item.error?.startsWith("跳过") ? item.error : item.providerStatus ? \`仍在生成中（\${item.providerStatus}）\` : \`失败：\${item.error || "未恢复"}\`}</div>;
+}
+`;
+
+describe("i18n-auto extract: JSX expressions with business conditions", () => {
+    test("keeps skip prefixes and template interpolation values unchanged while translating display branches", () => {
+        const analysis = analyzeSource(BATCH_RECOVERY_FIXTURE, "fixture/recovery-result.tsx");
+        const texts = new Set(analysis.candidates.map((candidate) => candidate.text));
+        expect(texts.has("跳过")).toBe(false);
+        expect(texts.has("未恢复")).toBe(false);
+        expect(texts.has("仍在生成中")).toBe(false);
+        expect(texts.has("成功")).toBe(true);
+        expect(texts.has("仍在生成中（")).toBe(true);
+        expect(texts.has("失败：")).toBe(true);
+
+        const { code } = rewriteWithCandidates(BATCH_RECOVERY_FIXTURE, analysis, { runtime: RUNTIME });
+        parseOk(code);
+        expect(code).toContain('startsWith("跳过")');
+        expect(code).toContain('|| "未恢复"');
+        expect(code).toContain('__t("成功")');
+        expect(code).toContain('__t("仍在生成中（")');
+        expect(code).toContain('__t("失败：")');
     });
 });
 
@@ -224,7 +301,7 @@ describe("i18n-auto extract: interpolated templates in render position", () => {
         const a = analyzeSource(TEMPLATE_FIXTURE, "fixture/template.tsx");
         const { code } = rewriteWithCandidates(TEMPLATE_FIXTURE, a, { runtime: RUNTIME });
         parseOk(code);
-        expect(code).not.toContain('`__t(');
+        expect(code).not.toContain("`__t(");
         expect(code).toContain('`${__t("描述这组")}${type}');
         expect(code).toContain('${type}${__t("短语，点击加入或移出描述")}');
         expect(analyzeSource(code, "fixture/template.tsx").candidates).toHaveLength(0);
@@ -234,12 +311,7 @@ describe("i18n-auto extract: interpolated templates in render position", () => {
     test("every static segment of an interpolated template is actually wrapped in __t", () => {
         const a = analyzeSource(TEMPLATE_FIXTURE, "fixture/template.tsx");
         const segments = a.templates.flatMap((t) => t.texts);
-        expect(segments).toEqual([
-            "描述这组",
-            "：商品、场景、光线与要强调的细节。",
-            "短语，点击加入或移出描述",
-            "· 拖动可调整位置",
-        ]);
+        expect(segments).toEqual(["描述这组", "：商品、场景、光线与要强调的细节。", "短语，点击加入或移出描述", "· 拖动可调整位置"]);
         const { code } = rewriteWithCandidates(TEMPLATE_FIXTURE, a, { runtime: RUNTIME });
         parseOk(code);
         for (const seg of segments) {

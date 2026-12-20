@@ -130,6 +130,15 @@ func (rule VideoReferenceContract) Bind(request GenerationRequest, spec *Request
 	if !ok {
 		return BoundVideoPrompt{}, errors.New("视频请求缺少可核对的正文")
 	}
+	if rule.Layout == "images" && request.InterfaceType == "seedance-videos-compatible" &&
+		request.Model == "seedance2.0-fast-ci-j" && bodyHasArray(body, "image_urls") {
+		if bodyHasArray(body, "images") {
+			return BoundVideoPrompt{}, errors.New("Seedance 快速工作流同时发送 images 和 image_urls，无法核对参考图编号")
+		}
+		// Installed Seedance packages declare the legacy images field, while this
+		// model's current wire template sends the same inputs as image_urls.
+		reader = arrayReferences("", "image_urls", "", false)
+	}
 	wire, err := reader(body, spec.Files)
 	if err != nil {
 		return BoundVideoPrompt{}, err
@@ -167,6 +176,11 @@ func (rule VideoReferenceContract) Bind(request GenerationRequest, spec *Request
 		}
 	}
 	return BoundVideoPrompt{Tokens: byID, field: wire.body, key: wire.key}, nil
+}
+
+func bodyHasArray(body map[string]any, key string) bool {
+	_, ok := body[key].([]any)
+	return ok
 }
 
 func arrayReferences(parent, field, role string, rejectFrames bool) videoReferenceReader {

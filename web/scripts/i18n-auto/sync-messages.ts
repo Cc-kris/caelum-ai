@@ -18,13 +18,7 @@ const SCRIPT_DIR = path.dirname(SCRIPT_FILE);
 export const SUPPORTED_LOCALES = ["zh-CN", "en-US", "fr-FR", "de-DE", "ja-JP", "ko-KR"] as const;
 export type AppLocale = (typeof SUPPORTED_LOCALES)[number];
 export type TargetLocale = Exclude<AppLocale, "zh-CN">;
-export const TARGET_LOCALES: ReadonlyArray<TargetLocale> = [
-    "en-US",
-    "fr-FR",
-    "de-DE",
-    "ja-JP",
-    "ko-KR",
-];
+export const TARGET_LOCALES: ReadonlyArray<TargetLocale> = ["en-US", "fr-FR", "de-DE", "ja-JP", "ko-KR"];
 
 export interface ScanEntry {
     key: string;
@@ -356,11 +350,7 @@ function loadGlossary(root: string): Map<string, Partial<Record<TargetLocale, st
 
 type OllamaBatchResult = Map<string, Partial<Record<TargetLocale, string>>>;
 
-async function translateBatchViaOllama(
-    ollamaUrl: string,
-    model: string,
-    items: Array<{ key: string; text: string; neededLocales: TargetLocale[] }>,
-): Promise<OllamaBatchResult> {
+async function translateBatchViaOllama(ollamaUrl: string, model: string, items: Array<{ key: string; text: string; neededLocales: TargetLocale[] }>): Promise<OllamaBatchResult> {
     const base = assertLocalhostUrl(ollamaUrl).toString().replace(/\/$/, "");
     const payload: Record<string, string> = {};
     items.forEach((item, idx) => {
@@ -370,8 +360,8 @@ async function translateBatchViaOllama(
         "You are a professional software UI localization translator for an AI video/image creation web app (Caelum AI). " +
         "Translate each numbered Chinese UI string into en-US, fr-FR, de-DE, ja-JP, and ko-KR. " +
         "Keep UI labels concise and idiomatic. Preserve placeholders, numbers, colons, dots, and ellipses. " +
-        "Return ONLY a valid JSON object mapping each index string (\"0\", \"1\", ...) to an object with keys " +
-        "\"en-US\", \"fr-FR\", \"de-DE\", \"ja-JP\", \"ko-KR\". No markdown, no explanations.";
+        'Return ONLY a valid JSON object mapping each index string ("0", "1", ...) to an object with keys ' +
+        '"en-US", "fr-FR", "de-DE", "ja-JP", "ko-KR". No markdown, no explanations.';
 
     const res = await fetch(`${base}/api/chat`, {
         method: "POST",
@@ -426,22 +416,9 @@ function resolveCt2Paths(options: SyncOptions): {
     scriptPath: string | null;
 } {
     const scriptPath = resolveFirstExisting([path.join(SCRIPT_DIR, "ct2-translate.py")]);
-    const pythonPath = resolveFirstExisting([
-        options.ct2Python,
-        process.env.I18N_CT2_PYTHON,
-        path.join(DEFAULT_HIVE_TOOLS_DIR, "ct2-venv", "bin", "python"),
-        path.join(options.root, ".i18n-ct2", "venv", "bin", "python"),
-    ]);
-    const modelsDir = resolveFirstExisting([
-        options.ct2ModelsDir,
-        process.env.I18N_CT2_MODELS_DIR,
-        path.join(DEFAULT_HIVE_TOOLS_DIR, "argos-models"),
-        path.join(options.root, ".i18n-ct2", "argos-models"),
-    ]);
-    const cachePath =
-        options.ct2CachePath ||
-        process.env.I18N_CT2_CACHE_PATH ||
-        (modelsDir ? path.join(path.dirname(modelsDir), "ct2-cache.json") : null);
+    const pythonPath = resolveFirstExisting([options.ct2Python, process.env.I18N_CT2_PYTHON, path.join(DEFAULT_HIVE_TOOLS_DIR, "ct2-venv", "bin", "python"), path.join(options.root, ".i18n-ct2", "venv", "bin", "python")]);
+    const modelsDir = resolveFirstExisting([options.ct2ModelsDir, process.env.I18N_CT2_MODELS_DIR, path.join(DEFAULT_HIVE_TOOLS_DIR, "argos-models"), path.join(options.root, ".i18n-ct2", "argos-models")]);
+    const cachePath = options.ct2CachePath || process.env.I18N_CT2_CACHE_PATH || (modelsDir ? path.join(path.dirname(modelsDir), "ct2-cache.json") : null);
     return { pythonPath, modelsDir, cachePath, scriptPath };
 }
 
@@ -598,14 +575,7 @@ export async function syncMessages(options: SyncOptions): Promise<SyncReport> {
             ct2Info.error = `Local CT2 translator unavailable (python=${ct2Paths.pythonPath}, modelsDir=${ct2Paths.modelsDir}, script=${ct2Paths.scriptPath}).`;
         } else {
             try {
-                const ct2Res = translateViaCt2(
-                    ct2Paths.pythonPath!,
-                    ct2Paths.scriptPath!,
-                    ct2Paths.modelsDir!,
-                    ct2Paths.cachePath,
-                    options.ct2BeamSize,
-                    pendingItems,
-                );
+                const ct2Res = translateViaCt2(ct2Paths.pythonPath!, ct2Paths.scriptPath!, ct2Paths.modelsDir!, ct2Paths.cachePath, options.ct2BeamSize, pendingItems);
                 ct2Info.elapsedSec = ct2Res.elapsedSec;
                 const stillPending: Array<{ key: string; text: string; neededLocales: TargetLocale[] }> = [];
                 for (const item of pendingItems) {
@@ -653,9 +623,7 @@ export async function syncMessages(options: SyncOptions): Promise<SyncReport> {
         } else if (probe.models.length === 0) {
             ollamaInfo.error = `Local Ollama is running at ${options.ollamaUrl} but has 0 installed models.`;
         } else {
-            const chosenModel = options.ollamaModel
-                ? probe.models.find((m) => m === options.ollamaModel || m.startsWith(`${options.ollamaModel}:`)) ?? null
-                : probe.models[0];
+            const chosenModel = options.ollamaModel ? (probe.models.find((m) => m === options.ollamaModel || m.startsWith(`${options.ollamaModel}:`)) ?? null) : probe.models[0];
             if (!chosenModel) {
                 ollamaInfo.error = `Requested Ollama model "${options.ollamaModel}" is not installed locally (available: ${probe.models.join(", ")}).`;
             } else {
@@ -711,10 +679,7 @@ export async function syncMessages(options: SyncOptions): Promise<SyncReport> {
 
     let failClosedReason: string | null = null;
     if (anyMissing && !options.allowIncomplete) {
-        failClosedReason =
-            ct2Info.error ??
-            ollamaInfo.error ??
-            "Incomplete non-zh translations remain after sync (refusing to write fake translations; fail-closed).";
+        failClosedReason = ct2Info.error ?? ollamaInfo.error ?? "Incomplete non-zh translations remain after sync (refusing to write fake translations; fail-closed).";
     }
 
     return {
@@ -788,9 +753,7 @@ if (isMain) {
                 console.log(`[i18n:sync] root=${report.root} entries=${report.totalEntries} files=${report.scannedFiles} tmUniqueZh=${report.tmUniqueZh}`);
                 for (const loc of SUPPORTED_LOCALES) {
                     const s = report.locales[loc];
-                    console.log(
-                        `  ${loc}: total=${s.total} preserved=${s.preserved} tmReused=${s.tmReused} ct2=${s.ct2Translated} ollama=${s.ollamaTranslated} missing=${s.missing} changed=${s.changed}`,
-                    );
+                    console.log(`  ${loc}: total=${s.total} preserved=${s.preserved} tmReused=${s.tmReused} ct2=${s.ct2Translated} ollama=${s.ollamaTranslated} missing=${s.missing} changed=${s.changed}`);
                 }
                 if (report.ct2.translatedItems > 0) {
                     console.log(`[i18n:sync] ct2: translated=${report.ct2.translatedItems} elapsed=${report.ct2.elapsedSec}s beam=${report.ct2.beamSize}`);
