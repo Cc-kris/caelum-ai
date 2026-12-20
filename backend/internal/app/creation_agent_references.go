@@ -26,7 +26,7 @@ func resolveAgentResourcePlaceholders(input canvasGenerationInput, hydrate bool)
 		}
 	}
 	references := map[string]string{}
-	for _, media := range input.ReferenceImages {
+	for _, media := range append(append([]providerMedia(nil), input.ReferenceImages...), input.ReferenceVideos...) {
 		if !strings.HasPrefix(media.StorageKey, "resource:") {
 			return input, BadAuthRequest("规划图片必须引用当前账号资源")
 		}
@@ -72,6 +72,8 @@ func resolveAgentResourcePlaceholders(input canvasGenerationInput, hydrate bool)
 			if !hydrate {
 				var imageRef any
 				switch typed["type"] {
+				case "video_url":
+					imageRef = typed["video_url"]
 				case "image_url":
 					imageRef = typed["image_url"]
 				case "input_image":
@@ -163,7 +165,7 @@ func splitCreationDataURL(value string) (string, string, bool) {
 		return "", "", false
 	}
 	parts := strings.SplitN(strings.TrimPrefix(value, "data:"), ";base64,", 2)
-	if len(parts) != 2 || !strings.HasPrefix(parts[0], "image/") {
+	if len(parts) != 2 || !(strings.HasPrefix(parts[0], "image/") || strings.HasPrefix(parts[0], "video/")) {
 		return "", "", false
 	}
 	return parts[0], parts[1], true

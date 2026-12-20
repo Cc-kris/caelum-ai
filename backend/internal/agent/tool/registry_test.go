@@ -107,3 +107,16 @@ func TestScopeAndApprovalDoNotGrantMediaInReadOnlyMode(t *testing.T) {
 		t.Fatal("vision unavailable but inspection exposed")
 	}
 }
+
+func TestCanvasInspectMediaAllowedWhenEitherMediaCapabilityExists(t *testing.T) {
+	policy := Of(CanvasInspectMedia)
+	if !policy.Allowed(Scope{Canvas: true, Video: true}) {
+		t.Fatal("video-only model cannot inspect media")
+	}
+	if !policy.Allowed(Scope{Canvas: true, Vision: true}) {
+		t.Fatal("image-only model cannot inspect media")
+	}
+	if policy.Allowed(Scope{Canvas: true}) {
+		t.Fatal("model with no media capability can inspect media")
+	}
+}
