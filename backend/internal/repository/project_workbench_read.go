@@ -178,7 +178,10 @@ func (r *Repository) UserCanvasProjectsPage(userID string, page int, pageSize in
 		query = query.Where("project_id = ?", projectID)
 	}
 	if search = strings.TrimSpace(search); search != "" {
-		query = query.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(search)+"%")
+		if runes := []rune(search); len(runes) > 100 {
+			search = string(runes[:100])
+		}
+		query = query.Where("LOWER(title) LIKE ? ESCAPE '\\'", "%"+strings.ToLower(escapeLike(search))+"%")
 	}
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err

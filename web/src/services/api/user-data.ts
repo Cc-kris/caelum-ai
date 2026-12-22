@@ -71,10 +71,21 @@ export function changeCanvasEditLease(id: string, proof: CanvasEditProof, action
     return http.post<{ serverTime: string; lease?: CanvasEditLease; token?: string }>(`/canvas-projects/${encodeURIComponent(id)}/edit-lease`, { ...proof, action }, { timeout: 8000 });
 }
 
-export function listRemoteCanvasProjectsPage(options: { page: number; pageSize: number; projectId?: string; query?: string; sort?: string; signal?: AbortSignal }) {
+export interface ListCanvasProjectsParams {
+    page?: number;
+    pageSize?: number;
+    projectId?: string;
+    query?: string;
+    q?: string;
+    sort?: string;
+    signal?: AbortSignal;
+}
+
+export function listRemoteCanvasProjectsPage(options: ListCanvasProjectsParams) {
+    const keyword = (options.q ?? options.query)?.trim() || undefined;
     return http.get<{ projects: CanvasLibrarySummary[]; page: number; pageSize: number; total: number; hasMore: boolean }>("/canvas-projects", {
         signal: options.signal,
-        params: compactApiParams({ page: options.page, pageSize: options.pageSize, projectId: options.projectId, q: options.query, sort: options.sort }),
+        params: compactApiParams({ page: options.page ?? 1, pageSize: options.pageSize ?? 40, projectId: options.projectId, q: keyword, sort: options.sort }),
     });
 }
 
