@@ -23,6 +23,7 @@ import {
     type AdminPoseLibraryItem,
     type AdminPoseLibrarySystem,
     type PoseLibraryBulkAction,
+    type PoseLibraryKind,
     type PoseLibraryPackPreview,
     type PoseLibraryStats,
 } from "@/services/api/pose-library";
@@ -30,7 +31,7 @@ import { AdminPageFrame } from "../components/admin-shell";
 import { AdminSearchInput } from "../components/admin-search-input";
 import { AdminDataTable, AdminRowActions, AdminStatTile, AdminStatusBadge, AdminTableEmpty, PaginationBar } from "../components/admin-ui";
 import { AdminModal } from "../ui/overlays";
-import { AdminCheckbox, AdminSwitch, Callout } from "../ui/controls";
+import { AdminCheckbox, AdminSegmented, AdminSwitch, Callout } from "../ui/controls";
 import { AdminFieldTag, AdminRecordCell } from "../ui/record";
 
 const SYNC_BATCH = 12;
@@ -76,7 +77,7 @@ export function PoseLibrarySystems({ systems, sourceName, onBulk }: { systems: A
                                 <Button size="small" disabled={item.enabled === 0} onClick={() => onBulk("disable", item)}>
                                     全部停用
                                 </Button>
-                                {item.sourceKey !== "custom" ? (
+                                {item.sourceKey !== "custom" && item.sourceKey !== "custom-garment" ? (
                                     <Button size="small" title="数据目录丢失或来源图片更新后，放回待同步再点「同步图片」" onClick={() => onBulk("resync", item)}>
                                         重新同步
                                     </Button>
@@ -95,6 +96,7 @@ export function PoseLibrarySystems({ systems, sourceName, onBulk }: { systems: A
 
 export default function PoseLibraryAdminPage() {
     const { message, modal } = App.useApp();
+    const [library, setLibrary] = useState<PoseLibraryKind>("pose");
     const [keyword, setKeyword] = useState("");
     const [source, setSource] = useState("");
     const [system, setSystem] = useState("");
@@ -108,11 +110,33 @@ export default function PoseLibraryAdminPage() {
     const [sync, setSync] = useState<SyncProgress | null>(null);
     const [liveStats, setLiveStats] = useState<PoseLibraryStats | null>(null);
     const syncAbortRef = useRef<AbortController | null>(null);
+    const activeLibraryRef = useRef<PoseLibraryKind>(library);
+    activeLibraryRef.current = library;
+    const isGarment = library === "garment";
+    const itemNoun = isGarment ? "服装" : "姿势";
     const filtered = Boolean(debouncedKeyword || source || system || status);
 
+    const switchLibrary = (next: PoseLibraryKind) => {
+        if (next === library) return;
+        activeLibraryRef.current = next;
+        syncAbortRef.current?.abort();
+        syncAbortRef.current = null;
+        setLibrary(next);
+        setKeyword("");
+        setSource("");
+        setSystem("");
+        setStatus("");
+        setPage(1);
+        setImportOpen(false);
+        setCreateOpen(false);
+        setEditing(null);
+        setSync(null);
+        setLiveStats(null);
+    };
+
     const query = useQuery({
-        queryKey: ["admin", "pose-library", debouncedKeyword, source, system, status, page, pageSize],
-        queryFn: ({ signal }) => listAdminPoseLibrary({ keyword: debouncedKeyword || undefined, source: source || undefined, system: system || undefined, status: status || undefined, page, pageSize }, signal),
+        queryKey: ["admin", "pose-library", library, debouncedKeyword, source, system, status, page, pageSize],
+        queryFn: ({ signal }) => listAdminPoseLibrary({ library, keyword: debouncedKeyword || undefined, source: source || undefined, system: system || undefined, status: status || undefined, page, pageSize }, signal),
         placeholderData: keepPreviousData,
     });
     const data = query.data;
@@ -123,6 +147,7 @@ export default function PoseLibraryAdminPage() {
     const reload = () => void query.refetch();
 
     const runSync = async (retryFailed: boolean) => {
+        const targetLibrary = library;
         const controller = new AbortController();
         syncAbortRef.current = controller;
         const progress: SyncProgress = { running: true, succeeded: 0, failed: 0 };
@@ -130,7 +155,8 @@ export default function PoseLibraryAdminPage() {
         let retry = retryFailed;
         try {
             for (;;) {
-                const result = await syncPoseLibraryImages({ limit: SYNC_BATCH, retryFailed: retry }, controller.signal);
+                const result = await syncPoseLibraryImages({ library: targetLibrary, limit: SYNC_BATCH, retryFailed: retry }, controller.signal);
+                if (activeLibraryRef.current !== targetLibrary) return;
                 retry = false;
                 progress.succeeded += result.succeeded;
                 progress.failed += result.failed;
@@ -141,11 +167,13 @@ export default function PoseLibraryAdminPage() {
             }
             message.success(`同步完成：成功 ${progress.succeeded} 张${progress.failed ? `，失败 ${progress.failed} 张` : ""}`);
         } catch (error) {
-            if (!controller.signal.aborted) message.error(error instanceof Error ? error.message : "图片同步失败");
+            if (!controller.signal.aborted && activeLibraryRef.current === targetLibrary) message.error(error instanceof Error ? error.message : "图片同步失败");
         } finally {
-            syncAbortRef.current = null;
-            setSync({ ...progress, running: false });
-            reload();
+            if (syncAbortRef.current === controller) syncAbortRef.current = null;
+            if (activeLibraryRef.current === targetLibrary) {
+                setSync({ ...progress, running: false });
+                reload();
+            }
         }
     };
 
@@ -153,7 +181,7 @@ export default function PoseLibraryAdminPage() {
         const verb = { enable: "启用", disable: "停用", delete: "删除", resync: "放回待同步" }[action];
         const execute = async () => {
             try {
-                const result = await bulkPoseLibraryItems({ action, sourceKey: target.sourceKey, system: target.system });
+                const result = await bulkPoseLibraryItems({ library, action, sourceKey: target.sourceKey, system: target.system });
                 message.success(`已${verb} ${result.affected} 条`);
                 reload();
             } catch (error) {
@@ -162,8 +190,8 @@ export default function PoseLibraryAdminPage() {
         };
         if (action !== "delete") return void execute();
         modal.confirm({
-            title: `删除「${target.system}」的 ${target.total} 条姿势？`,
-            content: "会同时删除本站已同步的图片文件；用户已插入画布的姿势图是各自的副本，不受影响。需要时可重新导入。",
+            title: `删除「${target.system}」的 ${target.total} 条${itemNoun}？`,
+            content: `会同时删除本站已同步的图片文件；用户已引用的${itemNoun}图是各自的副本，不受影响。需要时可重新导入。`,
             okText: "确认删除",
             okButtonProps: { danger: true },
             cancelText: "取消",
@@ -183,7 +211,7 @@ export default function PoseLibraryAdminPage() {
     const remove = async (item: AdminPoseLibraryItem) => {
         try {
             await deletePoseLibraryItem(item.id);
-            message.success("姿势已删除");
+            message.success(`${itemNoun}已删除`);
             reload();
         } catch (error) {
             message.error(error instanceof Error ? error.message : "删除失败");
@@ -192,7 +220,7 @@ export default function PoseLibraryAdminPage() {
 
     const columns: ColumnsType<AdminPoseLibraryItem> = [
         {
-            title: "姿势",
+            title: itemNoun,
             render: (_, item) => (
                 <div className="flex min-w-0 items-center gap-3">
                     {item.status === "ready" ? (
@@ -249,15 +277,15 @@ export default function PoseLibraryAdminPage() {
     const readyPercent = stats?.total ? Math.round((stats.ready / stats.total) * 100) : 0;
     return (
         <AdminPageFrame
-            title="姿势库"
-            description="画布「姿势库」的数据来源。代码仓库不带任何姿势图片：站长导入元数据后，把图片同步到本站数据目录。"
+            title="姿势与服装库"
+            description="管理姿势参考图与电商换装服装库。代码仓库不带图片素材：站长导入元数据或上传单图后，图片保存在本站数据目录。"
             actions={
                 <div className="flex flex-wrap gap-2">
                     <Button icon={<RefreshCw className="size-4" />} loading={query.isFetching && !sync?.running} onClick={reload}>
                         刷新
                     </Button>
                     <Button icon={<Plus className="size-4" />} onClick={() => setCreateOpen(true)}>
-                        新增姿势
+                        新增{itemNoun}
                     </Button>
                     <Button type="primary" icon={<FileJson className="size-4" />} onClick={() => setImportOpen(true)}>
                         导入数据
@@ -265,8 +293,21 @@ export default function PoseLibraryAdminPage() {
                 </div>
             }
         >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <AdminSegmented<PoseLibraryKind>
+                    ariaLabel="切换姿势库或服装库"
+                    value={library}
+                    options={[
+                        { value: "pose", label: "姿势库" },
+                        { value: "garment", label: "服装库" },
+                    ]}
+                    onChange={switchLibrary}
+                />
+                <span className="text-xs text-[var(--text-secondary)]">{isGarment ? "当前视图：服装库（garment）· 用于模特换装与穿搭参考" : "当前视图：姿势库（pose）· 用于画布与人物动作参考"}</span>
+            </div>
+
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <AdminStatTile label="姿势图总数" value={stats?.total ?? "—"} detail={stats?.disabled ? `${stats.disabled} 张已停用` : undefined} />
+                <AdminStatTile label={`${itemNoun}图总数`} value={stats?.total ?? "—"} detail={stats?.disabled ? `${stats.disabled} 张已停用` : undefined} />
                 <AdminStatTile label="已同步" value={stats?.ready ?? "—"} detail={stats?.total ? `${readyPercent}%` : undefined} />
                 <AdminStatTile label="待同步" value={stats?.pending ?? "—"} />
                 <AdminStatTile label="同步失败" value={stats?.failed ?? "—"} />
@@ -318,7 +359,7 @@ export default function PoseLibraryAdminPage() {
                         prefix={<Search className="size-4 text-foreground/40" />}
                         value={keyword}
                         placeholder="搜索名称、分类或编号"
-                        aria-label="搜索姿势"
+                        aria-label={`搜索${itemNoun}`}
                         onValueChange={(value) => {
                             setKeyword(value);
                             setPage(1);
@@ -372,7 +413,13 @@ export default function PoseLibraryAdminPage() {
                     setStatus("");
                     setPage(1);
                 }}
-                empty={<AdminTableEmpty filtered={filtered} title={filtered ? "没有匹配的姿势" : "还没有导入姿势"} description={filtered ? "调整筛选条件后重试。" : "点击右上角「导入数据」，上传 ai-pose-gallery-zh 的 data/pose-zh.json。"} />}
+                empty={
+                    <AdminTableEmpty
+                        filtered={filtered}
+                        title={filtered ? `没有匹配的${itemNoun}` : `还没有导入${itemNoun}`}
+                        description={filtered ? "调整筛选条件后重试。" : isGarment ? "点击右上角「导入数据」上传服装包，或点「新增服装」上传白底平铺/挂拍图。" : "点击右上角「导入数据」，上传 ai-pose-gallery-zh 的 data/pose-zh.json。"}
+                    />
+                }
                 footer={
                     <PaginationBar
                         alwaysShow
@@ -389,6 +436,7 @@ export default function PoseLibraryAdminPage() {
             />
 
             <PoseLibraryImportModal
+                library={library}
                 open={importOpen}
                 onClose={() => setImportOpen(false)}
                 onImported={() => {
@@ -397,6 +445,7 @@ export default function PoseLibraryAdminPage() {
                 }}
             />
             <PoseLibraryItemModal
+                library={library}
                 open={createOpen}
                 systems={systems}
                 onClose={() => setCreateOpen(false)}
@@ -406,6 +455,7 @@ export default function PoseLibraryAdminPage() {
                 }}
             />
             <PoseLibraryItemModal
+                library={library}
                 open={Boolean(editing)}
                 item={editing || undefined}
                 systems={systems}
@@ -419,7 +469,9 @@ export default function PoseLibraryAdminPage() {
     );
 }
 
-function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: () => void }) {
+function PoseLibraryImportModal({ library, open, onClose, onImported }: { library: PoseLibraryKind; open: boolean; onClose: () => void; onImported: () => void }) {
+    const isGarment = library === "garment";
+    const itemNoun = isGarment ? "服装" : "姿势";
     const { message } = App.useApp();
     const inputRef = useRef<HTMLInputElement>(null);
     const [file, setFile] = useState<File | null>(null);
@@ -457,7 +509,7 @@ function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; 
         if (!file || !preview || !selected.size) return;
         setImporting(true);
         try {
-            const result = await importPoseLibrary({ file, baseUrl, systems: Array.from(selected) });
+            const result = await importPoseLibrary({ library, file, baseUrl, systems: Array.from(selected) });
             message.success(`导入完成：新增 ${result.created}，更新 ${result.updated}${result.skipped ? `，跳过 ${result.skipped}` : ""}。接下来点击「同步图片」。`);
             if (result.invalid?.length) message.warning(result.invalid.join("；"));
             reset();
@@ -477,7 +529,7 @@ function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; 
     };
     return (
         <AdminModal
-            title="导入姿势数据"
+            title={`导入${itemNoun}数据`}
             open={open}
             centered
             width="min(640px, calc(100vw - 32px))"
@@ -493,20 +545,31 @@ function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; 
             onCancel={close}
         >
             <div className="space-y-4">
-                <Callout title="从 ai-pose-gallery-zh 导入">
-                    <ol className="list-decimal space-y-1 pl-4">
-                        <li>
-                            打开{" "}
-                            <a href={`${POSE_LIBRARY_UPSTREAM_REPO}/blob/main/data/pose-zh.json`} target="_blank" rel="noopener noreferrer">
-                                data/pose-zh.json
-                            </a>
-                            ，点「Download raw file」下载（约 0.6 MB，只有元数据，不含图片）。
-                        </li>
-                        <li>在下面选择这个文件，勾选要导入的体系。成人向体系默认不勾选。</li>
-                        <li>导入后回到列表点「同步图片」，服务器把图片下载到本站数据目录。</li>
-                    </ol>
-                    <p className="mt-2">也支持Caelum AI通用姿势包（format: yingce-pose-library），格式见文档「姿势库」。</p>
-                </Callout>
+                {isGarment ? (
+                    <Callout title="导入服装包">
+                        <ol className="list-decimal space-y-1 pl-4">
+                            <li>
+                                选择符合通用素材包格式（<code>format: yingce-pose-library</code>）的 JSON 清单文件，勾选要导入的体系。
+                            </li>
+                            <li>填写图片基础地址，导入后回到「服装库」列表点击「同步图片」，服务器会将图片下载到本站数据目录。</li>
+                        </ol>
+                    </Callout>
+                ) : (
+                    <Callout title="从 ai-pose-gallery-zh 导入">
+                        <ol className="list-decimal space-y-1 pl-4">
+                            <li>
+                                打开{" "}
+                                <a href={`${POSE_LIBRARY_UPSTREAM_REPO}/blob/main/data/pose-zh.json`} target="_blank" rel="noopener noreferrer">
+                                    data/pose-zh.json
+                                </a>
+                                ，点「Download raw file」下载（约 0.6 MB，只有元数据，不含图片）。
+                            </li>
+                            <li>在下面选择这个文件，勾选要导入的体系。成人向体系默认不勾选。</li>
+                            <li>导入后回到列表点「同步图片」，服务器把图片下载到本站数据目录。</li>
+                        </ol>
+                        <p className="mt-2">也支持Caelum AI通用姿势包（format: yingce-pose-library），格式见文档「姿势库」。</p>
+                    </Callout>
+                )}
 
                 <div>
                     <input ref={inputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => void choose(event.target.files?.[0])} />
@@ -566,7 +629,9 @@ function PoseLibraryImportModal({ open, onClose, onImported }: { open: boolean; 
 
 type ItemFormValues = { name: string; system: string; category: string; angle: string; code: string };
 
-function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open: boolean; item?: AdminPoseLibraryItem; systems: AdminPoseLibrarySystem[]; onClose: () => void; onSaved: () => void }) {
+function PoseLibraryItemModal({ library, open, item, systems, onClose, onSaved }: { library: PoseLibraryKind; open: boolean; item?: AdminPoseLibraryItem; systems: AdminPoseLibrarySystem[]; onClose: () => void; onSaved: () => void }) {
+    const isGarment = library === "garment";
+    const itemNoun = isGarment ? "服装" : "姿势";
     const { message } = App.useApp();
     const [form] = Form.useForm<ItemFormValues>();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -577,14 +642,14 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
     const save = async () => {
         const values = await form.validateFields();
         if (!item && !file) {
-            message.warning("请选择姿势图片");
+            message.warning(`请选择${itemNoun}图片`);
             return;
         }
         setSaving(true);
         try {
             if (item) await updatePoseLibraryItem(item.id, values);
-            else if (file) await createPoseLibraryItem({ ...values, file });
-            message.success(item ? "姿势已更新" : "姿势已新增");
+            else if (file) await createPoseLibraryItem({ ...values, library, file });
+            message.success(item ? `${itemNoun}已更新` : `${itemNoun}已新增`);
             setFile(null);
             onSaved();
         } catch (cause) {
@@ -596,7 +661,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
 
     return (
         <AdminModal
-            title={item ? "编辑姿势" : "新增姿势"}
+            title={item ? `编辑${itemNoun}` : `新增${itemNoun}`}
             open={open}
             okText="保存"
             cancelText="取消"
@@ -613,7 +678,7 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
         >
             <Form form={form} layout="vertical" requiredMark={false}>
                 {item ? null : (
-                    <Form.Item label="姿势图片" extra="JPEG / PNG / WebP，20 MB 以内，建议白底素体全身图；缩略图自动生成。">
+                    <Form.Item label={`${itemNoun}图片`} extra={isGarment ? "JPEG / PNG / WebP，20 MB 以内，建议白底平铺或挂拍服装图；缩略图自动生成。" : "JPEG / PNG / WebP，20 MB 以内，建议白底素体全身图；缩略图自动生成。"}>
                         <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => setFile(event.target.files?.[0] || null)} />
                         <Button icon={<Upload className="size-4" />} onClick={() => inputRef.current?.click()}>
                             {file ? file.name : "选择图片"}
@@ -621,19 +686,19 @@ function PoseLibraryItemModal({ open, item, systems, onClose, onSaved }: { open:
                     </Form.Item>
                 )}
                 <Form.Item name="name" label="名称" rules={[{ required: true, whitespace: true, message: "请填写名称" }]}>
-                    <Input maxLength={160} placeholder="例如：自然站立" />
+                    <Input maxLength={160} placeholder={isGarment ? "例如：卡其风衣外套" : "例如：自然站立"} />
                 </Form.Item>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Form.Item name="system" label="体系" rules={[{ required: true, whitespace: true, message: "请填写体系" }]}>
-                        <AutoComplete options={systemOptions} placeholder="例如：全身单人・标准系" />
+                        <AutoComplete options={systemOptions} placeholder={isGarment ? "例如：女装・春季外套" : "例如：全身单人・标准系"} />
                     </Form.Item>
                     <Form.Item name="category" label="分类" rules={[{ required: true, whitespace: true, message: "请填写分类" }]}>
-                        <Input maxLength={80} placeholder="例如：站姿" />
+                        <Input maxLength={80} placeholder={isGarment ? "例如：外套" : "例如：站姿"} />
                     </Form.Item>
                     <Form.Item name="angle" label="视角">
                         <Select options={POSE_LIBRARY_ANGLES.map((value) => ({ value, label: value }))} />
                     </Form.Item>
-                    <Form.Item name="code" label="编号" extra={item ? undefined : "编号相同的多张图合并为同一姿势的不同视角。"}>
+                    <Form.Item name="code" label="编号" extra={item ? undefined : `编号相同的多张图合并为同一${itemNoun}的不同视角。`}>
                         <Input maxLength={40} placeholder="可选，例如 C001" />
                     </Form.Item>
                 </div>
