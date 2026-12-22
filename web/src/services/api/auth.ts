@@ -556,6 +556,12 @@ export function getAdminFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/admin/settings/features");
 }
 
+export type PublicFeatureAvailability = FeatureAvailability;
+
+export type CommerceFeaturePatch = Partial<
+    Pick<FeatureAvailability, "imageWorkbenchEnabled" | "videoWorkbenchEnabled" | "ecommerceEnabled" | "ecommerceVideoEnabled" | "videoReplicationEnabled" | "shopWorkflowsEnabled" | "shopClipEnabled" | "douyinHotEnabled" | "marketingWorkbenchEnabled">
+>;
+
 export function updateAdminFeatureAvailability(
     features: Partial<
         Pick<
@@ -574,11 +580,20 @@ export function updateAdminFeatureAvailability(
             | "videoWorkbenchEnabled"
             | "ecommerceEnabled"
             | "ecommerceVideoEnabled"
+            | "videoReplicationEnabled"
+            | "shopWorkflowsEnabled"
+            | "shopClipEnabled"
+            | "douyinHotEnabled"
+            | "marketingWorkbenchEnabled"
             | "homeHallMode"
         >
     >,
 ) {
     return http.patch<{ features: FeatureAvailability }>("/admin/settings/features", features);
+}
+
+export function patchCommerceFeatureAvailability(patch: CommerceFeaturePatch) {
+    return http.patch<PublicFeatureAvailability>("/admin/settings/features/commerce", patch);
 }
 
 /** autoRegister：一体表单在账号不存在且允许注册时收到 reason=account_not_registered，而不是“密码不正确”。 */

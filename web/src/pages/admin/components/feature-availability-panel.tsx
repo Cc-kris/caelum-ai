@@ -1,7 +1,32 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { App, Button, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, ArrowUpRight, Boxes, Clapperboard, Coins, CornerDownRight, History, ImageIcon, LayoutGrid, MonitorCog, PlugZap, Quote, RadioTower, RefreshCw, ShieldCheck, ShoppingBag, SlidersHorizontal, Video, Wallet } from "lucide-react";
+import {
+    AlertTriangle,
+    ArrowUpRight,
+    Boxes,
+    Clapperboard,
+    Coins,
+    CornerDownRight,
+    Film,
+    Flame,
+    History,
+    ImageIcon,
+    LayoutGrid,
+    Megaphone,
+    MonitorCog,
+    PlugZap,
+    Quote,
+    RadioTower,
+    RefreshCw,
+    Scissors,
+    ShieldCheck,
+    ShoppingBag,
+    SlidersHorizontal,
+    Video,
+    Wallet,
+    Workflow,
+} from "lucide-react";
 
 import { Link } from "react-router";
 
@@ -25,7 +50,12 @@ type FeatureKey =
     | "imageWorkbenchEnabled"
     | "videoWorkbenchEnabled"
     | "ecommerceEnabled"
-    | "ecommerceVideoEnabled";
+    | "ecommerceVideoEnabled"
+    | "videoReplicationEnabled"
+    | "shopWorkflowsEnabled"
+    | "shopClipEnabled"
+    | "douyinHotEnabled"
+    | "marketingWorkbenchEnabled";
 
 /** 跨分组的依赖：开关本身可以打开，但缺少这一项时功能只部分可用。 */
 type FeatureRequirement = { key: FeatureKey; effect: string };
@@ -62,10 +92,17 @@ const editableFeatureKeys: FeatureKey[] = [
     "videoWorkbenchEnabled",
     "ecommerceEnabled",
     "ecommerceVideoEnabled",
+    "videoReplicationEnabled",
+    "shopWorkflowsEnabled",
+    "shopClipEnabled",
+    "douyinHotEnabled",
+    "marketingWorkbenchEnabled",
     "frontendModelsEnabled",
     "pluginCenterEnabled",
     "systemPluginsVisibleToUsers",
 ];
+
+const optionalCommerceFeatureKeys = new Set<FeatureKey>(["videoReplicationEnabled", "shopWorkflowsEnabled", "shopClipEnabled", "douyinHotEnabled", "marketingWorkbenchEnabled"]);
 
 const featureGroups: FeatureGroup[] = [
     {
@@ -92,35 +129,76 @@ const featureGroups: FeatureGroup[] = [
             {
                 key: "imageWorkbenchEnabled",
                 title: "图片生成",
-                location: "侧栏 · 电商板块",
-                description: "电商 Agent 生成商品图也需要开启。关闭后历史作品保留。",
+                location: "原生工具箱 · 图片工作台",
+                description: "控制原生图片生成工作台入口；原生工具箱已独立隐藏，不影响电商生图。关闭后历史作品保留。",
                 icon: <ImageIcon className="size-4" aria-hidden="true" />,
             },
             {
                 key: "videoWorkbenchEnabled",
                 title: "视频生成",
-                location: "侧栏 · 电商板块",
-                description: "商品视频也需要开启。关闭后历史作品保留。",
+                location: "原生工具箱 · 视频工作台",
+                description: "控制原生视频生成工作台入口；原生工具箱已独立隐藏，不影响电商视频生成。关闭后历史作品保留。",
                 icon: <Video className="size-4" aria-hidden="true" />,
             },
+        ],
+    },
+    {
+        id: "ecommerce",
+        title: "电商与营销",
+        description: "与 /admin/ecommerce/features 保持单一真源；原生工具箱已独立隐藏，不影响电商生成",
+        icon: <ShoppingBag className="size-4" aria-hidden="true" />,
+        rows: [
             {
                 key: "ecommerceEnabled",
                 title: "电商 Agent",
                 location: "侧栏 · 电商板块",
-                description: "关闭后隐藏入口且不能新建商品创作，已有项目和作品保留。",
+                description: "关闭后隐藏入口且不能新建商品创作，已有项目和作品保留。原生工具箱已独立隐藏，不影响电商生图。",
                 icon: <ShoppingBag className="size-4" aria-hidden="true" />,
-                requires: [{ key: "imageWorkbenchEnabled", effect: "用户不能生成商品图" }],
                 link: { to: "/admin/ecommerce/agent", label: "电商 Agent 配置" },
                 children: [
                     {
                         key: "ecommerceVideoEnabled",
                         title: "商品视频",
                         location: "电商 Agent 内",
-                        description: "从商品图片制作视频。",
+                        description: "从商品图片制作视频。原生工具箱已独立隐藏，不影响电商视频生成。",
                         icon: <Clapperboard className="size-4" aria-hidden="true" />,
-                        requires: [{ key: "videoWorkbenchEnabled", effect: "商品视频不能生成" }],
                     },
                 ],
+            },
+            {
+                key: "videoReplicationEnabled",
+                title: "爆款视频复刻",
+                location: "电商侧栏 · 视频生成",
+                description: "开放爆款视频 1:1 换品复刻。原生工具箱已独立隐藏，不影响复刻生成。",
+                icon: <Film className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "shopWorkflowsEnabled",
+                title: "电商工作流",
+                location: "电商侧栏 · 电商画布",
+                description: "开放电商画布与工作流编排；关闭后引导前往自由画布。",
+                icon: <Workflow className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "shopClipEnabled",
+                title: "电商剪辑",
+                location: "电商工作台 · 剪辑",
+                description: "开放商品短视频剪辑与包装能力。",
+                icon: <Scissors className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "douyinHotEnabled",
+                title: "抖音热点",
+                location: "电商侧栏 · 视频生成",
+                description: "开放抖音爆款视频中心与热点选题。",
+                icon: <Flame className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "marketingWorkbenchEnabled",
+                title: "营销工作台",
+                location: "电商侧栏 · 营销发布",
+                description: "开放多平台营销内容与发布工作台。",
+                icon: <Megaphone className="size-4" aria-hidden="true" />,
             },
         ],
     },
@@ -608,7 +686,7 @@ function HomeHallModeRow({ draft, saving, onChange }: { draft: FeatureAvailabili
     );
 }
 
-function toEditablePayload(features: FeatureAvailability) {
+export function toEditablePayload(features: FeatureAvailability) {
     return {
         shortDramaEnabled: features.shortDramaEnabled,
         taskCenterEnabled: features.taskCenterEnabled,
@@ -620,6 +698,11 @@ function toEditablePayload(features: FeatureAvailability) {
         videoWorkbenchEnabled: features.videoWorkbenchEnabled,
         ecommerceEnabled: features.ecommerceEnabled,
         ecommerceVideoEnabled: features.ecommerceVideoEnabled,
+        videoReplicationEnabled: features.videoReplicationEnabled,
+        shopWorkflowsEnabled: features.shopWorkflowsEnabled,
+        shopClipEnabled: features.shopClipEnabled,
+        douyinHotEnabled: features.douyinHotEnabled,
+        marketingWorkbenchEnabled: features.marketingWorkbenchEnabled,
         frontendModelsEnabled: features.frontendModelsEnabled,
         pluginCenterEnabled: features.pluginCenterEnabled,
         systemPluginsVisibleToUsers: features.systemPluginsVisibleToUsers,
@@ -635,10 +718,14 @@ function normalizeHomeHallMode(value: unknown): HomeHallMode {
     return value === "discover" || value === "both" ? value : "inspirations";
 }
 
-function parseFeatureAvailability(value: unknown): FeatureAvailability {
+export function parseFeatureAvailability(value: unknown): FeatureAvailability {
     if (!value || typeof value !== "object") throw new Error("功能开放配置响应格式无效");
     const record = value as Record<string, unknown>;
     for (const key of editableFeatureKeys) {
+        if (optionalCommerceFeatureKeys.has(key)) {
+            if (record[key] !== undefined && typeof record[key] !== "boolean") throw new Error("功能开放配置响应缺少有效开关状态");
+            continue;
+        }
         if (typeof record[key] !== "boolean") throw new Error("功能开放配置响应缺少有效开关状态");
     }
     return {
@@ -653,6 +740,11 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         videoWorkbenchEnabled: record.videoWorkbenchEnabled as boolean,
         ecommerceEnabled: record.ecommerceEnabled as boolean,
         ecommerceVideoEnabled: record.ecommerceVideoEnabled as boolean,
+        videoReplicationEnabled: (record.videoReplicationEnabled as boolean | undefined) ?? false,
+        shopWorkflowsEnabled: (record.shopWorkflowsEnabled as boolean | undefined) ?? false,
+        shopClipEnabled: (record.shopClipEnabled as boolean | undefined) ?? false,
+        douyinHotEnabled: (record.douyinHotEnabled as boolean | undefined) ?? false,
+        marketingWorkbenchEnabled: (record.marketingWorkbenchEnabled as boolean | undefined) ?? false,
         frontendModelsEnabled: record.frontendModelsEnabled as boolean,
         pluginCenterEnabled: record.pluginCenterEnabled as boolean,
         systemPluginsVisibleToUsers: record.systemPluginsVisibleToUsers as boolean,
