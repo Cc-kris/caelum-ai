@@ -48,6 +48,11 @@ export type FeatureAvailability = {
     videoWorkbenchEnabled: boolean;
     ecommerceEnabled: boolean;
     ecommerceVideoEnabled: boolean;
+    videoReplicationEnabled: boolean;
+    shopWorkflowsEnabled: boolean;
+    shopClipEnabled: boolean;
+    douyinHotEnabled: boolean;
+    marketingWorkbenchEnabled: boolean;
     homeHallMode: HomeHallMode;
     configured?: boolean;
     updatedBy?: string;
@@ -69,6 +74,11 @@ export const defaultFeatureAvailability: FeatureAvailability = {
     videoWorkbenchEnabled: false,
     ecommerceEnabled: false,
     ecommerceVideoEnabled: false,
+    videoReplicationEnabled: false,
+    shopWorkflowsEnabled: false,
+    shopClipEnabled: false,
+    douyinHotEnabled: false,
+    marketingWorkbenchEnabled: false,
     homeHallMode: "inspirations",
 };
 

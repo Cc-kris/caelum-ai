@@ -226,12 +226,15 @@ test("task-first settings reveal dependent configuration only after the primary 
     expect(accessSource).toContain('title="1. 是否允许创建新账号"');
     expect(accessSource).toContain('title="2. 是否开放 Linux.do 登录"');
 
-    // 功能开放按前台位置分组；子开关在上级关闭时不可切换，跨组依赖在行内提示。
+    // 功能开放按前台位置分组；子开关在上级关闭时不可切换，跨组依赖在行内提示，电商已与原生工具箱解耦。
     expect(featureSource).toContain('title: "创作功能"');
+    expect(featureSource).toContain('title: "电商与营销"');
     expect(featureSource).toContain('title: "插件与记录"');
     expect(featureSource).toContain('title: "模型与计费"');
     expect(featureSource).toContain('disabled={savingKey !== null || state === "blocked"}');
-    expect(featureSource).toContain('requires: [{ key: "imageWorkbenchEnabled"');
+    expect(featureSource).toContain('requires: [{ key: "creditsEnabled"');
+    expect(featureSource).not.toContain('requires: [{ key: "imageWorkbenchEnabled"');
+    expect(featureSource).not.toContain('requires: [{ key: "videoWorkbenchEnabled"');
     expect(appearanceSource).toContain("<WelcomeSetting />");
     expect(welcomeSource).toContain("<strong>启用欢迎页</strong>");
     expect(welcomeSource).toContain("updateAdminFeatureAvailability({ welcomeEnabled: value })");

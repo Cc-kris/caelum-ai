@@ -7,7 +7,22 @@ import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceState } from "@/co
 import { refreshFeatureAvailability } from "@/lib/user-session";
 import { useUserStore } from "@/stores/use-user-store";
 
-type FeatureKey = "shortDramaEnabled" | "taskCenterEnabled" | "creditsEnabled" | "teamsEnabled" | "frontendModelsEnabled" | "pluginCenterEnabled" | "imageWorkbenchEnabled" | "videoWorkbenchEnabled";
+type FeatureKey =
+    | "shortDramaEnabled"
+    | "taskCenterEnabled"
+    | "creditsEnabled"
+    | "teamsEnabled"
+    | "frontendModelsEnabled"
+    | "pluginCenterEnabled"
+    | "imageWorkbenchEnabled"
+    | "videoWorkbenchEnabled"
+    | "ecommerceEnabled"
+    | "ecommerceVideoEnabled"
+    | "videoReplicationEnabled"
+    | "shopWorkflowsEnabled"
+    | "shopClipEnabled"
+    | "douyinHotEnabled"
+    | "marketingWorkbenchEnabled";
 
 const featureNames: Record<FeatureKey, string> = {
     shortDramaEnabled: "短剧创作",
@@ -18,6 +33,13 @@ const featureNames: Record<FeatureKey, string> = {
     pluginCenterEnabled: "插件中心",
     imageWorkbenchEnabled: "生图",
     videoWorkbenchEnabled: "视频",
+    ecommerceEnabled: "电商 Agent",
+    ecommerceVideoEnabled: "商品视频",
+    videoReplicationEnabled: "爆款视频复刻",
+    shopWorkflowsEnabled: "电商工作流",
+    shopClipEnabled: "电商剪辑",
+    douyinHotEnabled: "抖音热点",
+    marketingWorkbenchEnabled: "营销工作台",
 };
 
 export function RequireFeature({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
@@ -59,6 +81,7 @@ export function RequireFeature({ feature, children }: { feature: FeatureKey; chi
         const isAdminFeature = feature === "frontendModelsEnabled";
         const backPath = isAdminFeature ? "/admin" : "/";
         const backLabel = isAdminFeature ? "返回管理后台" : "返回创作台";
+        const secondaryAction = feature === "shopWorkflowsEnabled" ? <Button onClick={() => navigate("/canvas", { replace: true })}>前往自由画布</Button> : undefined;
 
         return (
             <WorkspacePage>
@@ -72,6 +95,7 @@ export function RequireFeature({ feature, children }: { feature: FeatureKey; chi
                             {backLabel}
                         </Button>
                     }
+                    secondaryAction={secondaryAction}
                 />
             </WorkspacePage>
         );
