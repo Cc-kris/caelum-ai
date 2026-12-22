@@ -54,7 +54,7 @@ export const commerceRouteLoaders = {
     "/shop/batch": () => import("@/pages/shop/batch"),
     "/shop/covers": () => import("@/pages/shop/covers"),
     "/shop/video": () => import("@/pages/shop/video"),
-    "/shop/script": createPlaceholderLoader("电商带货剧本", "/shop/script"),
+    "/shop/script": () => import("@/pages/shop/script"),
     "/shop/hot": () => import("@/pages/shop/hot"),
     "/shop/canvas": () => import("@/pages/shop/canvas"),
     "/shop/works": createPlaceholderLoader("电商作品库", "/shop/works"),
