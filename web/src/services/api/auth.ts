@@ -592,8 +592,9 @@ export function updateAdminFeatureAvailability(
     return http.patch<{ features: FeatureAvailability }>("/admin/settings/features", features);
 }
 
-export function patchCommerceFeatureAvailability(patch: CommerceFeaturePatch) {
-    return http.patch<PublicFeatureAvailability>("/admin/settings/features/commerce", patch);
+export async function patchCommerceFeatureAvailability(patch: CommerceFeaturePatch): Promise<PublicFeatureAvailability> {
+    const data = await http.patch<{ features: PublicFeatureAvailability }>("/admin/settings/features/commerce", patch);
+    return data.features;
 }
 
 /** autoRegister：一体表单在账号不存在且允许注册时收到 reason=account_not_registered，而不是“密码不正确”。 */

@@ -8,12 +8,15 @@ export const POSE_LIBRARY_DEFAULT_BASE_URL = "https://ai-pose-gallery.anhao.app/
 export const POSE_LIBRARY_UPSTREAM_REPO = "https://github.com/anhao/ai-pose-gallery-zh";
 export const POSE_LIBRARY_ANGLES = ["正面", "斜侧", "侧面", "背面", "俯视", "仰视"] as const;
 
+export type PoseLibraryKind = "pose" | "garment";
+
 export type PoseLibraryFacet = { name: string; count: number };
 
 export type PoseLibraryItem = { id: string; angle: string; width: number; height: number; version: number };
 
 export type PoseLibraryPose = {
     key: string;
+    library?: PoseLibraryKind;
     code: string;
     name: string;
     system: string;
@@ -30,7 +33,7 @@ export type PoseLibraryCatalog = {
     facets: { systems: PoseLibraryFacet[]; categories: PoseLibraryFacet[]; angles: PoseLibraryFacet[] };
 };
 
-export type PoseLibraryCatalogParams = { keyword?: string; system?: string; category?: string; angle?: string; page?: number; pageSize?: number };
+export type PoseLibraryCatalogParams = { library?: PoseLibraryKind; keyword?: string; system?: string; category?: string; angle?: string; page?: number; pageSize?: number };
 
 export type PoseLibraryUseResult = { itemId: string; name: string; angle: string; category: string; resource: RemoteResource };
 
@@ -38,6 +41,7 @@ export type PoseLibraryStatus = "pending" | "ready" | "failed";
 
 export type AdminPoseLibraryItem = {
     id: string;
+    library?: PoseLibraryKind;
     sourceKey: string;
     externalKey: string;
     groupKey: string;
@@ -64,9 +68,9 @@ export type AdminPoseLibraryItem = {
 
 export type PoseLibraryStats = { total: number; ready: number; pending: number; failed: number; disabled: number };
 
-export type AdminPoseLibrarySource = { key: string; name: string; attribution: string; homepage: string; baseUrl: string; createdAt: string; updatedAt: string };
+export type AdminPoseLibrarySource = { key: string; library?: PoseLibraryKind; name: string; attribution: string; homepage: string; baseUrl: string; createdAt: string; updatedAt: string };
 
-export type AdminPoseLibrarySystem = { sourceKey: string; system: string; total: number; ready: number; enabled: number };
+export type AdminPoseLibrarySystem = { sourceKey: string; library?: PoseLibraryKind; system: string; total: number; ready: number; enabled: number };
 
 export type AdminPoseLibraryPage = {
     items: AdminPoseLibraryItem[];
@@ -78,7 +82,7 @@ export type AdminPoseLibraryPage = {
     systems: AdminPoseLibrarySystem[];
 };
 
-export type AdminPoseLibraryParams = { keyword?: string; source?: string; system?: string; status?: string; page?: number; pageSize?: number };
+export type AdminPoseLibraryParams = { library?: PoseLibraryKind; keyword?: string; source?: string; system?: string; status?: string; page?: number; pageSize?: number };
 
 export type PoseLibraryImportResult = {
     source: AdminPoseLibrarySource;
@@ -121,20 +125,22 @@ export function listAdminPoseLibrary(params: AdminPoseLibraryParams, signal?: Ab
     return http.get<AdminPoseLibraryPage>("/admin/pose-library/items", { params: compactApiParams(params), signal });
 }
 
-export function importPoseLibrary(input: { file: File; baseUrl: string; systems: string[] }) {
+export function importPoseLibrary(input: { file: File; baseUrl: string; systems: string[]; library?: PoseLibraryKind }) {
     const form = new FormData();
+    if (input.library) form.append("library", input.library);
     form.append("file", input.file, input.file.name);
     form.append("baseUrl", input.baseUrl.trim());
     form.append("systems", JSON.stringify(input.systems));
     return http.post<PoseLibraryImportResult>("/admin/pose-library/import", form);
 }
 
-export function syncPoseLibraryImages(input: { limit?: number; retryFailed?: boolean }, signal?: AbortSignal) {
+export function syncPoseLibraryImages(input: { library?: PoseLibraryKind; sourceKey?: string; limit?: number; retryFailed?: boolean }, signal?: AbortSignal) {
     return http.post<PoseLibrarySyncResult>("/admin/pose-library/sync", input, { signal });
 }
 
-export function createPoseLibraryItem(input: { file: File; name: string; system: string; category: string; angle: string; code: string }) {
+export function createPoseLibraryItem(input: { file: File; name: string; system: string; category: string; angle: string; code: string; library?: PoseLibraryKind }) {
     const form = new FormData();
+    if (input.library) form.append("library", input.library);
     form.append("file", input.file, input.file.name);
     form.append("name", input.name.trim());
     form.append("system", input.system.trim());
@@ -152,7 +158,7 @@ export function deletePoseLibraryItem(id: string) {
     return http.delete<{ ok: boolean }>(`/admin/pose-library/items/${encodeURIComponent(id)}`);
 }
 
-export function bulkPoseLibraryItems(input: { action: PoseLibraryBulkAction; ids?: string[]; sourceKey?: string; system?: string }) {
+export function bulkPoseLibraryItems(input: { action: PoseLibraryBulkAction; ids?: string[]; sourceKey?: string; system?: string; library?: PoseLibraryKind }) {
     return http.post<{ affected: number }>("/admin/pose-library/bulk", input);
 }
 
