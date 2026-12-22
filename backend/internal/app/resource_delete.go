@@ -135,6 +135,17 @@ func (s *Service) deleteUserAssetsWithResources(userID string, ids []string, pur
 		var snapshot repository.ResourceReferenceSnapshot
 		var snapshotErr error
 		if deleteReferencedResources {
+			if len(ownedIDs) > 0 {
+				commerceProtected, commerceErr := s.repo.CommerceProtectedResourceIDs(userID, ownedIDs)
+				if commerceErr != nil {
+					return commerceErr
+				}
+				for _, resourceID := range ownedIDs {
+					if reason, exists := commerceProtected[resourceID]; exists {
+						return BadAuthRequest("素材正在被" + reason + "引用，暂不能删除")
+					}
+				}
+			}
 			// 彻底删除只需要知道哪些资源仍被「其他素材」复用（这些资源要保留），不扫描任务和画布。
 			snapshot, snapshotErr = s.repo.OtherAssetResourceReferences(userID, assetIDs)
 			if snapshotErr == nil {

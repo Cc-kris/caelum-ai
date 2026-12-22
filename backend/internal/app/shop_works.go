@@ -501,10 +501,6 @@ func (s *Service) collectShopWorkDeleteReferences(userID string, resourceIDs []s
 	if err != nil {
 		return nil, err
 	}
-	commerceDirect, commerceDocs, err := s.repo.CommerceResourceReferences(userID, resourceIDs, exclude)
-	if err != nil {
-		return nil, err
-	}
 
 	seen := make(map[string]struct{})
 	refs := make([]AdminResourceReferenceView, 0)
@@ -521,15 +517,16 @@ func (s *Service) collectShopWorkDeleteReferences(userID string, resourceIDs []s
 		if _, ok := idSet[ref.ResourceID]; !ok {
 			continue
 		}
+		if isExcludedShopWorkRef(ref.Kind, ref.ID, exclude) {
+			continue
+		}
 		if ref.Kind == "任务" && !ref.BlocksAssetDelete() {
 			continue
 		}
 		appendRef(ref.Kind, ref.ID, ref.Title)
 	}
 	for _, doc := range snapshot.Documents {
-		if doc.Kind == "电商项目" &&
-			(exclude.SourceType == ShopWorkSourceEcommerce || exclude.SourceType == ShopWorkSourceDetail || exclude.SourceType == ShopWorkSourceCover) &&
-			doc.ID == exclude.ID {
+		if isExcludedShopWorkRef(doc.Kind, doc.ID, exclude) {
 			continue
 		}
 		switch doc.TaskStatus {
@@ -545,17 +542,6 @@ func (s *Service) collectShopWorkDeleteReferences(userID string, resourceIDs []s
 			appendRef(doc.Kind, doc.ID, doc.Title)
 		}
 	}
-	for _, ref := range commerceDirect {
-		if _, ok := idSet[ref.ResourceID]; !ok {
-			continue
-		}
-		appendRef(ref.Kind, ref.ID, ref.Title)
-	}
-	for _, doc := range commerceDocs {
-		if documentReferencesResources(doc.PrimaryJSON, idSet) || documentReferencesResources(doc.SecondaryJSON, idSet) {
-			appendRef(doc.Kind, doc.ID, doc.Title)
-		}
-	}
 
 	sort.Slice(refs, func(i, j int) bool {
 		if refs[i].Kind != refs[j].Kind {
@@ -564,6 +550,26 @@ func (s *Service) collectShopWorkDeleteReferences(userID string, resourceIDs []s
 		return refs[i].ID < refs[j].ID
 	})
 	return refs, nil
+}
+
+func isExcludedShopWorkRef(kind, id string, exclude repository.ShopWorkSelfExclude) bool {
+	if exclude.ID == "" || id != exclude.ID {
+		return false
+	}
+	switch exclude.SourceType {
+	case ShopWorkSourceEcommerce, ShopWorkSourceDetail, ShopWorkSourceCover:
+		return kind == "电商项目"
+	case ShopWorkSourceImage:
+		return kind == "电商生图"
+	case ShopWorkSourceBatch:
+		return kind == "批量生图" || kind == "批量生图任务"
+	case ShopWorkSourceVideoReplication:
+		return kind == "视频复刻成片" || kind == "视频复刻对比片" || kind == "视频复刻分镜" || kind == "视频复刻任务"
+	case ShopWorkSourceClip:
+		return kind == "抖音成片背景音" || kind == "抖音成片" || kind == "抖音成片素材" || kind == "抖音成片渲染" || kind == "抖音成片配置"
+	default:
+		return false
+	}
 }
 
 // SaveShopWorksToAssets idempotently creates Asset catalog references pointing
