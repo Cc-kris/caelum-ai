@@ -115,8 +115,19 @@ func publicTableNames(db *gorm.DB) ([]string, error) {
 
 // validateTargetTableNames compares the existing PostgreSQL schema against the
 // same business-table list used by Models() and migrations().
-// schema_migrations is created by database.MigrateSchema and is intentionally
-// not part of the row-copy list, so it is allowed as the only system table.
+// schema_migrations, yingce_schema_migrations, and
+// caelum_commerce_schema_migrations are created by database.MigrateSchema and
+// are intentionally not part of the row-copy list, so they are allowed as
+// system migration tables.
+func isSystemMigrationTable(name string) bool {
+	switch name {
+	case "schema_migrations", "yingce_schema_migrations", "caelum_commerce_schema_migrations":
+		return true
+	default:
+		return false
+	}
+}
+
 func validateTargetTableNames(actual []string) error {
 	expected := make(map[string]struct{}, len(migrations()))
 	for _, migration := range migrations() {
@@ -135,7 +146,7 @@ func validateTargetTableNames(actual []string) error {
 	}
 	extra := make([]string, 0)
 	for name := range actualSet {
-		if name == "schema_migrations" {
+		if isSystemMigrationTable(name) {
 			continue
 		}
 		if _, ok := expected[name]; !ok {
@@ -366,7 +377,7 @@ func verifyMigrationCoverage(db *gorm.DB) error {
 }
 
 func migrations() []tableMigration {
-	return []tableMigration{
+	base := []tableMigration{
 		migrateTable[model.Tool]("tools"),
 		migrateTable[model.ToolFavorite]("tool_favorites"),
 		migrateTable[model.User]("users"),
@@ -539,4 +550,5 @@ func migrations() []tableMigration {
 		migrateTable[model.TaskLog]("task_logs"),
 		migrateTable[model.Result]("results"),
 	}
+	return append(base, commerceTableMigrations()...)
 }
