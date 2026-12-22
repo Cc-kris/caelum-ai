@@ -125,3 +125,30 @@ type (
 	ShopScriptGenerateResult     = app.ShopScriptGenerateResult
 	ShopScriptStreamEvent        = app.ShopScriptStreamEvent
 )
+
+// CE-025: 多平台营销发布工作台
+const (
+	MarketingSettingScopeGlobal = app.MarketingSettingScopeGlobal
+)
+
+type (
+	MarketingPlatformRules         = app.MarketingPlatformRules
+	MarketingAssetInput            = app.MarketingAssetInput
+	MarketingCampaignInput         = app.MarketingCampaignInput
+	MarketingCampaignDetail        = app.MarketingCampaignDetail
+	MarketingCampaignListResult    = app.MarketingCampaignListResult
+	MarketingDraftInput            = app.MarketingDraftInput
+	MarketingAdaptRequest          = app.MarketingAdaptRequest
+	MarketingAdaptResult           = app.MarketingAdaptResult
+	PublishScheduleCreateInput     = app.PublishScheduleCreateInput
+	PublishScheduleUpdateInput     = app.PublishScheduleUpdateInput
+	PublishScheduleListResult      = app.PublishScheduleListResult
+	PublishScheduleJobsResult      = app.PublishScheduleJobsResult
+	PublishJobRetryInput           = app.PublishJobRetryInput
+	PublishJobRetryResult          = app.PublishJobRetryResult
+	AdminMarketingPlatformPatch    = app.AdminMarketingPlatformPatch
+	AdminMarketingSettingsView     = app.AdminMarketingSettingsView
+	AdminMarketingSettingsInput    = app.AdminMarketingSettingsInput
+	AdminMarketingDeviceListResult = app.AdminMarketingDeviceListResult
+	MarketingScheduleTickStats     = app.MarketingScheduleTickStats
+)

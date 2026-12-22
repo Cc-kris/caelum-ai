@@ -118,6 +118,7 @@ func (s *Service) startCommerceWorkers(ctx context.Context) {
 	}
 	s.startCommerceDispatchWorker(ctx)
 	s.startDouyinSyncWorker(ctx)
+	s.startMarketingScheduleWorker(ctx)
 }
 
 func (s *Service) StartCommerceWorkers(ctx context.Context) { s.startCommerceWorkers(ctx) }
@@ -378,6 +379,9 @@ func (s *Service) BootstrapCommerceRuntime(ctx context.Context) error {
 
 	if s.repo == nil {
 		return nil
+	}
+	if err := s.EnsureMarketingPlatforms(); err != nil {
+		slog.Warn("marketing default platforms seed failed", "error", err)
 	}
 	now := time.Now()
 	expiredAnalyses, err := s.repo.ExpireOrphanedVideoReplicationAnalyses(now)
