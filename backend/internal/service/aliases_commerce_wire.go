@@ -152,3 +152,41 @@ type (
 	AdminMarketingDeviceListResult = app.AdminMarketingDeviceListResult
 	MarketingScheduleTickStats     = app.MarketingScheduleTickStats
 )
+
+// CE-042: 视频 1:1 复刻核心与后台配置
+const (
+	VideoReplicationMaxDurationMs      = app.VideoReplicationMaxDurationMs
+	VideoReplicationMaxSizeBytes       = app.VideoReplicationMaxSizeBytes
+	VideoReplicationMinSegments        = app.VideoReplicationMinSegments
+	VideoReplicationMaxSegments        = app.VideoReplicationMaxSegments
+	VideoReplicationVoiceMinDurationMs = app.VideoReplicationVoiceMinDurationMs
+	VideoReplicationVoiceMaxDurationMs = app.VideoReplicationVoiceMaxDurationMs
+	VideoReplicationVoiceMaxSizeBytes  = app.VideoReplicationVoiceMaxSizeBytes
+)
+
+type (
+	VideoReplicationParseLinkRequest     = app.VideoReplicationParseLinkRequest
+	VideoReplicationParseLinkResult      = app.VideoReplicationParseLinkResult
+	CreateVideoReplicationProjectRequest = app.CreateVideoReplicationProjectRequest
+	UpdateVideoReplicationProjectRequest = app.UpdateVideoReplicationProjectRequest
+	VideoReplicationProjectListResult    = app.VideoReplicationProjectListResult
+	VideoReplicationProjectDetail        = app.VideoReplicationProjectDetail
+	StartVideoReplicationAnalysisRequest = app.StartVideoReplicationAnalysisRequest
+	OCRVideoReplicationPackageRequest    = app.OCRVideoReplicationPackageRequest
+	VideoReplicationOCRResult            = app.VideoReplicationOCRResult
+	VideoReplicationSegmentInput         = app.VideoReplicationSegmentInput
+	VideoReplicationRunQuoteRequest      = app.VideoReplicationRunQuoteRequest
+	CreateVideoReplicationRunRequest     = app.CreateVideoReplicationRunRequest
+	RegenerateSegmentRequest             = app.RegenerateSegmentRequest
+	ActivateSegmentRequest               = app.ActivateSegmentRequest
+	MergeVideoReplicationRunRequest      = app.MergeVideoReplicationRunRequest
+	VideoReplicationRunDetail            = app.VideoReplicationRunDetail
+	VideoReplicationCancelResult         = app.VideoReplicationCancelResult
+	CreateVideoReplicationVoiceRequest   = app.CreateVideoReplicationVoiceRequest
+	VideoAgentSettings                   = app.VideoAgentSettings
+	VideoKnowledgeItem                   = app.VideoKnowledgeItem
+	VideoKnowledgeOverride               = app.VideoKnowledgeOverride
+	VideoKnowledgePatchInput             = app.VideoKnowledgePatchInput
+	VideoAgentOverview                   = app.VideoAgentOverview
+	VideoAgentTasksResult                = app.VideoAgentTasksResult
+)

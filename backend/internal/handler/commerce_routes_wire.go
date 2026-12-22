@@ -44,7 +44,8 @@ func RegisterCaelumCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	RegisterShopBatchRoutes(api, svc)
 	//    - 组 2：店铺工作流（/shop/workflows/*、/admin/shop/workflows/*）
 	RegisterShopWorkflowRoutes(api, svc)
-	//    - 组 3：视频复刻（/video-replication/*）
+	//    - 组 3：视频复刻（/video-replication/*）与后台视频 Agent 配置（/admin/video-agent/*）
+	RegisterVideoReplicationRoutes(api, svc)
 	//    - 组 4：电商剧本与角色（/shop/script/*）
 	RegisterShopScriptRoutes(api, svc)
 	//    - 组 5：电商成片与剪辑（/shop/clips/*）

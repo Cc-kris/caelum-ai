@@ -68,6 +68,7 @@ type commerceState struct {
 	douyinSkipLogged atomic.Bool
 	douyinSyncMu     sync.Mutex
 	douyinSyncBusy   map[string]bool
+	vrEvents         vrEventHub
 }
 
 func envClampedInt(key string, fallback int, minVal int, maxVal int) int {
@@ -117,6 +118,7 @@ func (s *Service) startCommerceWorkers(ctx context.Context) {
 		slog.Warn("commerce runtime bootstrap failed", "error", err)
 	}
 	s.startCommerceDispatchWorker(ctx)
+	s.startVideoReplicationWorker(ctx)
 	s.startDouyinSyncWorker(ctx)
 	s.startMarketingScheduleWorker(ctx)
 }
