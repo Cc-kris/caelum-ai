@@ -48,4 +48,5 @@ func RegisterCaelumCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	//    - 组 6：抖音热点中心（/douyin/*）
 	//    - 组 7：营销工作台与设备分发（/marketing/*, /marketing/device/*）
 	//    - 组 8：管理端电商/抖音/营销扩展配置（/admin/shop/*, /admin/douyin/*, /admin/marketing/*）
+	RegisterDouyinRoutes(api, svc)
 }

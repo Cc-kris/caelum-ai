@@ -37,3 +37,23 @@ type (
 	AdminShopWorkflowReviewInput  = app.AdminShopWorkflowReviewInput
 	AdminShopWorkflowOverview     = app.AdminShopWorkflowOverview
 )
+
+// CE-023: 抖音爆款视频中心
+const (
+	ReasonDouyinMediaExpired = app.ReasonDouyinMediaExpired
+)
+
+type (
+	DouyinHotListFilter          = app.DouyinHotListFilter
+	DouyinHotItemView            = app.DouyinHotItemView
+	DouyinHotListResult          = app.DouyinHotListResult
+	DouyinBookmarkResult         = app.DouyinBookmarkResult
+	DouyinSyncConfigInput        = app.DouyinSyncConfigInput
+	DouyinAdminConfigUpdateInput = app.DouyinAdminConfigUpdateInput
+	DouyinAdminConfigView        = app.DouyinAdminConfigView
+	DouyinSyncRequest            = app.DouyinSyncRequest
+	DouyinSyncResult             = app.DouyinSyncResult
+	DouyinSyncRunListResult      = app.DouyinSyncRunListResult
+	DouyinBlockItemInput         = app.DouyinBlockItemInput
+	DouyinMediaStream            = app.DouyinMediaStream
+)
