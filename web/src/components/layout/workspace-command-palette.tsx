@@ -3,15 +3,17 @@ import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";
 
+import { COMMERCE_NAV_GROUPS, isCommerceNavChildEnabled } from "@/components/layout/commerce-sidebar-nav";
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
+import type { CommerceFeatureFlags } from "@/lib/commerce-route-scope";
 import { cn } from "@/lib/utils";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useTranslation } from "react-i18next";
 
-type PaletteEntry = {
+export type PaletteEntry = {
     id: string;
     title: string;
     icon: ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -19,33 +21,54 @@ type PaletteEntry = {
     run?: () => void;
 };
 
+type TranslateFn = (key: string, options?: { defaultValue?: string }) => string;
+
+/** 按功能开关生成电商与营销子页的命令面板跳转条目（复用 COMMERCE_NAV_GROUPS 单一来源，绝不暴露 /toolbox/*）。 */
+export function buildCommercePaletteEntries(features: CommerceFeatureFlags, translate: TranslateFn): PaletteEntry[] {
+    return COMMERCE_NAV_GROUPS.flatMap((group) =>
+        group.children
+            .filter((child) => isCommerceNavChildEnabled(child, features))
+            .map((child) => ({
+                id: child.id,
+                title: translate(child.labelKey, { defaultValue: child.defaultLabel }),
+                icon: group.icon,
+                to: child.path,
+            })),
+    );
+}
+
+/** 构造命令面板全部条目：保留工作台基础入口并按开关追加电商/营销子页。 */
+export function buildCommandPaletteEntries(options: { features: CommerceFeatureFlags; canUseSkills: boolean; translate: TranslateFn; onOpenWallet?: () => void; onOpenAgent?: () => void }): PaletteEntry[] {
+    const { features, canUseSkills, translate, onOpenWallet, onOpenAgent } = options;
+    const toolEntry = (slug: string, to?: string): PaletteEntry => {
+        const tool = navigationTools.find((item) => item.slug === slug);
+        return { id: slug, title: tool ? translate(tool.labelKey) : slug, icon: tool?.icon ?? Home, to };
+    };
+    return [
+        { id: "home", title: translate("shell.palette.home"), icon: Home, to: "/" },
+        ...(features.shortDramaEnabled ? [toolEntry("projects", "/projects")] : []),
+        toolEntry("canvas", "/canvas"),
+        ...(features.taskCenterEnabled ? [toolEntry("tasks", "/tasks")] : []),
+        toolEntry("assets", "/assets"),
+        ...(canUseSkills ? [toolEntry("skills", "/skills")] : []),
+        ...buildCommercePaletteEntries(features, translate),
+        ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: onOpenWallet ?? (() => openWorkspaceWallet()) }] : []),
+        toolEntry("settings", "/settings"),
+        // 与 ⌘/Ctrl+J 相同：打开平台 Agent 面板。
+        { id: "agent", title: translate("shell.palette.agent"), icon: Bot, run: onOpenAgent ?? (() => useGlobalAgentStore.getState().openAgent()) },
+    ];
+}
+
 /** 顶栏搜索 / ⌘K 命令面板：按功能开关过滤当前可用页面入口。 */
 export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
     const navigate = useNavigate();
-    const features = useUserStore((state) => state.features);
+    const features = useUserStore((state) => state.features) as CommerceFeatureFlags;
     const canUseSkills = useSkillLibraryAccess();
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
     const inputRef = useRef<HTMLInputElement>(null);
     const { t, i18n } = useTranslation();
-    const entries = useMemo<PaletteEntry[]>(() => {
-        const toolEntry = (slug: string, to?: string): PaletteEntry => {
-            const tool = navigationTools.find((item) => item.slug === slug);
-            return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon ?? Home, to };
-        };
-        return [
-            { id: "home", title: t("shell.palette.home"), icon: Home, to: "/" },
-            ...(features.shortDramaEnabled ? [toolEntry("projects", "/projects")] : []),
-            toolEntry("canvas", "/canvas"),
-            ...(features.taskCenterEnabled ? [toolEntry("tasks", "/tasks")] : []),
-            toolEntry("assets", "/assets"),
-            ...(canUseSkills ? [toolEntry("skills", "/skills")] : []),
-            ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
-            toolEntry("settings", "/settings"),
-            // 与 ⌘/Ctrl+J 相同：打开平台 Agent 面板。
-            { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
-        ];
-    }, [features, t, i18n.language, canUseSkills]);
+    const entries = useMemo<PaletteEntry[]>(() => buildCommandPaletteEntries({ features, canUseSkills, translate: t }), [features, t, i18n.language, canUseSkills]);
 
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();

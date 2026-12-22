@@ -1,8 +1,9 @@
 import { Button } from "antd";
 import { ChevronRight, Coins, Gift, LogOut, RefreshCw, Settings, ShieldCheck } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { currentLocale } from "@/i18n";
+import { recordLastWorkspaceRoute } from "@/lib/admin-return-route";
 import { useWalletBalance } from "@/hooks/use-wallet-balance";
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { useUserStore } from "@/stores/use-user-store";
@@ -16,6 +17,7 @@ export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const referralAvailable = useUserStore((state) => state.referralAvailable);
     const { availableMicrocredits, account, refreshing, refresh } = useWalletBalance(user?.id, creditsEnabled);
+    const { pathname, search } = useLocation();
     const { handleLogout, loggingOut } = useWorkspaceLogout();
     const { t } = useTranslation();
     if (!user) return null;
@@ -81,7 +83,13 @@ export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: {
                     </Link>
                 ) : null}
                 {user.role === "admin" ? (
-                    <Link to="/admin" onClick={onNavigate}>
+                    <Link
+                        to="/admin"
+                        onClick={() => {
+                            recordLastWorkspaceRoute(`${pathname}${search}`);
+                            onNavigate();
+                        }}
+                    >
                         <ShieldCheck aria-hidden />
                         {t("shell.account.adminConsole")}
                     </Link>

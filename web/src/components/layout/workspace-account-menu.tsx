@@ -1,30 +1,50 @@
 import { Popover } from "antd";
-import { Switch } from "@/components/ui/base/switch";
-import { CircleUserRound, Moon, Sun } from "lucide-react";
+import { CircleUserRound, Search } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router";
 
 import { AuthLoginLink } from "@/components/auth/auth-login-link";
+import { TopbarFeedbackButton } from "@/components/feedback/topbar-feedback-button";
 import { AppChangelogButton } from "@/components/layout/app-changelog-modal";
-import { WorkspaceAccountCard } from "./workspace-account-card";
-import { UserAvatar } from "./user-avatar";
-import { UserGroupAvatarRing } from "./user-group-badge";
+import { Kbd } from "@/components/ui/base/kbd";
+import { useUserFeedbackEnabled } from "@/lib/plugins/builtin/user-feedback";
+import { teamIdFromPath } from "@/lib/team-query-keys";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { useThemeStore } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { openSpaceDirectory } from "./team-space-directory";
+import { UserAvatar } from "./user-avatar";
+import { UserGroupAvatarRing } from "./user-group-badge";
+import { WorkspaceAccountCard } from "./workspace-account-card";
+import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
+import { WorkspaceSidebarStorageMeter } from "./workspace-sidebar-storage-meter";
 
-/** 顶部与侧栏复用同一账户卡片；顶部额外保留版本和主题偏好。 */
-export function WorkspaceAccountMenu({ showSpaceCredits = false }: { showSpaceCredits?: boolean }) {
-    const theme = useThemeStore((state) => state.theme);
-    const setTheme = useThemeStore((state) => state.setTheme);
+function dispatchOpenCommandPalette() {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true, cancelable: true }));
+}
+
+/** 顶部与侧栏复用同一账户卡片；顶部额外收纳签到、存储、反馈、命令面板和更新日志。 */
+export function WorkspaceAccountMenu({ showSpaceCredits = false, onOpenCommandPalette }: { showSpaceCredits?: boolean; onOpenCommandPalette?: () => void }) {
     const user = useUserStore((state) => state.user);
     const hydrated = useUserStore((state) => state.hydrated);
+    const feedbackEnabled = useUserFeedbackEnabled();
+    const { pathname } = useLocation();
+    const teamId = teamIdFromPath(pathname);
     const [menuOpen, setMenuOpen] = useState(false);
     const { t } = useTranslation();
     if (!hydrated) {
         return <span className="size-9 animate-pulse rounded-[var(--r-md)] bg-foreground/[.06]" aria-hidden />;
     }
+
+    const handleOpenCommandPalette = () => {
+        setMenuOpen(false);
+        if (onOpenCommandPalette) {
+            onOpenCommandPalette();
+            return;
+        }
+        dispatchOpenCommandPalette();
+    };
 
     return user ? (
         <>
@@ -54,19 +74,35 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false }: { showSpaceCr
                             }
                         />
 
-                        <div className="workspace-topbar-account-section">
+                        {!teamId ? (
+                            <div className="app-user-workspace flex flex-col gap-2 px-2 pt-2" style={{ background: "transparent" }}>
+                                <WorkspaceSidebarCheckin collapsed={false} />
+                                <WorkspaceSidebarStorageMeter collapsed={false} />
+                            </div>
+                        ) : null}
+
+                        <div className="workspace-topbar-account-section flex flex-col gap-1 border-t border-[var(--user-border)] pt-2">
+                            {!teamId ? (
+                                <button type="button" className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-label)] text-foreground/58 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5" onClick={handleOpenCommandPalette}>
+                                    <Search aria-hidden />
+                                    <span className="flex-1 text-left">{t("shell.palette.trigger", { defaultValue: "命令面板" })}</span>
+                                    <Kbd className="text-[var(--fs-micro)]">⌘K</Kbd>
+                                </button>
+                            ) : null}
+
+                            {feedbackEnabled ? (
+                                <div className="flex h-8 w-full items-center justify-between gap-2 rounded px-2 text-[var(--fs-label)] text-foreground/58">
+                                    <span>{t("account.feedback.buttonTitle", { defaultValue: "意见反馈" })}</span>
+                                    <TopbarFeedbackButton />
+                                </div>
+                            ) : null}
+
                             <AppChangelogButton
                                 className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-label)] text-foreground/58 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5"
                                 showLabel
                                 showVersion
                                 versionClassName="ml-auto text-[var(--fs-micro)] tabular-nums text-foreground/32"
                             />
-                        </div>
-
-                        <div className="workspace-topbar-account-theme">
-                            {theme === "dark" ? <Moon className="size-3.5 text-foreground/45" /> : <Sun className="size-3.5 text-foreground/45" />}
-                            <span className="ml-2 flex-1 text-xs text-foreground/65">{t("shell.darkMode")}</span>
-                            <Switch size="sm" checked={theme === "dark"} onChange={(checked) => setTheme(checked ? "dark" : "light")} aria-label={t("shell.darkMode")} />
                         </div>
                     </div>
                 }
