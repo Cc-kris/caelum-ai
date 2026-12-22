@@ -258,7 +258,7 @@ async function prepareCanvasForApproval(canvasId: string) {
     }
 }
 
-export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
+export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidden = false }: { hidden?: boolean } = {}) {
     const location = useLocation();
     const navigate = useNavigate();
     const currentLocation = useRef({ key: location.key, epoch: 0 });
@@ -289,6 +289,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const onCollapse = useGlobalAgentStore((state) => state.closeAgent);
     const setDocked = useGlobalAgentStore((state) => state.setDocked);
     const dock = useAgentPanelDock();
+    useEffect(() => {
+        if (hidden && useGlobalAgentStore.getState().dock.docked) {
+            setDocked(false);
+        }
+    }, [hidden, setDocked]);
     const userId = useUserStore((state) => state.user?.id);
     const canUseSkills = useSkillLibraryAccess();
     const accountScope = getActiveUserScope();
@@ -2973,6 +2978,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     const studioLauncherStatus = approval ? "待审批" : running ? statusLabel : "";
     const studioLauncherLabel = `${open ? "收起" : "打开"}CC助手${studioLauncherStatus ? `（${studioLauncherStatus}）` : ""}`;
+
+    // 电商非画布页仅隐藏 UI，保持上方全部 hooks 与 SSE 会话挂载不中断。
+    if (hidden) return null;
 
     return (
         <>

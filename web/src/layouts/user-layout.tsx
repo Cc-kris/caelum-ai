@@ -3,9 +3,11 @@ import { useLocation } from "react-router";
 import { ConfigProvider } from "antd";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
+import { CaelumAppShell } from "@/components/layout/caelum-app-shell";
 import { useAgentPanelDock } from "@/components/canvas/use-agent-panel-dock";
+import { isCommerceNonCanvasPath } from "@/lib/commerce-route-scope";
 import { cn } from "@/lib/utils";
-import { isSpatialWorkbenchPath, workspacePagePath } from "@/lib/workspace-routes";
+import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
 import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { workspaceAgentPage } from "@/lib/agent-page-context";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
@@ -24,9 +26,10 @@ const GlobalAgentPanel = lazy(() => import("@/components/canvas/canvas-cloud-age
 export default function UserLayout({ children }: { children: ReactNode }) {
     const { pathname, search, state: routeState } = useLocation();
     const adminWorkspace = pathname === "/admin" || pathname.startsWith("/admin/");
-    const teamWorkspace = pathname.startsWith("/teams/");
+    const teamWorkspace = pathname === "/teams" || pathname.startsWith("/teams/");
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
-    const canvasEditor = /^\/canvas\/[^/]+(?:\/|$)/.test(workspacePagePath(pathname));
+    const canvasEditor = isCanvasEditorPath(pathname);
+    const commerceNonCanvas = isCommerceNonCanvasPath(pathname);
     const productWorkspace = !adminWorkspace && !canvasEditor;
     const userId = useUserStore((state) => state.user?.id);
     const admin = useUserStore((state) => state.user?.role === "admin");
@@ -97,7 +100,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const globalAgent =
         userId && !teamWorkspace ? (
             <Suspense fallback={null}>
-                <GlobalAgentPanel key={userId} />
+                <GlobalAgentPanel key={userId} hidden={commerceNonCanvas} />
             </Suspense>
         ) : null;
 
@@ -116,7 +119,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                     style={agentDocked ? { paddingRight: agentDock.width } : undefined}
                     data-agent-docked={agentDocked || undefined}
                 >
-                    <AppWorkspaceShell>{children}</AppWorkspaceShell>
+                    {teamWorkspace ? <AppWorkspaceShell>{children}</AppWorkspaceShell> : <CaelumAppShell>{children}</CaelumAppShell>}
                 </div>
             )}
             {globalAgent}
