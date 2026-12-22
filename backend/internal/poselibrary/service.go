@@ -10,18 +10,27 @@ package poselibrary
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/outbound"
 	"yingce/backend/internal/repository"
 )
 
 const (
+	// LibraryPose 为姿势参考图库。
+	LibraryPose = "pose"
+	// LibraryGarment 为服装参考图库。
+	LibraryGarment = "garment"
+
 	// SourceAIPoseGalleryZH 是 anhao/ai-pose-gallery-zh 原始 JSON 导入后的来源键。
 	SourceAIPoseGalleryZH = "ai-pose-gallery-zh"
-	// SourceCustom 是管理员在后台逐张上传的自建姿势。
+	// SourceCustom 是管理员在后台逐张上传的自建姿势来源键。
 	SourceCustom = "custom"
+	// SourceCustomGarment 是管理员在后台逐张上传的自建服装来源键。
+	SourceCustomGarment = "custom-garment"
 	// PackFormat 是Caelum AI通用姿势包格式标识，供以后接入其他姿势来源。
 	PackFormat = "yingce-pose-library"
 
@@ -58,6 +67,32 @@ type Service struct {
 	dataDir string
 	admin   AdminGate
 	client  *http.Client
+}
+
+// NormalizeLibrary 校验并归一化图库类型；空值默认 pose 以保持向后兼容。
+func NormalizeLibrary(raw string) (string, error) {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "", LibraryPose:
+		return LibraryPose, nil
+	case LibraryGarment:
+		return LibraryGarment, nil
+	default:
+		return "", kernel.BadAuthRequest("图库类型无效，仅支持 pose 或 garment")
+	}
+}
+
+func customSourceKey(library string) string {
+	if library == LibraryGarment {
+		return SourceCustomGarment
+	}
+	return SourceCustom
+}
+
+func libraryLabel(library string) string {
+	if library == LibraryGarment {
+		return "服装"
+	}
+	return "姿势"
 }
 
 func New(repo *repository.Repository, dataDir string, admin AdminGate) *Service {

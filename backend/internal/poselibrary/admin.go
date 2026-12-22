@@ -23,6 +23,7 @@ type Stats struct {
 }
 
 type AdminQuery struct {
+	Library   string
 	Keyword   string
 	SourceKey string
 	System    string
@@ -46,8 +47,8 @@ type AdminPage struct {
 	Systems  []repository.PoseLibrarySystemSummary `json:"systems"`
 }
 
-func (s *Service) stats() (Stats, error) {
-	rows, err := s.repo.PoseLibraryStatusCounts()
+func (s *Service) stats(library string) (Stats, error) {
+	rows, err := s.repo.PoseLibraryStatusCounts(library)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -73,6 +74,10 @@ func (s *Service) AdminList(actor *model.User, query AdminQuery) (*AdminPage, er
 	if err := s.admin.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
+	library, err := NormalizeLibrary(query.Library)
+	if err != nil {
+		return nil, err
+	}
 	switch query.Status {
 	case "", model.PoseLibraryStatusPending, model.PoseLibraryStatusReady, model.PoseLibraryStatusFailed:
 	default:
@@ -80,7 +85,9 @@ func (s *Service) AdminList(actor *model.User, query AdminQuery) (*AdminPage, er
 	}
 	page, pageSize := normalizePage(query.Page, query.PageSize)
 	pageSize = min(max(pageSize, 1), 100)
-	items, total, err := s.repo.AdminPoseLibraryItems(repository.PoseLibraryFilter{Keyword: clip(query.Keyword, 80), SourceKey: clip(query.SourceKey, 64), System: clip(query.System, 80), Status: query.Status}, pageSize, (page-1)*pageSize)
+	items, total, err := s.repo.AdminPoseLibraryItems(repository.PoseLibraryFilter{
+		Library: library, Keyword: clip(query.Keyword, 80), SourceKey: clip(query.SourceKey, 64), System: clip(query.System, 80), Status: query.Status,
+	}, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -88,15 +95,15 @@ func (s *Service) AdminList(actor *model.User, query AdminQuery) (*AdminPage, er
 	for _, item := range items {
 		views = append(views, AdminItem{PoseLibraryItem: item, Version: itemVersion(item)})
 	}
-	stats, err := s.stats()
+	stats, err := s.stats(library)
 	if err != nil {
 		return nil, err
 	}
-	sources, err := s.repo.PoseLibrarySources()
+	sources, err := s.repo.PoseLibrarySources(library)
 	if err != nil {
 		return nil, err
 	}
-	systems, err := s.repo.PoseLibrarySystemSummaries()
+	systems, err := s.repo.PoseLibrarySystemSummaries(library)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +193,7 @@ func (s *Service) UpdateItem(actor *model.User, id string, req UpdateItemRequest
 }
 
 type BulkRequest struct {
+	Library   string   `json:"library"`
 	Action    string   `json:"action"`
 	IDs       []string `json:"ids"`
 	SourceKey string   `json:"sourceKey"`
@@ -199,6 +207,10 @@ type BulkResult struct {
 // Bulk 按条目 ID 或按"来源 + 体系"批量启用、停用或删除。删除先移除记录，再清理图片目录。
 func (s *Service) Bulk(actor *model.User, req BulkRequest) (*BulkResult, error) {
 	if err := s.admin.RequireAdmin(actor); err != nil {
+		return nil, err
+	}
+	library, err := NormalizeLibrary(req.Library)
+	if err != nil {
 		return nil, err
 	}
 	switch req.Action {
@@ -221,8 +233,7 @@ func (s *Service) Bulk(actor *model.User, req BulkRequest) (*BulkResult, error) 
 		if system == "" {
 			return nil, kernel.BadAuthRequest("请指定条目或体系")
 		}
-		var err error
-		ids, err = s.repo.PoseLibraryItemIDs(repository.PoseLibraryFilter{SourceKey: clip(req.SourceKey, 64), System: system})
+		ids, err = s.repo.PoseLibraryItemIDs(repository.PoseLibraryFilter{Library: library, SourceKey: clip(req.SourceKey, 64), System: system})
 		if err != nil {
 			return nil, err
 		}
@@ -231,7 +242,6 @@ func (s *Service) Bulk(actor *model.User, req BulkRequest) (*BulkResult, error) 
 		return &BulkResult{}, nil
 	}
 	var affected int64
-	var err error
 	switch req.Action {
 	case "delete":
 		err = s.deleteItems(ids)
@@ -245,8 +255,8 @@ func (s *Service) Bulk(actor *model.User, req BulkRequest) (*BulkResult, error) 
 	if err != nil {
 		return nil, err
 	}
-	summary := fmt.Sprintf("姿势库批量%s %d 条", map[string]string{"enable": "启用", "disable": "停用", "delete": "删除", "resync": "重新同步"}[req.Action], affected)
-	if err := s.admin.AppendAudit(actor, "pose_library.bulk_"+req.Action, "pose_library", req.System, summary, map[string]any{"count": affected, "sourceKey": req.SourceKey, "system": req.System}); err != nil {
+	summary := fmt.Sprintf("%s库批量%s %d 条", libraryLabel(library), map[string]string{"enable": "启用", "disable": "停用", "delete": "删除", "resync": "重新同步"}[req.Action], affected)
+	if err := s.admin.AppendAudit(actor, "pose_library.bulk_"+req.Action, "pose_library", req.System, summary, map[string]any{"library": library, "count": affected, "sourceKey": req.SourceKey, "system": req.System}); err != nil {
 		return nil, err
 	}
 	return &BulkResult{Affected: affected}, nil
@@ -280,6 +290,7 @@ func (s *Service) deleteItems(ids []string) error {
 }
 
 type CreateItemRequest struct {
+	Library  string
 	Name     string
 	System   string
 	Category string
@@ -288,14 +299,19 @@ type CreateItemRequest struct {
 	Data     []byte
 }
 
-// CreateCustomItem 保存管理员上传的一张自建姿势图。填写相同编号的多张图会合并为同一姿势的不同视角。
+// CreateCustomItem 保存管理员上传的一张自建姿势或服装图。填写相同编号的多张图会合并为同一条目的不同视角。
 func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*AdminItem, error) {
 	if err := s.admin.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
+	library, err := NormalizeLibrary(req.Library)
+	if err != nil {
+		return nil, err
+	}
+	label := libraryLabel(library)
 	name := clip(req.Name, 160)
 	if name == "" {
-		return nil, kernel.BadAuthRequest("请填写姿势名称")
+		return nil, kernel.BadAuthRequest("请填写" + label + "名称")
 	}
 	system := clip(req.System, 80)
 	if system == "" {
@@ -306,7 +322,7 @@ func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*A
 		category = "其他"
 	}
 	if int64(len(req.Data)) > MaxImageBytes {
-		return nil, kernel.BadAuthRequest("姿势图不能超过 20 MB")
+		return nil, kernel.BadAuthRequest(label + "图不能超过 20 MB")
 	}
 	original, err := inspectImage(req.Data)
 	if err != nil {
@@ -317,7 +333,8 @@ func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*A
 		return nil, err
 	}
 	now := time.Now()
-	source := &model.PoseLibrarySource{Key: SourceCustom, Name: "站点自建", Attribution: "本站管理员上传", CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now}
+	sourceKey := customSourceKey(library)
+	source := &model.PoseLibrarySource{Key: sourceKey, Library: library, Name: "站点自建", Attribution: "本站管理员上传", CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now}
 	if err := s.repo.UpsertPoseLibrarySource(source); err != nil {
 		return nil, err
 	}
@@ -333,7 +350,7 @@ func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*A
 	}
 	angle := normalizeAngle(req.Angle)
 	item := &model.PoseLibraryItem{
-		ID: id, SourceKey: SourceCustom, ExternalKey: id, GroupKey: SourceCustom + ":" + group, Code: code,
+		ID: id, Library: library, SourceKey: sourceKey, ExternalKey: id, GroupKey: sourceKey + ":" + group, Code: code,
 		System: system, Category: category, Name: name, Angle: angle, SearchText: searchText(name, category, system, code, angle),
 		SortOrder: maxOrder + 1, Enabled: true, Status: model.PoseLibraryStatusPending, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
 	}
@@ -350,7 +367,7 @@ func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*A
 	if err != nil {
 		return nil, err
 	}
-	if err := s.admin.AppendAudit(actor, "pose_library.create", "pose_library_item", id, "新增姿势 "+name, nil); err != nil {
+	if err := s.admin.AppendAudit(actor, "pose_library.create", "pose_library_item", id, "新增"+label+" "+name, map[string]any{"library": library}); err != nil {
 		return nil, err
 	}
 	return &AdminItem{PoseLibraryItem: *saved, Version: itemVersion(*saved)}, nil

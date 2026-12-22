@@ -16,6 +16,7 @@ import (
 )
 
 type CatalogQuery struct {
+	Library  string
 	Keyword  string
 	System   string
 	Category string
@@ -32,9 +33,10 @@ type CatalogItem struct {
 	Version int64  `json:"version"`
 }
 
-// CatalogPose 是一个姿势（同组多视角）。
+// CatalogPose 是一个姿势或服装条目组（同组多视角）。
 type CatalogPose struct {
 	Key       string        `json:"key"`
+	Library   string        `json:"library"`
 	Code      string        `json:"code"`
 	Name      string        `json:"name"`
 	System    string        `json:"system"`
@@ -75,13 +77,18 @@ func itemVersion(item model.PoseLibraryItem) int64 {
 	return item.UpdatedAt.Unix()
 }
 
-// Catalog 返回登录用户可见的姿势分页（只含已启用且图片已同步的条目）和筛选计数。
+// Catalog 返回登录用户可见的姿势或服装分页（只含已启用且图片已同步的条目）和筛选计数。
 func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, error) {
 	if actor == nil {
 		return nil, kernel.Unauthorized("请先登录")
 	}
+	library, err := NormalizeLibrary(query.Library)
+	if err != nil {
+		return nil, err
+	}
 	page, pageSize := normalizePage(query.Page, query.PageSize)
 	filter := repository.PoseLibraryFilter{
+		Library:     library,
 		VisibleOnly: true,
 		Keyword:     clip(query.Keyword, 80),
 		System:      clip(query.System, 80),
@@ -92,7 +99,7 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.repo.PoseLibraryVisibleItemsByGroups(groupKeys)
+	items, err := s.repo.PoseLibraryVisibleItemsByGroups(library, groupKeys)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +120,7 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 			return group[left].SortOrder < group[right].SortOrder
 		})
 		head := group[0]
-		pose := CatalogPose{Key: key, Code: head.Code, Name: head.Name, System: head.System, Category: head.Category, SourceKey: head.SourceKey, Items: make([]CatalogItem, 0, len(group))}
+		pose := CatalogPose{Key: key, Library: library, Code: head.Code, Name: head.Name, System: head.System, Category: head.Category, SourceKey: head.SourceKey, Items: make([]CatalogItem, 0, len(group))}
 		for _, item := range group {
 			pose.Items = append(pose.Items, CatalogItem{ID: item.ID, Angle: item.Angle, Width: item.Width, Height: item.Height, Version: itemVersion(item)})
 		}
@@ -128,15 +135,15 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 
 // catalogFacets 逐级收窄：体系计数看全部，分类计数看所选体系，视角计数看所选体系和分类。
 func (s *Service) catalogFacets(filter repository.PoseLibraryFilter) (CatalogFacets, error) {
-	systems, err := s.repo.PoseLibraryGroupFacets("system", repository.PoseLibraryFilter{VisibleOnly: true})
+	systems, err := s.repo.PoseLibraryGroupFacets("system", repository.PoseLibraryFilter{Library: filter.Library, VisibleOnly: true})
 	if err != nil {
 		return CatalogFacets{}, err
 	}
-	categories, err := s.repo.PoseLibraryGroupFacets("category", repository.PoseLibraryFilter{VisibleOnly: true, System: filter.System})
+	categories, err := s.repo.PoseLibraryGroupFacets("category", repository.PoseLibraryFilter{Library: filter.Library, VisibleOnly: true, System: filter.System})
 	if err != nil {
 		return CatalogFacets{}, err
 	}
-	angles, err := s.repo.PoseLibraryGroupFacets("angle", repository.PoseLibraryFilter{VisibleOnly: true, System: filter.System, Category: filter.Category})
+	angles, err := s.repo.PoseLibraryGroupFacets("angle", repository.PoseLibraryFilter{Library: filter.Library, VisibleOnly: true, System: filter.System, Category: filter.Category})
 	if err != nil {
 		return CatalogFacets{}, err
 	}
@@ -248,7 +255,7 @@ func useFileName(item model.PoseLibraryItem) string {
 		}
 		return char
 	}, clip(item.Name+"-"+item.Angle, 60))
-	return "姿势-" + name + imageExtension(item.ImageMime)
+	return libraryLabel(item.Library) + "-" + name + imageExtension(item.ImageMime)
 }
 
 func readLimited(reader io.Reader, maxBytes int64) ([]byte, error) {
