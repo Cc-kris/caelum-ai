@@ -84,7 +84,7 @@ function CommerceFeatureGuard({ feature, children }: { feature: CommerceGuardFea
 }
 
 export const commerceRouteLoaders = {
-    "/shop": createPlaceholderLoader("电商工作台首页", "/shop"),
+    "/shop": () => import("@/pages/shop/home"),
     "/shop/image": createPlaceholderLoader("电商生图与精细换装", "/shop/image"),
     "/shop/detail": createPlaceholderLoader("商业主图与详情页", "/shop/detail"),
     "/shop/batch": createPlaceholderLoader("批量生图", "/shop/batch"),
