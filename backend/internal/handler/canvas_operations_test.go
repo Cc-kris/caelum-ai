@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +206,59 @@ func TestCanvasOperationsHTTPFailureDiagnostics(t *testing.T) {
 				var count int64
 				if err := db.Model(row).Count(&count).Error; err != nil || count != 0 {
 					t.Fatalf("rejected request persisted %T: count=%d err=%v", row, count, err)
+				}
+			}
+		})
+	}
+}
+
+func TestCanvasProjectsHTTPKeywordFilter(t *testing.T) {
+	router, db := newCanvasOperationsHTTPTest(t)
+	now := time.Now().UTC()
+	for _, row := range []model.CanvasProject{
+		{ID: "mine-normal", UserID: "user", Title: "Autumn Poster", PayloadJSON: `{"nodes":[]}`, UpdatedAt: now},
+		{ID: "mine-percent", UserID: "user", Title: "50% Off Launch", PayloadJSON: `{"nodes":[]}`, UpdatedAt: now.Add(-time.Minute)},
+		{ID: "mine-underscore", UserID: "user", Title: "look_01", PayloadJSON: `{"nodes":[]}`, UpdatedAt: now.Add(-2 * time.Minute)},
+		{ID: "mine-long", UserID: "user", Title: strings.Repeat("x", 100) + "END", PayloadJSON: `{"nodes":[]}`, UpdatedAt: now.Add(-3 * time.Minute)},
+		{ID: "other-percent", UserID: "other-user", Title: "50% Off Other", PayloadJSON: `{"nodes":[]}`, UpdatedAt: now},
+	} {
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		keyword string
+		wantIDs []string
+	}{
+		{name: "case insensitive trimmed", keyword: "  autumn poster  ", wantIDs: []string{"mine-normal"}},
+		{name: "percent escaped", keyword: "%", wantIDs: []string{"mine-percent"}},
+		{name: "underscore escaped", keyword: "look_01", wantIDs: []string{"mine-underscore"}},
+		{name: "truncated to 100 runes", keyword: strings.Repeat("x", 100) + "IGNORED", wantIDs: []string{"mine-long"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/canvas-projects?page=1&pageSize=10&q="+url.QueryEscape(tc.keyword), nil)
+			req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "session.test-token"})
+			out := httptest.NewRecorder()
+			router.ServeHTTP(out, req)
+			if out.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", out.Code, out.Body.String())
+			}
+			var payload struct {
+				Data struct {
+					Projects []service.UserDataSummary `json:"projects"`
+					Total    int64                     `json:"total"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(out.Body.Bytes(), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Data.Total != int64(len(tc.wantIDs)) || len(payload.Data.Projects) != len(tc.wantIDs) {
+				t.Fatalf("keyword %q: got %+v, want %v", tc.keyword, payload.Data.Projects, tc.wantIDs)
+			}
+			for i, wantID := range tc.wantIDs {
+				if payload.Data.Projects[i].ID != wantID {
+					t.Fatalf("keyword %q index %d: got %s, want %s", tc.keyword, i, payload.Data.Projects[i].ID, wantID)
 				}
 			}
 		})

@@ -570,7 +570,11 @@ func registerWorkspaceContentRoutes(r *gin.RouterGroup, svc *service.Service) {
 				fail(c, http.StatusBadRequest, pageErr)
 				return
 			}
-			result, pageErr := svc.UserCanvasProjectsPage(ownerKey, page, pageSize, c.Query("projectId"), c.Query("q"), c.Query("sort"))
+			keyword := strings.TrimSpace(c.Query("q"))
+			if runes := []rune(keyword); len(runes) > 100 {
+				keyword = string(runes[:100])
+			}
+			result, pageErr := svc.UserCanvasProjectsPage(ownerKey, page, pageSize, c.Query("projectId"), keyword, c.Query("sort"))
 			if pageErr != nil {
 				failService(c, pageErr)
 				return
