@@ -40,6 +40,7 @@ func RegisterCaelumCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 
 	// 2. Phase 3~5 业务域路由挂接：
 	//    - 组 1：电商工作台与批量调度（/shop/*）
+	RegisterShopBatchRoutes(api, svc)
 	//    - 组 2：店铺工作流（/shop/workflows/*、/admin/shop/workflows/*）
 	RegisterShopWorkflowRoutes(api, svc)
 	//    - 组 3：视频复刻（/video-replication/*）

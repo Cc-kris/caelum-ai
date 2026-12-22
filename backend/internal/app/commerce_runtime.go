@@ -570,7 +570,7 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 	feature := FeatureEcommerce
 	switch item.Kind {
 	case repository.CommercePendingShopBatch:
-		feature = FeatureShopWorkflows
+		feature = FeatureEcommerce
 	case repository.CommercePendingVideoSegment:
 		feature = FeatureVideoReplication
 	case repository.CommercePendingEcommerceExec:
