@@ -11,15 +11,16 @@ import (
 )
 
 type (
-	RuntimeResourcePolicy      = platform.RuntimeResourcePolicy
-	RuntimeStoragePolicy       = platform.RuntimeStoragePolicy
-	RuntimeTaskPolicy          = platform.RuntimeTaskPolicy
-	RuntimeRequestPolicy       = platform.RuntimeRequestPolicy
-	RuntimePolicySetting       = platform.RuntimePolicySetting
-	PublicRuntimePolicySetting = platform.PublicRuntimePolicySetting
-	PublicRuntimeLimits        = platform.PublicRuntimeLimits
-	FeatureAvailability        = platform.FeatureAvailability
-	PublicFeatureAvailability  = platform.PublicFeatureAvailability
+	RuntimeResourcePolicy            = platform.RuntimeResourcePolicy
+	RuntimeStoragePolicy             = platform.RuntimeStoragePolicy
+	RuntimeTaskPolicy                = platform.RuntimeTaskPolicy
+	RuntimeRequestPolicy             = platform.RuntimeRequestPolicy
+	RuntimePolicySetting             = platform.RuntimePolicySetting
+	PublicRuntimePolicySetting       = platform.PublicRuntimePolicySetting
+	PublicRuntimeLimits              = platform.PublicRuntimeLimits
+	FeatureAvailability              = platform.FeatureAvailability
+	CommerceFeatureAvailabilityPatch = platform.CommerceFeatureAvailabilityPatch
+	PublicFeatureAvailability        = platform.PublicFeatureAvailability
 )
 
 const (
@@ -37,6 +38,11 @@ const (
 	FeatureVideoWorkbench        = platform.FeatureVideoWorkbench
 	FeatureEcommerce             = platform.FeatureEcommerce
 	FeatureEcommerceVideo        = platform.FeatureEcommerceVideo
+	FeatureVideoReplication      = platform.FeatureVideoReplication
+	FeatureShopWorkflows         = platform.FeatureShopWorkflows
+	FeatureShopClip              = platform.FeatureShopClip
+	FeatureDouyinHot             = platform.FeatureDouyinHot
+	FeatureMarketingWorkbench    = platform.FeatureMarketingWorkbench
 )
 
 type platformHost struct {
@@ -124,6 +130,10 @@ func (s *Service) AdminFeatureAvailability(actor *model.User) (*PublicFeatureAva
 
 func (s *Service) UpdateFeatureAvailability(actor *model.User, value FeatureAvailability) (*PublicFeatureAvailability, error) {
 	return s.platformDomain().UpdateFeatureAvailability(actor, value)
+}
+
+func (s *Service) PatchCommerceFeatureAvailability(actor *model.User, patch CommerceFeatureAvailabilityPatch) (*PublicFeatureAvailability, error) {
+	return s.platformDomain().PatchCommerceFeatureAvailability(actor, patch)
 }
 
 func (s *Service) FeatureEnabled(feature string) (bool, error) {

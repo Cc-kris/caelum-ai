@@ -57,7 +57,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireTaskGenerationFeatures(userID, req.ProjectID, taskType, req.Operation, req.workbenchKind, normalizedInput); err != nil {
+	if err := s.requireTaskGenerationFeatures(userID, req.ProjectID, taskType, req.Operation, req.workbenchKind, req.commerceFeature, normalizedInput); err != nil {
 		return nil, err
 	}
 	prompt, err = s.prepareEcommerceWorkbenchTask(userID, normalizedInput, prompt)
@@ -309,7 +309,10 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 
 // Admission uses server-owned workbench identity and an owned ecommerce project.
 // Client metadata can request a stricter gate, but cannot grant an exemption.
-func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, operation, workbenchKind string, input map[string]any) error {
+func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, operation, workbenchKind, commerceFeature string, input map[string]any) error {
+	if commerceFeature = strings.TrimSpace(commerceFeature); commerceFeature != "" {
+		return s.RequireFeature(commerceFeature)
+	}
 	metadata, _ := input["metadata"].(map[string]any)
 	ecommerceID := strings.TrimSpace(stringValue(metadata["ecommerceProjectId"]))
 	ecommerce := false
@@ -347,10 +350,16 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 			if err := s.RequireFeature(FeatureEcommerceVideo); err != nil {
 				return err
 			}
+			if workbenchKind == "" {
+				return nil
+			}
 		}
 		return s.RequireFeature(FeatureVideoWorkbench)
 	}
 	if taskType == "canvas_image" || stringValue(input["mode"]) == "image" || workbenchKind == WorkbenchKindImage {
+		if ecommerce && workbenchKind == "" {
+			return nil
+		}
 		return s.RequireFeature(FeatureImageWorkbench)
 	}
 	return nil
