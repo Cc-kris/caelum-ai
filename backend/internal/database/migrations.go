@@ -43,11 +43,14 @@ const legacyWorkbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v5
 const postgresSchemaMigrationLockID int64 = 73123910420260830
 
 type SchemaStatus struct {
-	Current        int64 `json:"current"`
-	Expected       int64 `json:"expected"`
-	YingceCurrent  int64 `json:"yingceCurrent"`
-	YingceExpected int64 `json:"yingceExpected"`
-	Ready          bool  `json:"ready"`
+	Current          int64 `json:"current"`
+	Expected         int64 `json:"expected"`
+	YingceCurrent    int64 `json:"yingceCurrent"`
+	YingceExpected   int64 `json:"yingceExpected"`
+	CommerceCurrent  int64 `json:"commerceCurrent"`
+	CommerceExpected int64 `json:"commerceExpected"`
+	Ready            bool  `json:"ready"`
+	commerceReady    bool
 }
 
 type schemaMigration struct {
@@ -1499,6 +1502,9 @@ func MigrateSchema(db *gorm.DB) error {
 				return err
 			}
 		}
+		if err := migrateCaelumCommerceSchema(tx); err != nil {
+			return err
+		}
 		return RequireSchemaVersion(tx)
 	})
 }
@@ -1580,7 +1586,12 @@ func relocateLegacyOfficialMigrations(tx *gorm.DB) error {
 }
 
 func ReadSchemaStatus(db *gorm.DB) (SchemaStatus, error) {
-	status := SchemaStatus{Expected: CurrentSchemaVersion, YingceExpected: int64(len(yingceSchemaMigrations))}
+	status := SchemaStatus{
+		Expected:         CurrentSchemaVersion,
+		YingceExpected:   int64(len(yingceSchemaMigrations)),
+		CommerceExpected: int64(len(caelumCommerceMigrations)),
+		commerceReady:    true,
+	}
 	if !db.Migrator().HasTable(&schemaMigration{}) {
 		return status, nil
 	}
@@ -1593,6 +1604,9 @@ func ReadSchemaStatus(db *gorm.DB) (SchemaStatus, error) {
 			return status, fmt.Errorf("读取出彩数据库结构版本：%w", err)
 		}
 	}
+	commerceCurrent, commerceExpected, commerceReady, commerceErr := readCaelumCommerceSchemaStatus(db)
+	status.CommerceCurrent = commerceCurrent
+	status.CommerceExpected = commerceExpected
 	if status.Current != status.Expected {
 		return status, nil
 	}
@@ -1617,6 +1631,13 @@ func ReadSchemaStatus(db *gorm.DB) (SchemaStatus, error) {
 		if err := validateMigrationRecord(schemaMigration(row), item); err != nil {
 			return status, err
 		}
+	}
+	if commerceErr != nil {
+		return status, commerceErr
+	}
+	status.commerceReady = commerceReady
+	if !commerceReady {
+		return status, nil
 	}
 	status.Ready = true
 	return status, nil
@@ -1669,6 +1690,9 @@ func RequireSchemaVersion(db *gorm.DB) error {
 		return fmt.Errorf("数据库结构版本 %d 高于程序支持的 %d，拒绝使用旧程序连接新数据库", status.Current, status.Expected)
 	}
 	if !status.Ready {
+		if !status.commerceReady {
+			return fmt.Errorf("电商扩展数据库迁移尚未完成，请先执行 migrate-schema up")
+		}
 		return fmt.Errorf("出彩数据库迁移尚未完成，请先执行 migrate-schema up")
 	}
 	return nil
