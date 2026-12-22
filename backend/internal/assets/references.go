@@ -170,7 +170,7 @@ func isBareResourceIDField(field string) bool {
 	switch field {
 	case "resourceId", "resourceIds", "sourceResourceId", "sampleResourceId", "referenceResourceId", "referenceResourceIds",
 		"productResourceId", "productResourceIds", "paddedResourceId", "coverResourceId", "avatarResourceId", "bgmResourceId", "outputResourceId",
-		"audioResourceId", "mergedResourceId", "comparisonResourceId", "mediaResourceId", "styleResourceId",
+		"audioResourceId", "mergedResourceId", "comparisonResourceId", "styleResourceId",
 		"modelResourceId", "garmentResourceIds", "backgroundResourceId", "primaryModelResourceId", "cachedVideoResourceId":
 		return true
 	default:

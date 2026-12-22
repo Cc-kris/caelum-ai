@@ -52,7 +52,7 @@ export function buildCommandPaletteEntries(options: { features: CommerceFeatureF
         toolEntry("assets", "/assets"),
         ...(canUseSkills ? [toolEntry("skills", "/skills")] : []),
         ...buildCommercePaletteEntries(features, translate),
-        ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: onOpenWallet ?? (() => openWorkspaceWallet()) }] : []),
+        ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), ...(onOpenWallet ? { run: onOpenWallet } : { run: () => openWorkspaceWallet() }) }] : []),
         toolEntry("settings", "/settings"),
         // 与 ⌘/Ctrl+J 相同：打开平台 Agent 面板。
         { id: "agent", title: translate("shell.palette.agent"), icon: Bot, run: onOpenAgent ?? (() => useGlobalAgentStore.getState().openAgent()) },

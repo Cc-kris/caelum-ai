@@ -26,6 +26,9 @@ func (r *Repository) CommerceResourceReferencesExcluding(userID string, resource
 	if len(normalized) == 0 {
 		return nil, nil, nil
 	}
+	if !r.hasAnyCommerceTable() {
+		return nil, nil, nil
+	}
 	userID = strings.TrimSpace(userID)
 	wanted := make(map[string]struct{}, len(normalized))
 	for _, id := range normalized {
@@ -456,6 +459,9 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 	}
 	for _, row := range schedules {
 		docs = append(docs, ResourceReferenceDocument{Kind: "营销排期", ID: row.ID, Title: row.PlatformKey, PrimaryJSON: row.PayloadJSON})
+		for _, rid := range extractMarketingPayloadResourceIDs(row.PayloadJSON, wanted) {
+			direct = append(direct, ResourceDirectReference{Kind: "营销排期", ID: row.ID, Title: row.PlatformKey, ResourceID: rid})
+		}
 	}
 
 	// Marketing publish jobs: payload_json.
@@ -467,6 +473,9 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 	}
 	for _, row := range jobs {
 		docs = append(docs, ResourceReferenceDocument{Kind: "营销发布任务", ID: row.ID, Title: row.PlatformKey, PrimaryJSON: row.PayloadJSON})
+		for _, rid := range extractMarketingPayloadResourceIDs(row.PayloadJSON, wanted) {
+			direct = append(direct, ResourceDirectReference{Kind: "营销发布任务", ID: row.ID, Title: row.PlatformKey, ResourceID: rid})
+		}
 	}
 
 	return direct, docs, nil
@@ -486,6 +495,9 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	protected := map[string]string{}
 	normalized := normalizeCommerceResourceIDs(resourceIDs)
 	if len(normalized) == 0 {
+		return protected, nil
+	}
+	if !r.hasAnyCommerceTable() {
 		return protected, nil
 	}
 	userID = strings.TrimSpace(userID)
@@ -735,6 +747,9 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 			for rid := range assets.DocumentReferencedIDs(job.PayloadJSON, wanted) {
 				record(rid, reason)
 			}
+			for _, rid := range extractMarketingPayloadResourceIDs(job.PayloadJSON, wanted) {
+				record(rid, reason)
+			}
 		}
 	}
 
@@ -758,6 +773,9 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 		}
 		if strings.TrimSpace(sched.PayloadJSON) != "" {
 			for rid := range assets.DocumentReferencedIDs(sched.PayloadJSON, wanted) {
+				record(rid, reason)
+			}
+			for _, rid := range extractMarketingPayloadResourceIDs(sched.PayloadJSON, wanted) {
 				record(rid, reason)
 			}
 		}
@@ -854,6 +872,52 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	}
 
 	return protected, nil
+}
+
+func (r *Repository) hasAnyCommerceTable() bool {
+	return r.db.Migrator().HasTable(&model.EcommerceExecution{}) ||
+		r.db.Migrator().HasTable(&model.VideoReplicationProject{}) ||
+		r.db.Migrator().HasTable(&model.MarketingAsset{}) ||
+		r.db.Migrator().HasTable(&model.ShopWorkflowSubmission{})
+}
+
+// extractMarketingPayloadResourceIDs extracts marketing-specific mediaResourceId/videoResourceId
+// fields from publish job/schedule payloads without registering mediaResourceId globally
+// (which collides with external Jimeng import metadata).
+func extractMarketingPayloadResourceIDs(raw string, wanted map[string]struct{}) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !strings.HasPrefix(trimmed, "{") {
+		return nil
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &payload); err != nil {
+		return nil
+	}
+	var out []string
+	var walk func(any)
+	walk = func(node any) {
+		switch typed := node.(type) {
+		case map[string]any:
+			for k, v := range typed {
+				if k == "mediaResourceId" || k == "videoResourceId" {
+					if s, ok := v.(string); ok {
+						id := strings.TrimSpace(s)
+						if _, match := wanted[id]; match {
+							out = append(out, id)
+						}
+					}
+					continue
+				}
+				walk(v)
+			}
+		case []any:
+			for _, item := range typed {
+				walk(item)
+			}
+		}
+	}
+	walk(payload)
+	return out
 }
 
 func applyCommerceUserScope(query *gorm.DB, column, userID string) *gorm.DB {

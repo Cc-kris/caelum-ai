@@ -296,10 +296,6 @@ html.dark .shop-batch-page {
     border-bottom-color: var(--sb-danger-border);
 }
 
-.shop-batch-table tbody tr.is-error td:first-child {
-    box-shadow: inset 3px 0 0 var(--sb-danger);
-}
-
 .shop-batch-thumb {
     width: 44px;
     height: 44px;

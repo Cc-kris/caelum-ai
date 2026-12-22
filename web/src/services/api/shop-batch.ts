@@ -1,5 +1,3 @@
-import type { AxiosResponse } from "axios";
-
 import { compactApiParams, http } from "@/services/api/request";
 import type { CommerceQuoteResult } from "@/services/api/shop-image";
 
@@ -126,7 +124,7 @@ export function cancelShopBatch(batchId: string, signal?: AbortSignal) {
     return http.post<ShopBatchDetailResult>(`/shop/batch/${encodeURIComponent(batchId)}/cancel`, undefined, { signal });
 }
 
-function readHeader(response: AxiosResponse<unknown>, name: string): string {
+function readHeader(response: { headers?: unknown }, name: string): string {
     const headers = response.headers as Record<string, unknown> & { get?: (key: string) => unknown };
     const value = headers?.get?.(name) ?? headers?.[name] ?? headers?.[name.toLowerCase()];
     if (Array.isArray(value)) return String(value[0] ?? "");

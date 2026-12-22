@@ -378,7 +378,7 @@ export function CalendarTab({ schedules, schedulesLoading, campaigns, platforms,
                                                         draggable={canDrag}
                                                         className="mkt-calendar-event"
                                                         style={{
-                                                            borderLeftColor: statusMeta.colorHex,
+                                                            borderColor: `color-mix(in srgb, ${statusMeta.colorHex} 38%, var(--mkt-border))`,
                                                             background: `color-mix(in srgb, ${statusMeta.colorHex} 8%, var(--surface-card))`,
                                                         }}
                                                         onDragStart={() => {

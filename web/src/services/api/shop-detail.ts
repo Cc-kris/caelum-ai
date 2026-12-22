@@ -1,5 +1,3 @@
-import type { AxiosResponse } from "axios";
-
 import { getEcommerceProject, listEcommerceProjects, projectSourceModule, saveEcommerceProject, type EcommerceDraft, type EcommercePlan, type EcommercePlanImage, type EcommerceProject } from "@/services/api/ecommerce";
 import { http } from "@/services/api/request";
 
@@ -195,7 +193,7 @@ export function regenerateShopDetailPage(pageId: string, body: ShopDetailRegener
     return http.post<ShopDetailRegenerateResult>(`/shop/detail/pages/${encodeURIComponent(pageId)}/regenerate`, body, { signal });
 }
 
-function readHeader(response: AxiosResponse<unknown>, name: string): string {
+function readHeader(response: { headers?: unknown }, name: string): string {
     const headers = response.headers as Record<string, unknown> & { get?: (key: string) => unknown };
     const value = headers?.get?.(name) ?? headers?.[name] ?? headers?.[name.toLowerCase()];
     if (Array.isArray(value)) return String(value[0] ?? "");
