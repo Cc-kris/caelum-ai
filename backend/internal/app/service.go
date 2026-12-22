@@ -128,13 +128,6 @@ type Service struct {
 	commerce              commerceState
 }
 
-// commerceState 存放电商扩展域运行时状态；CE-017 起在此挂载批次调度器与子域 worker。
-type commerceState struct {
-	mu          sync.Mutex
-	initialized bool
-	draining    bool
-}
-
 const taskWorkerConcurrency = 3
 const taskLogPayloadLimit = 4000
 
@@ -262,57 +255,20 @@ func (s *Service) syncAgentSessionLimit() {
 
 func (s *Service) BeginDrain() { s.backgroundWorkers().BeginDrain() }
 
-func (s *Service) StopWorker(ctx context.Context) error { return s.backgroundWorkers().Stop(ctx) }
+func (s *Service) StopWorker(ctx context.Context) error {
+	s.beginCommerceDrain()
+	workerErrCh := make(chan error, 1)
+	go func() {
+		workerErrCh <- s.backgroundWorkers().Stop(ctx)
+	}()
+	drainErr := s.drainCommerceWorkers(ctx)
+	workerErr := <-workerErrCh
+	return errors.Join(drainErr, workerErr)
+}
 
 func (s *Service) IsDraining() bool { return s.backgroundWorkers().IsDraining() }
 
 func (s *Service) ActiveWorkerTasks() int64 { return s.backgroundWorkers().ActiveTaskCount() }
-
-// initCommerceServices 初始化电商扩展域状态（幂等占位钩子，供 CE-017 接入完整 runtime）。
-func (s *Service) initCommerceServices() {
-	if s == nil {
-		return
-	}
-	s.commerce.mu.Lock()
-	defer s.commerce.mu.Unlock()
-	s.commerce.initialized = true
-}
-
-// startCommerceWorkers 启动电商扩展域后台任务（占位钩子，供 CE-017 接入）。
-func (s *Service) startCommerceWorkers(ctx context.Context) {
-	if s == nil || ctx == nil {
-		return
-	}
-	s.initCommerceServices()
-}
-
-// beginCommerceDrain 通知电商扩展域停止领取新任务。
-func (s *Service) beginCommerceDrain() {
-	if s == nil {
-		return
-	}
-	s.commerce.mu.Lock()
-	defer s.commerce.mu.Unlock()
-	s.commerce.draining = true
-}
-
-// drainCommerceWorkers 等待电商扩展域后台任务优雅排空。
-func (s *Service) drainCommerceWorkers(ctx context.Context) error {
-	if s == nil {
-		return nil
-	}
-	s.beginCommerceDrain()
-	if ctx == nil {
-		return nil
-	}
-	return ctx.Err()
-}
-
-func (s *Service) StartCommerceWorkers(ctx context.Context) { s.startCommerceWorkers(ctx) }
-
-func (s *Service) BeginCommerceDrain() { s.beginCommerceDrain() }
-
-func (s *Service) DrainCommerceWorkers(ctx context.Context) error { return s.drainCommerceWorkers(ctx) }
 
 func (s *Service) backgroundWorkers() *platform.Worker {
 	s.workerRuntimeMu.Lock()
