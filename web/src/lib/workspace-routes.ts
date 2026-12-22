@@ -18,8 +18,12 @@ export function workspaceApiPath(path: string, teamId = workspaceTeamId, method 
     throw new Error("此功能尚未在当前团队空间开放");
 }
 
+export function isCanvasEditorPath(pathname: string): boolean {
+    const pagePath = workspacePagePath(pathname);
+    return /^\/canvas\/[^/]+(?:\/|$)/.test(pagePath) || /^\/shop\/canvas\/[^/]+(?:\/|$)/.test(pathname);
+}
+
 export function isSpatialWorkbenchPath(pathname: string) {
     // 画布列表属于用户工作台，只有具体画布编辑器与运营后台保留各自现有视觉契约。
-    const canvasEditor = /^\/canvas\/[^/]+(?:\/|$)/.test(workspacePagePath(pathname));
-    return !canvasEditor && !pathname.startsWith("/admin");
+    return !isCanvasEditorPath(pathname) && !pathname.startsWith("/admin");
 }
