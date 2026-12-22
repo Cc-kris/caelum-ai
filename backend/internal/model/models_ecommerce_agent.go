@@ -18,6 +18,8 @@ type EcommerceAgentRun struct {
 	UserID           string     `json:"-" gorm:"size:36;not null;uniqueIndex:idx_ecommerce_agent_user_key,priority:1;index"`
 	IdempotencyKey   string     `json:"-" gorm:"size:160;not null;uniqueIndex:idx_ecommerce_agent_user_key,priority:2"`
 	ProjectID        string     `json:"projectId" gorm:"size:36;index"`
+	SourceModule     string     `json:"sourceModule" gorm:"size:32;not null;default:'ecommerce'"`
+	SearchUsed       bool       `json:"searchUsed" gorm:"not null;default:false"`
 	BillingOrderID   string     `json:"-" gorm:"size:36;index"`
 	Status           string     `json:"status" gorm:"size:24;index"`
 	Mode             string     `json:"mode" gorm:"size:12"`

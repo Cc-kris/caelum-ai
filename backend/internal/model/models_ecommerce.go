@@ -16,10 +16,12 @@ type EcommerceProject struct {
 	PlanJSON  string `json:"planJson" gorm:"type:text;not null"`
 	// ActiveRoundID separates the bounded active plan from archived rounds. It is
 	// empty on projects created before rounds existed until their first save.
-	ActiveRoundID string    `json:"activeRoundId,omitempty" gorm:"size:64;index"`
-	Revision      int64     `json:"revision" gorm:"not null;default:1"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt" gorm:"index:idx_ecommerce_owner_updated,priority:2"`
+	ActiveRoundID   string    `json:"activeRoundId,omitempty" gorm:"size:64;index"`
+	SourceModule    string    `json:"sourceModule" gorm:"size:32;not null;default:'ecommerce';index"`
+	CoverResourceID string    `json:"coverResourceId,omitempty" gorm:"size:36"`
+	Revision        int64     `json:"revision" gorm:"not null;default:1"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt" gorm:"index:idx_ecommerce_owner_updated,priority:2"`
 	// Response-only fields. They are never persisted on the project row.
 	RoundCount   int64    `json:"roundCount,omitempty" gorm:"-"`
 	CoverTaskIDs []string `json:"coverTaskIds,omitempty" gorm:"-"`
