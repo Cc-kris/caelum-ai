@@ -34,7 +34,6 @@ import {
     Palette,
     PanelLeftClose,
     PanelLeftOpen,
-    PersonStanding,
     PlugZap,
     RadioTower,
     RefreshCw,
@@ -57,6 +56,8 @@ import { AppChangelogButton } from "@/components/layout/app-changelog-modal";
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { publishWorkspaceSidebarCollapsed, readWorkspaceSidebarCollapsed, subscribeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
 import { AppFeedbackProvider } from "@/components/layout/app-feedback";
+import { readSafeLastWorkspaceRoute } from "@/lib/admin-return-route";
+import { hasAnyCommerceFeature, type CommerceFeatureFlags } from "@/lib/commerce-route-scope";
 import { cn } from "@/lib/utils";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
@@ -64,6 +65,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { getIsolatedAdminAntTheme } from "../theme/admin-ant-theme";
 import { AdminTooltip } from "../ui/controls";
+import { ADMIN_COMMERCE_NAV_GROUPS } from "./admin-commerce-nav";
 import { AdminGlobalSearch } from "./admin-global-search";
 import type { AdminSearchEntry } from "../lib/navigation-search";
 import { AdminDensityProvider, useAdminDensity } from "./admin-density";
@@ -71,7 +73,7 @@ import "@/styles/admin-ui.css";
 import "../theme/admin-tokens.css";
 import "../theme/admin-chrome.css";
 
-type AdminNavigationItem = {
+export type AdminNavigationItem = {
     path: string;
     label: string;
     /** 折叠侧栏图标下方的两字名称，与用户端折叠导航保持一致。 */
@@ -81,12 +83,12 @@ type AdminNavigationItem = {
     requireFeature?: "frontendModelsEnabled";
 };
 
-type AdminNavigationGroup = { key: string; label: string; items: AdminNavigationItem[] };
+export type AdminNavigationGroup = { key: string; label: string; items: AdminNavigationItem[] };
 
 // 一个页面一个入口，按管理员的工作对象分组：先看运行状况，再处理用户与钱，再管模型供给，最后是低频的平台配置。
 const AdminSearchEntriesContext = createContext<readonly AdminSearchEntry[]>([]);
 
-const adminNavigation: AdminNavigationGroup[] = [
+export const adminNavigation: AdminNavigationGroup[] = [
     {
         key: "overview",
         label: "运营监控",
@@ -130,7 +132,6 @@ const adminNavigation: AdminNavigationGroup[] = [
         items: [
             { path: "/admin/workbench-tools", keywords: "工作台 工具 首页", label: "工作台工具", shortLabel: "工具", icon: <Shapes className="size-4" /> },
             { path: "/admin/prompt-templates", keywords: "提示词 模板 分镜 prompt", label: "提示词模板", shortLabel: "模板", icon: <MessageSquareText className="size-4" /> },
-            { path: "/admin/pose-library", keywords: "姿势 动作 pose", label: "姿势库", shortLabel: "姿势", icon: <PersonStanding className="size-4" /> },
             { path: "/admin/settings/drawing-engine", keywords: "绘图 画板 引擎", label: "绘图工具", shortLabel: "绘图", icon: <Paintbrush className="size-4" /> },
             { path: "/admin/plugins", keywords: "插件 扩展 协议 plugin", label: "插件管理", shortLabel: "插件", icon: <PlugZap className="size-4" /> },
             { path: "/admin/mcp", keywords: "MCP 工具 连接 市场 Agent", label: "MCP 管理", shortLabel: "MCP", icon: <PlugZap className="size-4" /> },
@@ -142,14 +143,7 @@ const adminNavigation: AdminNavigationGroup[] = [
             { path: "/admin/official-asset-recommendations", keywords: "素材 推荐 审核 角色卡 退回 发布", label: "素材推荐审核", shortLabel: "审核", icon: <Inbox className="size-4" /> },
         ],
     },
-    {
-        key: "ecommerce-agent",
-        label: "电商 Agent",
-        items: [
-            { path: "/admin/ecommerce/agent", keywords: "电商 Agent 模型 配置", label: "电商 Agent 配置", shortLabel: "配置", icon: <Bot className="size-4" /> },
-            { path: "/admin/ecommerce/library", keywords: "电商 知识 技能 品类", label: "知识与技能", shortLabel: "知识", icon: <Database className="size-4" /> },
-        ],
-    },
+    ...ADMIN_COMMERCE_NAV_GROUPS,
     {
         key: "settings",
         label: "系统设置",
@@ -216,9 +210,42 @@ export function AdminShell() {
     );
 }
 
+function matchesRoutePrefix(pathname: string, prefix: string): boolean {
+    return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function isWorkspaceRouteFeatureEnabled(route: string, features: CommerceFeatureFlags): boolean {
+    const pathname = route.split(/[?#]/, 1)[0] || "/";
+    if (matchesRoutePrefix(pathname, "/ecommerce")) return Boolean(features.ecommerceEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/image")) return Boolean(features.ecommerceEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/detail")) return Boolean(features.ecommerceEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/batch")) return Boolean(features.ecommerceEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/covers")) return Boolean(features.ecommerceEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/video")) return Boolean(features.videoReplicationEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/script")) return Boolean(features.ecommerceVideoEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/hot")) return Boolean(features.douyinHotEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/canvas")) return Boolean(features.shopWorkflowsEnabled);
+    if (matchesRoutePrefix(pathname, "/shop/clip")) return Boolean(features.shopClipEnabled);
+    if (matchesRoutePrefix(pathname, "/marketing")) return Boolean(features.marketingWorkbenchEnabled);
+    if (matchesRoutePrefix(pathname, "/shop")) return hasAnyCommerceFeature(features);
+    if (matchesRoutePrefix(pathname, "/toolbox/image")) return Boolean(features.imageWorkbenchEnabled);
+    if (matchesRoutePrefix(pathname, "/toolbox/video")) return Boolean(features.videoWorkbenchEnabled);
+    if (matchesRoutePrefix(pathname, "/tasks")) return Boolean(features.taskCenterEnabled);
+    if (matchesRoutePrefix(pathname, "/teams")) return Boolean(features.teamsEnabled);
+    if (matchesRoutePrefix(pathname, "/plugins")) return Boolean(features.pluginCenterEnabled);
+    if (matchesRoutePrefix(pathname, "/projects")) return Boolean(features.shortDramaEnabled);
+    return true;
+}
+
+export function resolveAdminReturnRoute(features: CommerceFeatureFlags): string {
+    const route = readSafeLastWorkspaceRoute("/");
+    return isWorkspaceRouteFeatureEnabled(route, features) ? route : "/";
+}
+
 function AdminShellLayout() {
     const { density } = useAdminDensity();
     const features = useUserStore((state) => state.features);
+    const returnRoute = resolveAdminReturnRoute(features);
     const searchEntries = visibleNavigationGroups(features).flatMap((group) => group.items.map((item) => ({ path: item.path, label: item.label, group: group.label, keywords: item.keywords })));
     const appearance = useAppearanceStore((state) => state.appearance);
     const [collapsed, setCollapsed] = useState(readWorkspaceSidebarCollapsed);
@@ -261,7 +288,7 @@ function AdminShellLayout() {
                         <div className={cn("admin-sidebar-footer shrink-0", collapsed && "is-collapsed")}>
                             <div className="admin-sidebar-footer-row">
                                 <AdminTooltip title={collapsed ? "返回创作台" : undefined} placement="right">
-                                    <NavLink to="/" aria-label={collapsed ? "返回创作台" : undefined} className={cn("admin-nav-link", collapsed && "is-collapsed")}>
+                                    <NavLink to={returnRoute} aria-label={collapsed ? "返回创作台" : undefined} className={cn("admin-nav-link", collapsed && "is-collapsed")}>
                                         <Home className="size-4" strokeWidth={1.6} />
                                         {collapsed ? <span className="admin-nav-short-label">返回</span> : <span>返回创作台</span>}
                                     </NavLink>
@@ -394,6 +421,7 @@ function AdminThemeButton() {
 
 function MobileAdminNavigation() {
     const features = useUserStore((state) => state.features);
+    const returnRoute = resolveAdminReturnRoute(features);
     const location = useLocation();
     const visibleGroups = visibleNavigationGroups(features);
     // 与桌面侧栏同一规则按前缀匹配；当前页可能因功能关闭而不在菜单里但仍可直达。
@@ -431,7 +459,7 @@ function MobileAdminNavigation() {
                     <Bot className="size-4" />
                 </button>
                 <AdminTooltip title="返回创作台">
-                    <Link to="/" className="admin-mobile-navigation-action" aria-label="返回创作台">
+                    <Link to={returnRoute} className="admin-mobile-navigation-action" aria-label="返回创作台">
                         <Home className="size-4" aria-hidden="true" />
                     </Link>
                 </AdminTooltip>
