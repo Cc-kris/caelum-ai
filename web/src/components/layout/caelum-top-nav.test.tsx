@@ -67,7 +67,9 @@ before(async () => {
     topNavModule = await import("./caelum-top-nav");
 });
 
-after(() => {
+after(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await dom.happyDOM.close();
     for (const [key, descriptor] of savedGlobals.entries()) {
         if (descriptor) {
             Object.defineProperty(globalThis, key, descriptor);
@@ -75,7 +77,6 @@ after(() => {
             delete (globalThis as Record<string, unknown>)[key];
         }
     }
-    dom.happyDOM.close();
 });
 
 async function renderTopNav({ initialPath = "/", user = null, features = {}, hydrated = true }: { initialPath?: string; user?: LocalUser | null; features?: Partial<FeatureAvailability>; hydrated?: boolean }): Promise<string> {
@@ -88,7 +89,7 @@ async function renderTopNav({ initialPath = "/", user = null, features = {}, hyd
     dom.document.body.appendChild(container);
     const root = createRoot(container as unknown as Element);
     const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false, enabled: false } },
+        defaultOptions: { queries: { retry: false, enabled: false, gcTime: 0 } },
     });
     try {
         const { CaelumTopNav } = topNavModule;
@@ -103,11 +104,13 @@ async function renderTopNav({ initialPath = "/", user = null, features = {}, hyd
         });
         return container.innerHTML;
     } finally {
+        await queryClient.cancelQueries();
         await act(async () => {
             root.unmount();
         });
         container.remove();
         queryClient.clear();
+        await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }
 
