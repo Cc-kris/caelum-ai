@@ -1,0 +1,410 @@
+.caelum-top-nav {
+    position: relative;
+    z-index: var(--z-header, 40);
+    height: 56px;
+    border-bottom: 1px solid var(--border-semantic);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(var(--glass-blur, 10px)) saturate(var(--glass-saturate, 112%));
+    -webkit-backdrop-filter: blur(var(--glass-blur, 10px)) saturate(var(--glass-saturate, 112%));
+}
+
+.caelum-top-nav-left,
+.caelum-top-nav-right,
+.caelum-top-nav-links,
+.caelum-top-nav-utilities,
+.caelum-top-nav-wallet {
+    display: flex;
+    align-items: center;
+}
+
+.caelum-top-nav-left {
+    gap: 8px;
+    min-width: 0;
+}
+
+.caelum-top-nav-right {
+    gap: 6px;
+    min-width: 0;
+    justify-content: flex-end;
+}
+
+.caelum-top-nav-links {
+    gap: 4px;
+    min-width: 0;
+}
+
+.caelum-top-nav-utilities {
+    gap: 2px;
+}
+
+.caelum-top-nav-wallet {
+    gap: 6px;
+}
+
+.caelum-top-nav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 36px;
+    padding-inline: 6px;
+    border-radius: var(--r-md);
+    color: var(--foreground);
+    text-decoration: none;
+    transition: background-color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-brand:hover {
+    background: var(--surface-hover);
+}
+
+.caelum-top-nav-brand:focus-visible,
+.caelum-top-nav-link:focus-visible,
+.caelum-top-nav-channel-trigger:focus-visible,
+.caelum-top-nav-icon-btn:focus-visible,
+.caelum-top-nav-credit-pill:focus-visible,
+.caelum-top-nav-topup-btn:focus-visible,
+.caelum-top-nav-popover-link:focus-visible {
+    outline: var(--focus-ring-width, 2px) solid var(--ring);
+    outline-offset: 2px;
+}
+
+.caelum-top-nav-brand-mark {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-semantic);
+    background: var(--surface-card);
+}
+
+.caelum-top-nav-brand-mark.is-builtin {
+    border-color: transparent;
+    background: var(--foreground);
+    color: var(--surface);
+}
+
+.caelum-top-nav-brand-glyph {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    -webkit-mask: url("/logo.svg") center / contain no-repeat;
+    mask: url("/logo.svg") center / contain no-repeat;
+}
+
+.caelum-top-nav-brand-name {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-body, 14px);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+}
+
+.caelum-top-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 34px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: color-mix(in srgb, var(--foreground) 68%, transparent);
+    font-size: var(--fs-label, 13px);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-instant, 120ms) ease-out,
+        color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-link:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.caelum-top-nav-link.is-active {
+    background: var(--surface-active);
+    color: var(--foreground);
+    font-weight: 600;
+}
+
+.caelum-top-nav-channel-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 34px;
+    max-width: 148px;
+    padding-inline: 10px;
+    border: 1px solid var(--border-semantic);
+    border-radius: var(--r-md);
+    background: var(--surface-card);
+    color: var(--foreground);
+    font-size: var(--fs-label, 13px);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-channel-trigger:hover {
+    background: var(--surface-hover);
+}
+
+.caelum-top-nav-icon-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: color-mix(in srgb, var(--foreground) 72%, transparent);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-instant, 120ms) ease-out,
+        color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-icon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.caelum-top-nav-icon-btn:active {
+    background: var(--surface-active);
+}
+
+.caelum-top-nav-credit-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding-inline: 10px;
+    border: 1px solid var(--border-semantic);
+    border-radius: var(--r-full, 9999px);
+    background: var(--surface-card);
+    color: color-mix(in srgb, var(--foreground) 78%, transparent);
+    font-size: var(--fs-label, 13px);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-instant, 120ms) ease-out,
+        color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-credit-pill:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+
+.caelum-top-nav-credit-pill strong {
+    color: var(--foreground);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.caelum-top-nav-topup-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding-inline: 10px;
+    border: 0;
+    border-radius: var(--r-full, 9999px);
+    background: var(--surface-active);
+    color: var(--foreground);
+    font-size: var(--fs-caption, 12px);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-topup-btn:hover {
+    background: var(--surface-card-hover);
+}
+
+.caelum-top-nav-task-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 4px;
+    border-radius: var(--r-full, 9999px);
+    background: var(--workspace-accent, var(--foreground));
+    color: var(--surface);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--surface);
+}
+
+.caelum-top-nav-overflow-container {
+    position: relative;
+}
+
+.caelum-top-nav-overflow-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: var(--z-panel-floating, 60);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 168px;
+    padding: 8px;
+    border: 1px solid var(--border-semantic);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--elevation-card-hover, 0 12px 32px rgba(0, 0, 0, 0.14));
+}
+
+.caelum-top-nav-overflow-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: var(--r-md);
+    font-size: var(--fs-label, 13px);
+    color: var(--foreground);
+}
+
+.caelum-top-nav-overflow-row:hover {
+    background: var(--surface-hover);
+}
+
+.caelum-top-nav-jobs-panel {
+    width: min(320px, calc(100vw - 32px));
+    max-height: min(440px, calc(100dvh - 88px));
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.caelum-top-nav-jobs-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.caelum-top-nav-jobs-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--fs-caption, 12px);
+    font-weight: 600;
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+    padding-inline: 4px;
+}
+
+.caelum-top-nav-job-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-semantic);
+    background: var(--surface-card);
+    color: var(--foreground);
+    text-decoration: none;
+    transition: background-color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-job-item:hover {
+    background: var(--surface-hover);
+}
+
+.caelum-top-nav-job-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--fs-caption, 12px);
+    color: color-mix(in srgb, var(--foreground) 64%, transparent);
+}
+
+.caelum-top-nav-job-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-label, 13px);
+    font-weight: 500;
+    color: var(--foreground);
+}
+
+.caelum-top-nav-job-progress {
+    width: 100%;
+    height: 4px;
+    border-radius: var(--r-full, 9999px);
+    background: var(--surface-active);
+    overflow: hidden;
+}
+
+.caelum-top-nav-job-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--workspace-accent, var(--foreground));
+    transition: width 200ms ease-out;
+}
+
+.caelum-top-nav-jobs-footer {
+    border-top: 1px solid var(--border-semantic);
+    padding-top: 8px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.caelum-top-nav-popover-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--fs-caption, 12px);
+    font-weight: 500;
+    color: var(--foreground);
+    text-decoration: none;
+    padding: 4px 8px;
+    border-radius: var(--r-md);
+}
+
+.caelum-top-nav-popover-link:hover {
+    background: var(--surface-hover);
+}
+
+.caelum-top-nav-dropdown-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.caelum-top-nav-dropdown-link.is-active {
+    font-weight: 600;
+}
+
+@media (max-width: 1023px) {
+    .caelum-top-nav-brand-name {
+        max-width: 108px;
+    }
+}
