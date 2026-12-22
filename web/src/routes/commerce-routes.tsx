@@ -50,7 +50,7 @@ function createPlaceholderLoader(title: string, path: string, options?: { showSe
 export const commerceRouteLoaders = {
     "/shop": () => import("@/pages/shop/home"),
     "/shop/image": () => import("@/pages/shop/image"),
-    "/shop/detail": createPlaceholderLoader("商业主图与详情页", "/shop/detail"),
+    "/shop/detail": () => import("@/pages/shop/detail"),
     "/shop/batch": createPlaceholderLoader("批量生图", "/shop/batch"),
     "/shop/covers": createPlaceholderLoader("封面制作工作室", "/shop/covers"),
     "/shop/video": createPlaceholderLoader("爆款视频 1:1 换品复刻", "/shop/video"),
