@@ -32,13 +32,13 @@ description: 从产品功能快速定位主要代码入口
 | 启动/CLI/CORS | `backend/cmd/server/commerce_bootstrap.go`、`main.go` | 提供 `commerce-health` / `marketing-migrate` / `douyin-migrate` 子命令、扩展路径隔离 CORS（`applyMarketingDeviceCORS`）以及 Worker 启停排空钩子 |
 | 调度与运行时 | `backend/internal/app/commerce_runtime.go`、`repository/commerce_runtime.go` | 视频分析/成片渲染隔离信号量、遵循 `ActiveTaskLimit` 的有界 FIFO 批调度、环境探测与停机排空 |
 | 功能开关 | `backend/internal/platform/feature_availability.go` | 新增电商开关字段、`CommerceFeatureAvailabilityPatch` 与 `PatchCommerceFeatureAvailability` |
-| 资源引用保护（`CE-050` 合入契约） | `backend/internal/repository/commerce_resource_references.go`（待合入）、`repository/resource_reference.go`、`app/resource_delete.go`、`assets/references.go` | 规划通过 `CommerceResourceReferences` / `CommerceProtectedResourceIDs` 在普通删除、管理员删除、`purge=true` 强删及孤儿清理 Worker 中保护电商引用媒体，并在 `isBareResourceIDField` 补齐电商裸资源 ID 字段白名单 |
+| 资源引用保护 | `backend/internal/repository/commerce_resource_references.go`、`repository/resource_reference.go`、`app/resource_delete.go`、`assets/references.go` | 通过 `CommerceResourceReferences` / `CommerceProtectedResourceIDs` 在普通删除、管理员删除、`purge=true` 强删及孤儿清理 Worker 中保护电商引用媒体，并在 `isBareResourceIDField` 补齐电商裸资源 ID 字段白名单 |
 
 ### 前端与浏览器扩展
 
 - **路由与导航**：`web/src/routes/commerce-routes.tsx`（13 条前台路由）、`web/src/routes/commerce-admin-routes.tsx`（5 条后台路由）、`web/src/components/layout/commerce-sidebar-nav.tsx`（12 项业务导航分组与开关过滤）。
-- **页面目录**：`web/src/pages/shop/{home,image,detail,batch,covers,video,script,hot,canvas,works}/`、`web/src/pages/marketing/`、`web/src/pages/admin/{ecommerce-workflows,ecommerce-douyin,ecommerce-features,marketing-workbench}-page.tsx`。
-- **API 与桥接**：`web/src/services/api/{shop-image,shop-detail,shop-batch,shop-covers,shop-workflows,shop-works,douyin,marketing}.ts` 与 `web/src/services/marketing-extension-bridge.ts`。
+- **页面目录**：`web/src/pages/shop/{home,image,detail,batch,covers,video,script,hot,canvas,works,clip}/`、`web/src/pages/marketing/`、`web/src/pages/admin/{ecommerce-workflows,ecommerce-douyin,ecommerce-features,marketing-workbench}-page.tsx` 与 `web/src/pages/admin/video-agent/`（6 个视频 Agent 后台子区）。
+- **API 与桥接**：`web/src/services/api/{shop-image,shop-detail,shop-batch,shop-covers,shop-workflows,shop-works,clip,viral-plan,douyin,marketing,admin-video-agent}.ts` 与 `web/src/services/marketing-extension-bridge.ts`。
 - **浏览器扩展**：`extensions/caelum-marketing-assistant/`（Manifest V3，含 `background/service-worker.js`、`popup/`、`sidepanel/`、`services/api-client.js` 与 `content/adapters/` 下 9 个平台适配器）。
 
 ## 画布双模式迁移
