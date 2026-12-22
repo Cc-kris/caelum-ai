@@ -16,7 +16,9 @@ import { AuthScene } from "@/pages/auth/auth-scene";
 import RouteErrorPage from "@/pages/route-error";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
 import { teamIdFromPath } from "@/lib/team-query-keys";
-import { workspacePagePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { isCanvasEditorPath, workspaceTeamId } from "@/lib/workspace-routes";
+import { commerceRoutes } from "@/routes/commerce-routes";
+import { commerceAdminRoutes } from "@/routes/commerce-admin-routes";
 
 const AdminPage = preloadableLazy(() => import("@/pages/admin"));
 const EcommerceManagementPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-management-page"));
@@ -104,7 +106,7 @@ function fullScreenDeferred(element: ReactNode) {
 
 function AuthenticatedWorkspaceLayout() {
     const { pathname } = useLocation();
-    const isCanvasProjectRoute = workspacePagePath(pathname).startsWith("/canvas/");
+    const isCanvasProjectRoute = isCanvasEditorPath(pathname);
     const fallback = isCanvasProjectRoute ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
     return (
         <RequireAuth allowAnonymous={isGuestWorkspacePath(pathname)}>
@@ -283,6 +285,7 @@ const routes: RouteObject[] = [
                     </RequireAuth>
                 ),
             },
+            ...commerceRoutes,
             {
                 path: "/admin",
                 element: <RequireAuth>{deferred(<AdminPage />)}</RequireAuth>,
@@ -303,6 +306,7 @@ const routes: RouteObject[] = [
                     { path: "ecommerce/library", element: <EcommerceManagementPage /> },
                     { path: "ecommerce/library/skills", element: <EcommerceManagementPage /> },
                     { path: "ecommerce/library/categories", element: <EcommerceManagementPage /> },
+                    ...commerceAdminRoutes,
                     // 旧地址：知识库、Skills、品类并入「知识与技能」，小夜设置并入「电商 Agent 配置」
                     { path: "ecommerce/skills", element: <Navigate to="/admin/ecommerce/library/skills" replace /> },
                     { path: "ecommerce/categories", element: <Navigate to="/admin/ecommerce/library/categories" replace /> },

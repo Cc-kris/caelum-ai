@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
-import { workspacePageTitleKey } from "@/lib/workspace-page-title";
+import { workspacePageTitleDefault, workspacePageTitleKey } from "@/lib/workspace-page-title";
 import type { DramaSummary } from "@/services/api/drama";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useDocumentTitleStore } from "@/stores/use-document-title-store";
@@ -16,13 +16,13 @@ import { useDocumentTitleStore } from "@/stores/use-document-title-store";
 export function useWorkspaceDocumentTitle() {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
-    const [slug, id] = pathname.split("/").filter(Boolean);
-    const canvasId = slug === "canvas" ? id || "" : "";
+    const [slug, id, third] = pathname.split("/").filter(Boolean);
+    const canvasId = slug === "canvas" ? id || "" : slug === "shop" && id === "canvas" ? third || "" : "";
     const canvasTitle = useCanvasStore((state) => (canvasId ? state.projects.find((project) => project.id === canvasId)?.title?.trim() || "" : ""));
     const dramaProjectId = slug === "projects" && id && id !== "new" ? id : "";
     const dramaName = useCachedDramaProjectName(dramaProjectId);
     const titleKey = workspacePageTitleKey(pathname);
-    const pageLabel = titleKey ? t(titleKey) : "";
+    const pageLabel = titleKey ? t(titleKey, { defaultValue: workspacePageTitleDefault(titleKey) }) : "";
     const section = slug === "settings" ? new URLSearchParams(search).get("section") : null;
     const sectionLabel = section ? t(`settings.sections.${section}.label`, { defaultValue: "" }) : "";
     const title = canvasId ? canvasTitle || pageLabel : dramaProjectId ? dramaName || pageLabel : sectionLabel ? `${sectionLabel} · ${pageLabel}` : pageLabel;
