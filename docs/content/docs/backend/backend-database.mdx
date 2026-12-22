@@ -5,6 +5,66 @@ description: Caelum AI后端核心持久化表与状态边界
 
 # 后端数据库
 
+## Caelum AI Commerce 独立扩展账本（`caelum_commerce_schema_migrations` v1–v7）
+
+电商、工作流、爆款复刻、带货剧本、抖音热点与多平台营销扩展使用独立迁移账本 `caelum_commerce_schema_migrations`（版本 `v1`–`v7`），不占用上游 `schema_migrations`（`CurrentSchemaVersion = 127`）或 `yingce_schema_migrations`（版本 `1`–`5`）版本号。
+
+- **薄钩子挂载**：`backend/internal/database/schema.go` 在 `Models()` 中追加 `commerceModels()`（共 31 个持久化模型）；`backend/internal/database/migrations.go` 的事务迁移与 `ReadSchemaStatus` 分别调用 `migrateCaelumCommerceSchema(tx)` 和 `readCaelumCommerceSchemaStatus(db)`。`SchemaStatus` 同步返回 `commerceCurrent` 与 `commerceExpected`。
+- **CLI 子命令**：`backend/cmd/server/commerce_bootstrap.go` 提供 `commerce-health`、`marketing-migrate`、`douyin-migrate`。生产受管部署仍由独立 `migrate` 服务执行迁移（后端 `CANVAS_AUTO_MIGRATE=false`）。
+
+### 独立迁移序列与 4 张存量增量列
+
+| 版本 | 迁移名 | 变更内容 |
+| --- | --- | --- |
+| `v1` | `pose_library_kind_and_index` | 存量表 `pose_library_sources` 与 `pose_library_items` 新增 `library` 列（默认回填 `"pose"`），补充 `idx_pose_library_sources_library` 与 `idx_pose_library_items_visible_lib` 索引 |
+| `v2` | `ecommerce_execution_and_batch` | 存量表 `ecommerce_projects` 新增 `source_module`（默认回填 `"ecommerce"`，建索引 `idx_ecommerce_projects_source_module`）与可空 `cover_resource_id`；`ecommerce_agent_runs` 新增 `source_module`（默认回填 `"ecommerce"`）与 `search_used`（默认 `false`）；新增 3 张表 |
+| `v3` | `shop_workflows` | 新增 2 张电商画布工作流投稿与目录状态表 |
+| `v4` | `video_replication_and_events` | 新增 6 张视频复刻表；创建活跃部分唯一索引 `idx_video_replication_run_active`（`video_replication_runs.project_id`）与 `idx_vr_seg_active`（`video_replication_segments.(run_id, segment_index)`），SQLite 过滤 `is_active = 1`，PostgreSQL 过滤 `is_active = true` |
+| `v5` | `shop_scripts_and_clips` | 新增 5 张电商带货剧本与抖音直发成片表 |
+| `v6` | `douyin_hot_center` | 新增 5 张抖音爆款视频中心表 |
+| `v7` | `marketing_workbench` | 新增 10 张多平台营销工作台、扩展设备与定时发布表 |
+
+### 新增 31 张业务表清单
+
+| 迁移版本 | 表名 | GORM 模型 | 作用与核心边界 |
+| --- | --- | --- | --- |
+| `v2` | `ecommerce_executions` | `EcommerceExecution` | 记录电商生图、详情页、封面等单次执行任务、计费订单、资源与幂等键 |
+| `v2` | `shop_batch_jobs` | `ShopBatchJob` | 批量生图批次主表，按 `(user_id, idempotency_key)` 唯一，汇总成功/失败/取消数量与预估微积分 |
+| `v2` | `shop_batch_items` | `ShopBatchItem` | 批量生图明细项，关联 `source_resource_id`、`output_resource_id`、底层 `task_id` 与错误状态 |
+| `v3` | `shop_workflow_submissions` | `ShopWorkflowSubmission` | 用户投稿的电商画布工作流快照、封面 `cover_resource_id` 与审核/上下架状态 |
+| `v3` | `shop_workflow_catalog_states` | `ShopWorkflowCatalogState` | 120 套内置官方工作流的启用、精选、排序、分类覆盖与使用计数 |
+| `v4` | `video_replication_voices` | `VideoReplicationVoice` | 视频复刻可用音色样本（`sample_resource_id`）与授权确认记录 |
+| `v4` | `video_replication_projects` | `VideoReplicationProject` | 复刻项目源视频（`source_resource_id`）、抖音条目关联 `douyin_item_id` 与商品图集 `product_resources_json` |
+| `v4` | `video_replication_analyses` | `VideoReplicationAnalysis` | 源视频拆解分析任务、计费订单与租约字段（`lease_owner`、`lease_expires_at`） |
+| `v4` | `video_replication_runs` | `VideoReplicationRun` | 复刻执行批次（`is_active` 部分唯一）、成片 `merged_resource_id` 与对比片 `comparison_resource_id` |
+| `v4` | `video_replication_segments` | `VideoReplicationSegment` | 复刻分段（`(run_id, segment_index)` 活跃唯一）、参考/补帧/产出/音频资源与任务绑定 |
+| `v4` | `video_replication_run_events` | `VideoReplicationRunEvent` | 递增事件流表，供 SSE `Last-Event-ID` / `?after=` 游标续传；SQLite → PostgreSQL 后重置 serial 序列 |
+| `v5` | `shop_script_characters` | `ShopScriptCharacter` | 电商剧本可复用角色人设、头像 `avatar_resource_id` 与音色绑定 |
+| `v5` | `shop_script_projects` | `ShopScriptProject` | 电商带货剧本工程，保存导演法、所选技能、角色快照与分镜 `shots_json` |
+| `v5` | `shop_clip_projects` | `ShopClipProject` | 抖音直发成片工程，关联 `bgm_resource_id`、`output_resource_id`、字幕与渲染配置 |
+| `v5` | `shop_clip_resources` | `ShopClipResource` | 成片时间线素材片段（`resource_id`、裁剪区间与字幕覆盖） |
+| `v5` | `shop_clip_attempts` | `ShopClipAttempt` | 成片异步渲染尝试、进度、产物 `output_resource_id` 与租约字段 |
+| `v6` | `douyin_hot_items` | `DouyinHotItem` | 抖音爆款视频条目、封面 `cover_resource_id` 与缓存视频 `cached_video_resource_id` |
+| `v6` | `douyin_hot_analyses` | `DouyinHotAnalysis` | 爆款视频拆解摘要、钩子、脚本大纲与指标快照 |
+| `v6` | `douyin_sync_configs` | `DouyinSyncConfig` | 后台分类同步策略、周期与启用开关 |
+| `v6` | `douyin_sync_runs` | `DouyinSyncRun` | 抖音同步执行日志、抓取/更新计数与脱敏错误 |
+| `v6` | `douyin_user_bookmarks` | `DouyinUserBookmark` | 用户收藏爆款条目的关联记录 |
+| `v7` | `marketing_platform_configs` | `MarketingPlatformConfig` | 9 大发布平台开关、排序与字数/媒体/话题规则（`rules_json`） |
+| `v7` | `marketing_model_settings` | `MarketingModelSetting` | 营销文案与封面生成模型全局配置 |
+| `v7` | `marketing_campaigns` | `MarketingCampaign` | 营销活动主表、商品摘要、来源信息与状态 |
+| `v7` | `marketing_assets` | `MarketingAsset` | 营销活动绑定的媒体素材（`resource_id`、类型与排序） |
+| `v7` | `marketing_platform_drafts` | `MarketingPlatformDraft` | 各平台适配草稿正文、标签、封面 `cover_resource_id` 与乐观版本号 |
+| `v7` | `marketing_devices` | `MarketingDevice` | 浏览器扩展配对设备、Token 摘要（`token_hash`）、过期与吊销状态 |
+| `v7` | `marketing_device_pairings` | `MarketingDevicePairing` | 一次性设备配对码、过期时间与消费记录 |
+| `v7` | `publish_schedules` | `PublishSchedule` | 定时发布计划、目标设备、宽限与人工确认窗口状态 |
+| `v7` | `publish_jobs` | `PublishJob` | 下发给扩展执行的发布作业、认领时间、尝试次数与发布链接 |
+| `v7` | `publish_job_logs` | `PublishJobLog` | 发布作业步骤日志与脱敏回执 |
+
+### SQLite → PostgreSQL 迁移与资源引用保护
+
+- **搬迁清单**：`backend/cmd/migrate-sqlite-postgres/commerce_tables.go` 已按外键与业务依赖顺序登记全部 31 张表（例如 `douyin_hot_items` 先于 `video_replication_projects`、`video_replication_voices` 先于 `video_replication_runs`、`shop_script_characters` 先于 `shop_script_projects`、`shop_clip_projects` 先于 `shop_clip_resources` 和 `shop_clip_attempts`）。`video_replication_run_events` 在数据复制后通过 `resetPostgresSerialSequence` 推进 PostgreSQL 序列，避免后续插入主键冲突。
+- **资源引用保护契约（待 `CE-050` 合入）**：`CE-050` 计划新增 `backend/internal/repository/commerce_resource_references.go`（`CommerceResourceReferences`、`CommerceProtectedResourceIDs`），并在 `repository/resource_reference.go`（`ResourceReferenceSnapshotExcludingAssets`）、`app/resource_delete.go`（`purge=true` 强保护待审/过审工作流模板及进行中复刻/成片/待发布营销作业媒体）和 `assets/references.go`（`isBareResourceIDField` 补齐 `productResourceId`、`paddedResourceId`、`coverResourceId`、`avatarResourceId`、`bgmResourceId`、`outputResourceId` 等裸资源 ID 字段）挂载。该保护链路合入后将同时覆盖普通删除、管理员删除与孤儿资源清理 Worker；合入前验收项已登记在[待测试](/docs/progress/pending-test)。
+
 ## 可续跑的支付对账（Schema 125）
 
 版本 125 `payment_reconciliation_bill_import` 将对账明细表的商户订单号、渠道交易号和币种改为文本，保留渠道原值。新增 `provider_paid_at` 和 `checked_at`，用于从已导入明细继续核对。

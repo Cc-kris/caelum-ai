@@ -5,6 +5,42 @@ description: 从产品功能快速定位主要代码入口
 
 # 代码功能地图
 
+## Caelum AI Commerce 电商与营销域
+
+### 5 个新增领域包（与短剧 `internal/production/` 零入侵隔离）
+
+短剧既有包 `backend/internal/production/` 未被电商逻辑引用或改写；电商带货剧本独立使用 `backend/internal/commerceproduction/`。
+
+| 领域包 | 主要文件 | 职责 |
+| --- | --- | --- |
+| `backend/internal/videoparser/` | `parser.go`、`link.go`、`egress.go`、`provider_ytdlp.go`、`browser*.go`、`platform_*.go`（11 个平台：bilibili、channels、douyin、instagram、kuaishou、tiktok、weibo、xiaohongshu、xigua、x、youtube） | 爆款视频链接解析、媒体提取、出站 SSRF 防护与健康探测 |
+| `backend/internal/videocompare/` | `compare.go`、`render.go` | 复刻原片与生成成片的对比视频合成与流式输出 |
+| `backend/internal/viraldirector/` | `formats.go`、`knowledge.go`、`structure.go`、`ancient_commerce.go`、`drama_commerce.go` | 爆款结构拆解、导演格式与垂直带货知识定义 |
+| `backend/internal/commerceproduction/` | `assets.go`、`bible_json.go`、`dialogue_check.go`、`episode_timing.go`、`looks.go`、`parse.go`、`prompts.go`、`segment_prompt.go`、`segment_review.go`、`segment_writer.go`、`source_window.go`、`storyboard*.go`、`timing.go` | 电商带货剧本与分镜工程计算，完全独立于短剧 `internal/production/` |
+| `backend/internal/cliprender/` | `douyin.go`、`render.go`、`process_unix.go`、`process_windows.go` | 抖音 1080×1920 竖屏合成、ASS 字幕与 `drawtext` 花字滤镜、字体装配与子进程回收 |
+
+### 后端薄钩子锚点
+
+| 层级 | 文件 | 职责说明 |
+| --- | --- | --- |
+| 数据库账本 | `backend/internal/database/caelum_commerce_bootstrap.go` | 独立账本 `caelum_commerce_schema_migrations`（`v1`–`v7`）、`commerceModels()`（31 个模型）与状态校验 |
+| 数据库挂接 | `backend/internal/database/schema.go`、`migrations.go` | `Models()` 追加 `commerceModels()`；迁移事务与 `ReadSchemaStatus` 各留一行调用 |
+| PG 搬迁 | `backend/cmd/migrate-sqlite-postgres/commerce_tables.go` | 31 张电商表依赖顺序搬迁与 `video_replication_run_events` 序列重置 |
+| HTTP 路由聚合 | `backend/internal/handler/commerce_routes_wire.go`、`api.go` | `RegisterCaelumCommerceRoutes` 聚合 8 组扩展路由；`api.go` 仅一行薄钩子调用 |
+| 业务 Handler | `handler/shop_commerce.go`、`shop_batch.go`、`shop_workflow_routes.go`、`video_replication.go`、`shop_script.go`、`shop_works.go`、`shop_clip.go`、`douyin.go`、`marketing.go`、`marketing_device.go`、`marketing_extension_bundle.go` | 仅负责鉴权上下文、参数绑定、流式输出与响应信封 |
+| Service 别名 | `backend/internal/service/aliases_commerce_wire.go` | 再导出电商工作流、批量生图、商业生图、抖音、剧本、营销、视频复刻、设备扩展与作品库类型及常量 |
+| 启动/CLI/CORS | `backend/cmd/server/commerce_bootstrap.go`、`main.go` | 提供 `commerce-health` / `marketing-migrate` / `douyin-migrate` 子命令、扩展路径隔离 CORS（`applyMarketingDeviceCORS`）以及 Worker 启停排空钩子 |
+| 调度与运行时 | `backend/internal/app/commerce_runtime.go`、`repository/commerce_runtime.go` | 视频分析/成片渲染隔离信号量、遵循 `ActiveTaskLimit` 的有界 FIFO 批调度、环境探测与停机排空 |
+| 功能开关 | `backend/internal/platform/feature_availability.go` | 新增电商开关字段、`CommerceFeatureAvailabilityPatch` 与 `PatchCommerceFeatureAvailability` |
+| 资源引用保护（`CE-050` 合入契约） | `backend/internal/repository/commerce_resource_references.go`（待合入）、`repository/resource_reference.go`、`app/resource_delete.go`、`assets/references.go` | 规划通过 `CommerceResourceReferences` / `CommerceProtectedResourceIDs` 在普通删除、管理员删除、`purge=true` 强删及孤儿清理 Worker 中保护电商引用媒体，并在 `isBareResourceIDField` 补齐电商裸资源 ID 字段白名单 |
+
+### 前端与浏览器扩展
+
+- **路由与导航**：`web/src/routes/commerce-routes.tsx`（13 条前台路由）、`web/src/routes/commerce-admin-routes.tsx`（5 条后台路由）、`web/src/components/layout/commerce-sidebar-nav.tsx`（12 项业务导航分组与开关过滤）。
+- **页面目录**：`web/src/pages/shop/{home,image,detail,batch,covers,video,script,hot,canvas,works}/`、`web/src/pages/marketing/`、`web/src/pages/admin/{ecommerce-workflows,ecommerce-douyin,ecommerce-features,marketing-workbench}-page.tsx`。
+- **API 与桥接**：`web/src/services/api/{shop-image,shop-detail,shop-batch,shop-covers,shop-workflows,shop-works,douyin,marketing}.ts` 与 `web/src/services/marketing-extension-bridge.ts`。
+- **浏览器扩展**：`extensions/caelum-marketing-assistant/`（Manifest V3，含 `background/service-worker.js`、`popup/`、`sidepanel/`、`services/api-client.js` 与 `content/adapters/` 下 9 个平台适配器）。
+
 ## 画布双模式迁移
 
 - `internal/canvastransfer/`：统一清单、依赖闭包、敏感信息清理、身份重写、ZIP 校验与画布合并。

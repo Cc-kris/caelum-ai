@@ -5,6 +5,75 @@ description: 信封、错误码与 OpenAPI
 
 # HTTP API 合同
 
+## Caelum AI Commerce 扩展域 API
+
+全部电商、工作流、复刻、剧本、成片、抖音热点与营销接口统一经 `backend/internal/handler/commerce_routes_wire.go` 的 `RegisterCaelumCommerceRoutes` 挂载（`handler/api.go` 仅保留一行调用），沿用统一信封 `{ code, data, msg, reason }`。除设备扩展端点外均使用主站登录态鉴权，并在 service 层校验归属与管理员权限。
+
+### 电商功能开关局部更新
+
+| 方法与路径 | 合同 |
+| --- | --- |
+| `PATCH /api/admin/settings/features/commerce` | 管理员局部更新电商功能开关（`CommerceFeatureAvailabilityPatch`），仅修改请求中给出的布尔字段（`imageWorkbenchEnabled`、`videoWorkbenchEnabled`、`ecommerceEnabled`、`ecommerceVideoEnabled`、`videoReplicationEnabled`、`shopWorkflowsEnabled`、`shopClipEnabled`、`douyinHotEnabled`、`marketingWorkbenchEnabled`），不影响原生功能开关 |
+
+### 商业生图、详情页、封面与批量调度
+
+- 商业生图与详情页（`handler/shop_commerce.go`）：`POST /api/shop/quote`、`POST /api/shop/image/tasks`、`GET /api/shop/image/records`、`POST /api/shop/detail/research`、`POST /api/shop/detail/plan`、`POST /api/shop/detail/projects/:id/generate`、`POST /api/shop/detail/pages/:pageId/regenerate`、`POST /api/shop/detail/export/long-image`、`GET /api/shop/covers/templates`、`GET/POST /api/shop/covers/drafts`、`GET/PUT/DELETE /api/shop/covers/drafts/:id`。
+- 批量生图（`handler/shop_batch.go`）：`POST /api/shop/batch/tasks`、`GET /api/shop/batch`、`GET /api/shop/batch/:batchId`、`POST /api/shop/batch/:batchId/retry-failed`、`POST /api/shop/batch/:batchId/cancel`、`GET /api/shop/batch/:batchId/download`。批任务通过 `app/commerce_runtime.go` 的有界 FIFO 调度器分发，按用户动态预留低于 `ActiveTaskLimit`（默认 `5`）的并发余量，防止阻塞单次创作任务。
+
+### 电商画布工作流
+
+受 `shopWorkflowsEnabled` 开关控制（`handler/shop_workflow_routes.go`）：
+
+- 用户端：`GET /api/shop/workflows`（120 套官方清单与已过审投稿）、`POST /api/shop/workflows/:key/clone`、`POST /api/shop/workflows/submissions`、`GET /api/shop/workflows/my-submissions`、`GET /api/shop/workflows/submissions/:id`。
+- 管理端：`GET /api/admin/shop/workflows`、`PATCH /api/admin/shop/workflows/catalog/:key`、`POST /api/admin/shop/workflows/submissions/:id/review`（支持 `approve` / `reject` / `offline`）。
+
+### 爆款视频 1:1 换品复刻与后台视频 Agent
+
+`handler/video_replication.go`：
+
+- 项目与解析：`POST /api/video-replication/parse-link`、`GET/POST /api/video-replication/projects`、`GET/PATCH/DELETE /api/video-replication/projects/:id`、`POST /api/video-replication/projects/:id/analyze`、`POST /api/video-replication/analyses/:id/cancel`、`POST /api/video-replication/projects/:id/ocr-package`。
+- 批次、分段、合成与音色：`POST /api/video-replication/projects/:id/runs/quote`、`POST /api/video-replication/projects/:id/runs`、`GET /api/video-replication/runs/:runId`、`POST /api/video-replication/runs/:runId/cancel`、`POST /api/video-replication/runs/:runId/segments/:segIdx/regenerate`、`PUT /api/video-replication/runs/:runId/segments/:segIdx/activate`、`POST /api/video-replication/runs/:runId/merge`、`GET /api/video-replication/runs/:runId/comparison-download`、`GET/POST /api/video-replication/voices`、`DELETE /api/video-replication/voices/:id`。
+- 管理端：`GET /api/admin/video-agent/overview`、`GET/PUT /api/admin/video-agent/settings`、`GET/PATCH /api/admin/video-agent/knowledge`、`GET /api/admin/video-agent/tasks`、`POST /api/admin/video-agent/tasks/:id/cancel`。
+- **SSE 事件流**：`GET /api/video-replication/runs/:runId/events` 输出 `text/event-stream`（响应头含 `X-Accel-Buffering: no`、`Cache-Control: no-cache, no-transform`）。事件 `id` 为递增的 `video_replication_run_events.id`，断线重连通过 `Last-Event-ID` 请求头或 `?after=` 查询参数续传。
+
+### 电商带货剧本与角色工作室
+
+`handler/shop_script.go`（写路径受 `ecommerceVideoEnabled` 控制）：
+
+- 目录与工程：`GET /api/shop/script/catalog`（33 项内置技能与 16 套导演法，叠加后台覆盖配置）、`GET/POST /api/shop/script/characters`、`PUT/DELETE /api/shop/script/characters/:id`、`GET/POST /api/shop/script/projects`、`GET/PUT/DELETE /api/shop/script/projects/:id`。
+- 生成：`POST /api/shop/script/generate`（非流式）与 `POST /api/shop/script/generate/stream`（SSE 流式输出，依次推送 `meta`、`delta`、`done`，流启动后异常推送 `error`；流启动前异常返回标准 JSON 信封）。
+
+### 统一作品库、活跃作业与抖音直发成片
+
+- 作品库与顶栏活跃作业（`handler/shop_works.go`）：`GET /api/shop/works`（支持 `type`、`q`、`page`、`pageSize`、`limit`）、`DELETE /api/shop/works/:sourceType/:id`、`POST /api/shop/works/save-to-assets`、`GET /api/shop/active-jobs`。
+- 抖音直发成片（`handler/shop_clip.go`，写路径受 `shopClipEnabled` 控制）：`GET/POST /api/shop/clips`、`GET/PUT/DELETE /api/shop/clips/:id`、`POST /api/shop/clips/:id/transcribe`、`POST /api/shop/clips/:id/render`、`GET /api/shop/clips/:id/attempts/:attemptId`、`POST /api/shop/clips/:id/attempts/:attemptId/cancel`。
+
+### 抖音爆款视频中心
+
+`handler/douyin.go`（用户端受 `douyinHotEnabled` 控制）：
+
+- 用户端：`GET /api/douyin/hot`（支持 `category`、`period`、`sort`、`q`、`page`、`pageSize`）、`GET /api/douyin/hot/:id/analysis`、`GET /api/douyin/hot/:id/media`（支持 `Range`、`Content-Range`、`Accept-Ranges` 透传）、`POST /api/douyin/hot/:id/bookmark`。
+- 管理端：`GET/PUT /api/admin/douyin/config`、`POST /api/admin/douyin/sync`、`GET /api/admin/douyin/runs`、`PATCH /api/admin/douyin/items/:id/block`。
+
+### 多平台营销发布工作台与浏览器扩展设备 API
+
+- 主站用户端（`handler/marketing.go` 与 `handler/marketing_device.go`，写路径受 `marketingWorkbenchEnabled` 控制）：`GET /api/marketing/platforms`（支持 `includeDisabled=true`）、`GET/POST /api/marketing/campaigns`、`GET/PUT/DELETE /api/marketing/campaigns/:id`、`PUT /api/marketing/campaigns/:id/drafts/:platformKey`、`POST /api/marketing/campaigns/:id/adapt`、`GET /api/marketing/devices`、`DELETE /api/marketing/devices/:id`、`POST /api/marketing/devices/pairing-code`、`GET /api/marketing/extension/download`、`GET/POST /api/marketing/schedules`、`GET/PUT/DELETE /api/marketing/schedules/:id`、`GET /api/marketing/schedules/:id/jobs`、`POST /api/marketing/jobs/:id/retry`。
+- 管理端：`GET/PUT /api/admin/marketing/settings`、`GET /api/admin/marketing/devices`、`DELETE /api/admin/marketing/devices/:id`。
+- 浏览器扩展设备端（`/api/marketing/device/*`，除 `pair` 外使用 `Authorization: Bearer <deviceToken>`）：`POST /api/marketing/device/pair`、`GET /api/marketing/device/jobs/poll`、`POST /api/marketing/device/jobs/:id/claim`、`POST /api/marketing/device/jobs/:id/ack`、`POST /api/marketing/device/jobs/:id/report`、`GET /api/marketing/device/media/:resourceId`（支持 `Range` 透传）。
+- **扩展 CORS 安全边界**：`cmd/server/commerce_bootstrap.go` 的 `applyMarketingDeviceCORS` 仅作用于 `/api/marketing/device/*`，允许 `chrome-extension://`、`moz-extension://` 及主站白名单来源，**禁止**输出 `Access-Control-Allow-Credentials`，也**绝不**放行浏览器扩展来源访问主站 Cookie 路径。
+
+### 扩展错误 `reason` 与代理缓冲边界
+
+| 场景 | HTTP 状态 / `reason` | 处理建议 |
+| --- | --- | --- |
+| 电商功能开关关闭 | `403` / `forbidden` | 提示功能未开放或隐藏入口 |
+| 积分余额不足（批量生图 / 剧本 / 视频复刻） | `402` / `INSUFFICIENT_CREDITS` | 引导充值或调小批次规模 |
+| 抖音上游媒体链接失效 | `410` / `DOUYIN_MEDIA_EXPIRED` | 提示上游视频已过期并建议重新同步 |
+| 未配置 Whisper 服务 | `WHISPER_NOT_CONFIGURED` | 提示配置 `CANVAS_WHISPER_BASE_URL` |
+| Whisper 转写上游异常 | `WHISPER_UPSTREAM_ERROR` | 展示脱敏错误并允许重试 |
+
+`nginx.conf` 仅对明确 SSE 路径（含 `/api/video-replication/runs/:runId/events`、`/api/shop/script/generate/stream`、`/api/agent/generate/stream`）关闭缓冲、缓存与 gzip 并透传 `X-Accel-Buffering`，以及对大媒体流路径（`/api/video-replication/runs/:runId/comparison-download`、`/api/marketing/device/media/:resourceId`、`/api/douyin/hot/:id/media`）关闭缓冲和 gzip；普通 `/api/` 路径维持既有策略。
+
 ## 画布双模式迁移
 
 个人接口位于 `/api/canvas-transfers`，团队接口位于 `/api/teams/:teamId/workspace/canvas-transfers`。均要求登录；团队仅拥有者可操作，普通成员、非成员及离队用户不可操作，平台管理员身份不替代团队权限。业务响应沿用统一信封，下载接口直接返回 ZIP。
