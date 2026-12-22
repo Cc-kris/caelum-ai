@@ -31,6 +31,12 @@
     color: var(--sv-ink);
 }
 
+html.dark .shop-video-page {
+    --sv-danger: #f87171;
+    --sv-warn: #fbbf24;
+    --sv-ok: #4ade80;
+}
+
 /* Header */
 .sv-header {
     display: flex;
@@ -882,7 +888,8 @@
 }
 
 .sv-compare-badge.is-result {
-    background: color-mix(in srgb, var(--primary) 88%, #000);
+    background: var(--primary);
+    color: var(--primary-foreground);
 }
 
 .sv-compare-empty {
@@ -958,7 +965,7 @@
 }
 
 .sv-compare-audio-btn.is-active {
-    background: color-mix(in srgb, var(--primary) 28%, transparent);
+    background: rgba(255, 255, 255, 0.22);
     color: #fff;
     font-weight: 600;
 }

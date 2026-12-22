@@ -211,6 +211,7 @@ export interface EntryScriptProject {
     id: string;
     title?: string;
     productName?: string;
+    shotsJson?: string;
     scriptJson?: string;
     briefJson?: string;
 }
@@ -218,7 +219,10 @@ export interface EntryScriptProject {
 export async function fetchEntryScriptProject(projectId: string, signal?: AbortSignal): Promise<EntryScriptProject | null> {
     if (!projectId.trim()) return null;
     try {
-        return await http.get<EntryScriptProject>(`/shop/script/projects/${encodeURIComponent(projectId.trim())}`, { signal });
+        const data = await http.get<EntryScriptProject>(`/shop/script/projects/${encodeURIComponent(projectId.trim())}`, { signal });
+        if (!data) return null;
+        const resolvedScriptJson = data.shotsJson ?? data.scriptJson;
+        return resolvedScriptJson !== undefined ? { ...data, scriptJson: resolvedScriptJson } : data;
     } catch {
         return null;
     }

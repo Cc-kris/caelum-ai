@@ -1,4 +1,8 @@
 .shop-works-page {
+    --sw-ok: #16a34a;
+    --sw-danger: #dc2626;
+    --sw-warn: #d97706;
+
     display: flex;
     width: 100%;
     max-width: 1440px;
@@ -7,6 +11,12 @@
     gap: var(--space-5);
     padding-bottom: var(--space-12);
     color: var(--foreground);
+}
+
+html.dark .shop-works-page {
+    --sw-ok: #4ade80;
+    --sw-danger: #f87171;
+    --sw-warn: #fbbf24;
 }
 
 /* Hero */
@@ -460,11 +470,11 @@
 }
 
 .sw-batch-stat.is-success strong {
-    color: var(--success, #16a34a);
+    color: var(--sw-ok);
 }
 
 .sw-batch-stat.is-danger strong {
-    color: var(--danger, #dc2626);
+    color: var(--sw-danger);
 }
 
 .sw-batch-grid {
@@ -539,7 +549,7 @@
 }
 
 .sw-batch-item-err {
-    color: var(--danger, #dc2626);
+    color: var(--sw-danger);
 }
 
 .sw-batch-item-actions {
@@ -568,7 +578,7 @@
 .sw-conflict-icon {
     flex-shrink: 0;
     margin-top: 2px;
-    color: #d97706;
+    color: var(--sw-warn);
 }
 
 .sw-conflict-head h3 {
