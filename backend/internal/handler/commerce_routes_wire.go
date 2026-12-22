@@ -40,6 +40,7 @@ func RegisterCaelumCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 
 	// 2. Phase 3~5 业务域路由预留挂接点（由对应任务卡按域注册，保持零冲突）：
 	//    - 组 1：电商工作台与批量调度（/shop/*）
+	registerShopCommerceRoutes(api, svc)
 	//    - 组 2：店铺工作流（/shop/workflows/*）
 	//    - 组 3：视频复刻（/video-replication/*）
 	//    - 组 4：电商剧本与角色（/shop/scripts/*）

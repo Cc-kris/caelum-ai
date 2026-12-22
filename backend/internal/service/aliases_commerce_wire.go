@@ -1,5 +1,7 @@
 package service
 
+import "yingce/backend/internal/app"
+
 // 本文件是 Caelum Commerce 扩展域在 service 包层的统一别名聚合入口。
 //
 // CE-014 已在原生文件中完成以下导出（此处不重复声明，避免符号冲突）：
@@ -13,3 +15,27 @@ package service
 // Phase 3~5 新增的电商工作流、视频复刻、剧本、成片、抖音热点与营销工作台
 // 请求/响应类型、常量与包级函数统一在本文件追加再导出，避免继续修改
 // 原生 aliases_consts.go 与 aliases_types.go。
+
+// CE-032: 商业报价、商业生图 5 模式、详情页调研/规划/重绘/长图导出、封面工作室
+type (
+	CommerceQuoteRequest        = app.CommerceQuoteRequest
+	CommerceQuoteResult         = app.CommerceQuoteResult
+	ShopImageTaskRequest        = app.ShopImageTaskRequest
+	ShopImageTaskResult         = app.ShopImageTaskResult
+	ShopImageRecordPage         = app.ShopImageRecordPage
+	ShopDetailResearchRequest   = app.ShopDetailResearchRequest
+	ShopDetailResearchResult    = app.ShopDetailResearchResult
+	ShopDetailPlanRequest       = app.ShopDetailPlanRequest
+	ShopDetailPlanResult        = app.ShopDetailPlanResult
+	ShopDetailGenerateRequest   = app.ShopDetailGenerateRequest
+	ShopDetailGenerateResult    = app.ShopDetailGenerateResult
+	ShopDetailRegenerateRequest = app.ShopDetailRegenerateRequest
+	ShopDetailRegenerateResult  = app.ShopDetailRegenerateResult
+	ShopDetailLongImageRequest  = app.ShopDetailLongImageRequest
+	ShopCoverSafeArea           = app.ShopCoverSafeArea
+	ShopCoverLayerPreset        = app.ShopCoverLayerPreset
+	ShopCoverTemplate           = app.ShopCoverTemplate
+	ShopCoverTemplatesResponse  = app.ShopCoverTemplatesResponse
+	ShopCoverDraftRequest       = app.ShopCoverDraftRequest
+	ShopCoverDraftPage          = app.ShopCoverDraftPage
+)
