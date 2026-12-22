@@ -1,8 +1,8 @@
 import type { RouteObject } from "react-router";
 
 import { lazyAdminPage } from "@/pages/admin/admin-page-loader";
-import { CommerceRoutePlaceholder } from "@/routes/commerce-routes";
 
+const AdminVideoAgentPage = lazyAdminPage(() => import("@/pages/admin/video-agent"));
 const EcommerceDouyinPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-douyin-page"));
 const EcommerceFeaturesPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-features-page"));
 const EcommerceWorkflowsPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-workflows-page"));
@@ -24,7 +24,7 @@ export const commerceAdminRoutes: RouteObject[] = [
     },
     {
         path: "video-agent/:section",
-        element: <CommerceRoutePlaceholder title="电商视频 Agent" path="/admin/video-agent" showSection />,
+        element: <AdminVideoAgentPage />,
     },
     {
         path: "marketing-workbench",
