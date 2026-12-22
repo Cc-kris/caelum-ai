@@ -4,12 +4,13 @@ import { lazyAdminPage } from "@/pages/admin/admin-page-loader";
 import { CommerceRoutePlaceholder } from "@/routes/commerce-routes";
 
 const EcommerceFeaturesPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-features-page"));
+const EcommerceWorkflowsPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-workflows-page"));
 
 /** 5 条后台电商/视频 Agent/营销发布路由（展开挂载于 router.tsx /admin children）。 */
 export const commerceAdminRoutes: RouteObject[] = [
     {
         path: "ecommerce/workflows",
-        element: <CommerceRoutePlaceholder title="电商工作流" path="/admin/ecommerce/workflows" />,
+        element: <EcommerceWorkflowsPage />,
     },
     {
         path: "ecommerce/douyin",
