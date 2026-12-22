@@ -3,6 +3,7 @@ import type { RouteObject } from "react-router";
 import { lazyAdminPage } from "@/pages/admin/admin-page-loader";
 import { CommerceRoutePlaceholder } from "@/routes/commerce-routes";
 
+const EcommerceDouyinPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-douyin-page"));
 const EcommerceFeaturesPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-features-page"));
 const EcommerceWorkflowsPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-workflows-page"));
 
@@ -14,7 +15,7 @@ export const commerceAdminRoutes: RouteObject[] = [
     },
     {
         path: "ecommerce/douyin",
-        element: <CommerceRoutePlaceholder title="抖音爆款中心" path="/admin/ecommerce/douyin" />,
+        element: <EcommerceDouyinPage />,
     },
     {
         path: "ecommerce/features",

@@ -8,11 +8,9 @@ import { registerShopPagePreloader } from "@/components/layout/commerce-sidebar-
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
-import type { CommerceFeatureFlags } from "@/lib/commerce-route-scope";
 import { preloadableLazy } from "@/lib/preloadable-lazy";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
-import { useUserStore } from "@/stores/use-user-store";
 
 export interface CommerceRoutePlaceholderProps {
     title: string;
@@ -49,41 +47,6 @@ function createPlaceholderLoader(title: string, path: string, options?: { showSe
     return () => Promise.resolve({ default: PlaceholderPage });
 }
 
-type CommerceGuardFeatureKey = "shopWorkflowsEnabled" | "douyinHotEnabled";
-
-const COMMERCE_GUARD_META: Record<CommerceGuardFeatureKey, { label: string; backTo: string; backLabel: string }> = {
-    shopWorkflowsEnabled: { label: "电商画布", backTo: "/canvas", backLabel: "前往自由画布" },
-    douyinHotEnabled: { label: "抖音爆款视频中心", backTo: "/shop", backLabel: "返回电商工作台" },
-};
-
-/**
- * 电商子功能临时守卫（仅读取 CommerceFeatureFlags，兼容 CE-015 合并前后）。
- * CE-015 合入 FeatureAvailability/FeatureKey 后，可替换为 <RequireFeature feature={feature}>。
- */
-function CommerceFeatureGuard({ feature, children }: { feature: CommerceGuardFeatureKey; children: ReactNode }) {
-    const navigate = useNavigate();
-    const features = useUserStore((state) => state.features) as CommerceFeatureFlags;
-    if (!features[feature]) {
-        const meta = COMMERCE_GUARD_META[feature];
-        return (
-            <WorkspacePage>
-                <WorkspaceState
-                    kind="forbidden"
-                    icon="settings"
-                    title={`${meta.label}暂未开放`}
-                    description="当前功能已由平台管理员关闭。"
-                    action={
-                        <Button type="primary" onClick={() => navigate(meta.backTo, { replace: true })}>
-                            {meta.backLabel}
-                        </Button>
-                    }
-                />
-            </WorkspacePage>
-        );
-    }
-    return children;
-}
-
 export const commerceRouteLoaders = {
     "/shop": () => import("@/pages/shop/home"),
     "/shop/image": createPlaceholderLoader("电商生图与精细换装", "/shop/image"),
@@ -92,7 +55,7 @@ export const commerceRouteLoaders = {
     "/shop/covers": createPlaceholderLoader("封面制作工作室", "/shop/covers"),
     "/shop/video": createPlaceholderLoader("爆款视频 1:1 换品复刻", "/shop/video"),
     "/shop/script": createPlaceholderLoader("电商带货剧本", "/shop/script"),
-    "/shop/hot": createPlaceholderLoader("抖音爆款视频中心", "/shop/hot"),
+    "/shop/hot": () => import("@/pages/shop/hot"),
     "/shop/canvas": () => import("@/pages/shop/canvas"),
     "/shop/works": createPlaceholderLoader("电商作品库", "/shop/works"),
     "/marketing": createPlaceholderLoader("多平台营销发布工作台", "/marketing", { showSection: true }),
@@ -163,7 +126,7 @@ export const commerceRoutes: RouteObject[] = [
         path: "/shop/hot",
         element: (
             <RequireAuth>
-                <CommerceFeatureGuard feature="douyinHotEnabled">{deferredShop(<ShopHotPage />)}</CommerceFeatureGuard>
+                <RequireFeature feature="douyinHotEnabled">{deferredShop(<ShopHotPage />)}</RequireFeature>
             </RequireAuth>
         ),
     },
