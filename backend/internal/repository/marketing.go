@@ -859,3 +859,399 @@ func (r *Repository) ListPublishJobLogsBySchedule(scheduleID string) ([]model.Pu
 		Find(&items).Error
 	return items, err
 }
+
+var (
+	ErrMarketingPairingInvalid      = errors.New("配对码无效")
+	ErrMarketingPairingUsed         = errors.New("配对码已使用")
+	ErrMarketingPairingExpired      = errors.New("配对码已过期")
+	ErrMarketingDeviceLimitExceeded = errors.New("活跃设备数量已达上限")
+	ErrPublishJobClaimConflict      = errors.New("发布作业已被认领或状态不可认领")
+	ErrPublishJobStateConflict      = errors.New("发布作业状态已变更")
+)
+
+const MaxActiveMarketingDevicesPerUser = 5
+
+func (r *Repository) CountActiveMarketingDevicesByUser(userID string, now time.Time) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.MarketingDevice{}).
+		Where("user_id = ? AND status = ? AND token_expires_at > ?", strings.TrimSpace(userID), model.MarketingDeviceStatusActive, now).
+		Count(&count).Error
+	return count, err
+}
+
+// PairMarketingDeviceAtomically consumes a pending pairing code once, checks
+// the per-user active device limit, and creates the MarketingDevice row in a
+// single database transaction.
+func (r *Repository) PairMarketingDeviceAtomically(code string, maxActive int, now time.Time, device *model.MarketingDevice) (*model.MarketingDevice, error) {
+	if device == nil {
+		return nil, errors.New("设备记录为空")
+	}
+	if maxActive <= 0 {
+		maxActive = MaxActiveMarketingDevicesPerUser
+	}
+	var created model.MarketingDevice
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var pairing model.MarketingDevicePairing
+		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&pairing, "code = ?", strings.TrimSpace(code)).Error
+		if errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return ErrMarketingPairingInvalid
+		}
+		if findErr != nil {
+			return findErr
+		}
+		switch pairing.Status {
+		case model.MarketingPairingStatusConsumed:
+			return ErrMarketingPairingUsed
+		case model.MarketingPairingStatusExpired:
+			return ErrMarketingPairingExpired
+		case model.MarketingPairingStatusPending:
+			if !pairing.ExpiresAt.After(now) {
+				_ = tx.Model(&model.MarketingDevicePairing{}).
+					Where("id = ? AND status = ?", pairing.ID, model.MarketingPairingStatusPending).
+					Updates(map[string]any{
+						"status":     model.MarketingPairingStatusExpired,
+						"updated_at": now,
+					}).Error
+				return ErrMarketingPairingExpired
+			}
+		default:
+			return ErrMarketingPairingUsed
+		}
+
+		deviceID := strings.TrimSpace(device.ID)
+		if deviceID == "" {
+			deviceID = newRepositoryID()
+		}
+		consumeRes := tx.Model(&model.MarketingDevicePairing{}).
+			Where("id = ? AND status = ? AND expires_at > ?", pairing.ID, model.MarketingPairingStatusPending, now).
+			Updates(map[string]any{
+				"status":      model.MarketingPairingStatusConsumed,
+				"device_id":   deviceID,
+				"consumed_at": &now,
+				"updated_at":  now,
+			})
+		if consumeRes.Error != nil {
+			return consumeRes.Error
+		}
+		if consumeRes.RowsAffected != 1 {
+			var latest model.MarketingDevicePairing
+			if err := tx.First(&latest, "id = ?", pairing.ID).Error; err == nil {
+				if latest.Status == model.MarketingPairingStatusExpired || !latest.ExpiresAt.After(now) {
+					return ErrMarketingPairingExpired
+				}
+			}
+			return ErrMarketingPairingUsed
+		}
+
+		var activeCount int64
+		if err := tx.Model(&model.MarketingDevice{}).
+			Where("user_id = ? AND status = ? AND token_expires_at > ?", pairing.UserID, model.MarketingDeviceStatusActive, now).
+			Count(&activeCount).Error; err != nil {
+			return err
+		}
+		if activeCount >= int64(maxActive) {
+			return ErrMarketingDeviceLimitExceeded
+		}
+
+		row := *device
+		row.ID = deviceID
+		row.UserID = pairing.UserID
+		row.Status = model.MarketingDeviceStatusActive
+		row.LastSeenAt = &now
+		row.CreatedAt = now
+		row.UpdatedAt = now
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		created = row
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &created, nil
+}
+
+func (r *Repository) TouchMarketingDeviceHeartbeatAndRenew(id string, now time.Time, tokenExpiresAt time.Time) error {
+	return r.db.Model(&model.MarketingDevice{}).
+		Where("id = ? AND status = ? AND token_expires_at > ?", strings.TrimSpace(id), model.MarketingDeviceStatusActive, now).
+		Updates(map[string]any{
+			"last_seen_at":     &now,
+			"token_expires_at": tokenExpiresAt,
+			"updated_at":       now,
+		}).Error
+}
+
+func (r *Repository) ListPendingPublishJobsForDevice(deviceID string, userID string, limit int) ([]model.PublishJob, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	var items []model.PublishJob
+	err := r.db.Where("device_id = ? AND user_id = ? AND status = ?",
+		strings.TrimSpace(deviceID), strings.TrimSpace(userID), model.PublishJobStatusPending).
+		Order("created_at asc, id asc").
+		Limit(limit).
+		Find(&items).Error
+	return items, err
+}
+
+func (r *Repository) ListActivePublishJobsForDevice(deviceID string, userID string) ([]model.PublishJob, error) {
+	activeStatuses := []string{
+		model.PublishJobStatusPending,
+		model.PublishJobStatusClaimed,
+		model.PublishJobStatusPublishing,
+		model.PublishJobStatusAwaitingUserConfirm,
+	}
+	var items []model.PublishJob
+	err := r.db.Where("device_id = ? AND user_id = ? AND status IN ?",
+		strings.TrimSpace(deviceID), strings.TrimSpace(userID), activeStatuses).
+		Find(&items).Error
+	return items, err
+}
+
+// ClaimPublishJobCAS atomically claims a pending job bound to deviceID.
+// When RowsAffected is 0, ErrPublishJobClaimConflict is returned (HTTP 409).
+func (r *Repository) ClaimPublishJobCAS(jobID string, deviceID string, now time.Time) (*model.PublishJob, error) {
+	var claimed model.PublishJob
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.PublishJob{}).
+			Where("id = ? AND device_id = ? AND status = ?",
+				strings.TrimSpace(jobID), strings.TrimSpace(deviceID), model.PublishJobStatusPending).
+			Updates(map[string]any{
+				"status":     model.PublishJobStatusClaimed,
+				"claimed_at": &now,
+				"attempt":    gorm.Expr("attempt + 1"),
+				"updated_at": now,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrPublishJobClaimConflict
+		}
+		if err := tx.First(&claimed, "id = ?", strings.TrimSpace(jobID)).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.PublishJobLog{
+			ID:         newRepositoryID(),
+			JobID:      claimed.ID,
+			ScheduleID: claimed.ScheduleID,
+			Level:      "info",
+			Step:       "claim",
+			Message:    "扩展设备已原子认领发布任务",
+			CreatedAt:  now,
+		}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &claimed, nil
+}
+
+// AckPublishJob updates an active claimed/publishing job status and, when
+// awaiting_user_confirm, sets confirm_expires_at on the linked schedule.
+func (r *Repository) AckPublishJob(jobID string, deviceID string, status string, confirmExpiresAt *time.Time, step string, message string, now time.Time) (*model.PublishJob, error) {
+	allowedFrom := []string{
+		model.PublishJobStatusClaimed,
+		model.PublishJobStatusPublishing,
+		model.PublishJobStatusAwaitingUserConfirm,
+	}
+	var updated model.PublishJob
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&updated, "id = ?", strings.TrimSpace(jobID)).Error; err != nil {
+			return err
+		}
+		if updated.DeviceID != strings.TrimSpace(deviceID) {
+			return gorm.ErrRecordNotFound
+		}
+		result := tx.Model(&model.PublishJob{}).
+			Where("id = ? AND device_id = ? AND status IN ?",
+				updated.ID, strings.TrimSpace(deviceID), allowedFrom).
+			Updates(map[string]any{
+				"status":     status,
+				"updated_at": now,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrPublishJobStateConflict
+		}
+		if status == model.PublishJobStatusAwaitingUserConfirm && updated.ScheduleID != "" {
+			schedUpdates := map[string]any{
+				"status":             model.MarketingScheduleStatusAwaitingUserConfirm,
+				"confirm_expires_at": confirmExpiresAt,
+				"updated_at":         now,
+			}
+			if err := tx.Model(&model.PublishSchedule{}).
+				Where("id = ? AND status NOT IN ?", updated.ScheduleID, []string{
+					model.MarketingScheduleStatusPublished,
+					model.MarketingScheduleStatusFailed,
+					model.MarketingScheduleStatusExpired,
+					model.MarketingScheduleStatusCanceled,
+				}).
+				Updates(schedUpdates).Error; err != nil {
+				return err
+			}
+		}
+		logStep := strings.TrimSpace(step)
+		if logStep == "" {
+			logStep = status
+		}
+		if err := tx.Create(&model.PublishJobLog{
+			ID:         newRepositoryID(),
+			JobID:      updated.ID,
+			ScheduleID: updated.ScheduleID,
+			Level:      "info",
+			Step:       logStep,
+			Message:    strings.TrimSpace(message),
+			CreatedAt:  now,
+		}).Error; err != nil {
+			return err
+		}
+		return tx.First(&updated, "id = ?", updated.ID).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &updated, nil
+}
+
+// ReportPublishJob records the final outcome (published or failed) for a job,
+// updates its parent schedule, and appends execution logs atomically.
+func (r *Repository) ReportPublishJob(jobID string, deviceID string, status string, publishedURL string, errorMessage string, logs []model.PublishJobLog, now time.Time) (*model.PublishJob, error) {
+	terminalStatuses := []string{
+		model.PublishJobStatusPublished,
+		model.PublishJobStatusFailed,
+		model.PublishJobStatusExpired,
+		model.PublishJobStatusCanceled,
+	}
+	var updated model.PublishJob
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&updated, "id = ?", strings.TrimSpace(jobID)).Error; err != nil {
+			return err
+		}
+		if updated.DeviceID != strings.TrimSpace(deviceID) {
+			return gorm.ErrRecordNotFound
+		}
+		jobUpdates := map[string]any{
+			"status":       status,
+			"completed_at": &now,
+			"updated_at":   now,
+		}
+		if status == model.PublishJobStatusPublished {
+			jobUpdates["published_url"] = strings.TrimSpace(publishedURL)
+			jobUpdates["error_message"] = ""
+		} else {
+			jobUpdates["error_message"] = strings.TrimSpace(errorMessage)
+		}
+		result := tx.Model(&model.PublishJob{}).
+			Where("id = ? AND device_id = ? AND status NOT IN ?",
+				updated.ID, strings.TrimSpace(deviceID), terminalStatuses).
+			Updates(jobUpdates)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrPublishJobStateConflict
+		}
+
+		if updated.ScheduleID != "" {
+			schedUpdates := map[string]any{
+				"status":             status,
+				"confirm_expires_at": nil,
+				"updated_at":         now,
+			}
+			if status == model.PublishJobStatusPublished {
+				schedUpdates["published_at"] = &now
+				schedUpdates["published_url"] = strings.TrimSpace(publishedURL)
+				schedUpdates["error_message"] = ""
+			} else {
+				schedUpdates["error_message"] = strings.TrimSpace(errorMessage)
+			}
+			if err := tx.Model(&model.PublishSchedule{}).
+				Where("id = ? AND status NOT IN ?", updated.ScheduleID, []string{
+					model.MarketingScheduleStatusPublished,
+					model.MarketingScheduleStatusCanceled,
+				}).
+				Updates(schedUpdates).Error; err != nil {
+				return err
+			}
+		}
+
+		for _, entry := range logs {
+			row := entry
+			if row.ID == "" {
+				row.ID = newRepositoryID()
+			}
+			row.JobID = updated.ID
+			row.ScheduleID = updated.ScheduleID
+			if row.Level == "" {
+				row.Level = "info"
+			}
+			if row.CreatedAt.IsZero() {
+				row.CreatedAt = now
+			}
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+		}
+
+		summaryLevel := "info"
+		summaryMsg := "扩展已回传发布成功"
+		if status == model.PublishJobStatusFailed {
+			summaryLevel = "error"
+			summaryMsg = strings.TrimSpace(errorMessage)
+			if summaryMsg == "" {
+				summaryMsg = "扩展回传发布失败"
+			}
+		}
+		if err := tx.Create(&model.PublishJobLog{
+			ID:         newRepositoryID(),
+			JobID:      updated.ID,
+			ScheduleID: updated.ScheduleID,
+			Level:      summaryLevel,
+			Step:       "report_" + status,
+			Message:    summaryMsg,
+			CreatedAt:  now,
+		}).Error; err != nil {
+			return err
+		}
+		return tx.First(&updated, "id = ?", updated.ID).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &updated, nil
+}
+
+// HasMarketingAssetInCampaigns checks whether resourceID belongs to any of the
+// specified campaign IDs owned by userID.
+func (r *Repository) HasMarketingAssetInCampaigns(userID string, campaignIDs []string, resourceID string) (bool, error) {
+	if len(campaignIDs) == 0 || strings.TrimSpace(resourceID) == "" {
+		return false, nil
+	}
+	var count int64
+	err := r.db.Model(&model.MarketingAsset{}).
+		Where("user_id = ? AND campaign_id IN ? AND resource_id = ?",
+			strings.TrimSpace(userID), campaignIDs, strings.TrimSpace(resourceID)).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// HasMarketingDraftCover checks whether resourceID is the cover of a specific
+// (campaign_id, platform_key) draft owned by userID.
+func (r *Repository) HasMarketingDraftCover(userID string, campaignID string, platformKey string, resourceID string) (bool, error) {
+	if strings.TrimSpace(campaignID) == "" || strings.TrimSpace(platformKey) == "" || strings.TrimSpace(resourceID) == "" {
+		return false, nil
+	}
+	var count int64
+	err := r.db.Model(&model.MarketingPlatformDraft{}).
+		Where("user_id = ? AND campaign_id = ? AND platform_key = ? AND cover_resource_id = ?",
+			strings.TrimSpace(userID), strings.TrimSpace(campaignID), strings.TrimSpace(platformKey), strings.TrimSpace(resourceID)).
+		Count(&count).Error
+	return count > 0, err
+}

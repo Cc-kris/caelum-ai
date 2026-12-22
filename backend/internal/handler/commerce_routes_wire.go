@@ -54,4 +54,5 @@ func RegisterCaelumCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 	//    - 组 8：管理端电商/抖音/营销扩展配置（/admin/shop/*, /admin/douyin/*, /admin/marketing/*）
 	RegisterDouyinRoutes(api, svc)
 	RegisterMarketingRoutes(api, svc)
+	RegisterMarketingDeviceRoutes(api, svc)
 }
