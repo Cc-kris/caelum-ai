@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Caelum Marketing Assistant · 任务队列</title>
+  <link rel="stylesheet" href="./sidepanel.css" />
+</head>
+<body>
+  <div class="sp-wrap">
+    <header class="sp-head">
+      <div class="sp-brand">
+        <img src="../assets/icon-32.png" alt="Caelum AI" class="sp-logo" width="24" height="24" />
+        <div>
+          <h1>Caelum 发布队列</h1>
+          <p id="sp-status" class="sp-status">检测连接状态中…</p>
+        </div>
+      </div>
+      <button id="sp-sync-btn" type="button" class="btn-small">同步</button>
+    </header>
+
+    <div id="sp-alert" class="sp-alert" hidden role="alert"></div>
+
+    <main id="sp-job-list" class="sp-list">
+      <div class="sp-empty">暂无发布作业，请在 Caelum AI 营销工作台下发任务。</div>
+    </main>
+  </div>
+  <script type="module" src="./sidepanel.js"></script>
+</body>
+</html>
