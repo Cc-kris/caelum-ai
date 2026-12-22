@@ -32,6 +32,12 @@ func main() {
 		log.Fatal(err)
 	}
 	logging.Setup(logConfig)
+	if handled, err := handleCommerceCLI(os.Args[1:]); handled {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
@@ -157,6 +163,7 @@ func run(ctx context.Context) error {
 	}
 	httpServer := &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second}
 	svc.StartWorker()
+	svc.StartCommerceWorkers(ctx)
 	// 启动后回填存量视频的播放副本转码（幂等，无待处理项即退出）。
 	go svc.BackfillPlaybackTranscodes()
 	// 启动后为本地存储中尺寸未知的存量视频补探测宽高（有界、幂等；对象存储视频在短剧投送时按需修复）。
@@ -176,6 +183,7 @@ func run(ctx context.Context) error {
 	}
 
 	status.beginDrain()
+	svc.BeginCommerceDrain()
 	var shutdownFailures []error
 	if serveFailure != nil {
 		shutdownFailures = append(shutdownFailures, serveFailure)
@@ -190,6 +198,9 @@ func run(ctx context.Context) error {
 	defer workerCancel()
 	if err := svc.StopWorker(workerCtx); err != nil {
 		shutdownFailures = append(shutdownFailures, fmt.Errorf("等待后台任务退出：%w", err))
+	}
+	if err := svc.DrainCommerceWorkers(workerCtx); err != nil {
+		shutdownFailures = append(shutdownFailures, fmt.Errorf("等待电商后台任务退出：%w", err))
 	}
 	if err := errors.Join(shutdownFailures...); err != nil {
 		return err
@@ -261,6 +272,9 @@ func cors() (gin.HandlerFunc, error) {
 		return nil, err
 	}
 	return func(c *gin.Context) {
+		if applyMarketingDeviceCORS(c, policy) {
+			return
+		}
 		if isPublicCacheableResourceCORSRequest(c) {
 			// 匿名只读媒体签名接口不依赖 Cookie 鉴权；固定输出 ACAO:* 并省略 Vary: Origin，
 			// 使普通标签加载与带 Origin 的 fetch 共享同一份边缘缓存副本。

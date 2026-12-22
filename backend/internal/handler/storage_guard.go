@@ -51,6 +51,14 @@ var storageReadOnlyExemptRoutes = map[string]struct{}{
 	"/dramas/:id/asset-package":                      {},
 	"/creation-runs/:id/release":                     {},
 	"/creation-runs/:id/heartbeat":                   {},
+	// 电商只读报价、止损取消与导出接口在超容量只读期间仍允许执行。
+	"/shop/quote":                                {},
+	"/shop/detail/export/long-image":             {},
+	"/shop/batch/:batchId/cancel":                {},
+	"/video-replication/projects/:id/runs/quote": {},
+	"/video-replication/runs/:runId/cancel":      {},
+	"/video-replication/analyses/:id/cancel":     {},
+	"/shop/clips/:id/attempts/:attemptId/cancel": {},
 }
 
 func storageReadOnlyExempt(method, fullPath string) bool {
