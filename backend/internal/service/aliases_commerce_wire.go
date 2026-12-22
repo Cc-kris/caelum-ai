@@ -13,3 +13,27 @@ package service
 // Phase 3~5 新增的电商工作流、视频复刻、剧本、成片、抖音热点与营销工作台
 // 请求/响应类型、常量与包级函数统一在本文件追加再导出，避免继续修改
 // 原生 aliases_consts.go 与 aliases_types.go。
+
+import "yingce/backend/internal/app"
+
+// CE-020: 电商画布工作流（120 套官方清单、克隆与用户投稿审核）
+const (
+	ShopWorkflowSourceOfficial      = app.ShopWorkflowSourceOfficial
+	ShopWorkflowSourceSubmission    = app.ShopWorkflowSourceSubmission
+	ShopWorkflowSubmissionPrefix    = app.ShopWorkflowSubmissionPrefix
+	ShopWorkflowReviewActionApprove = app.ShopWorkflowReviewActionApprove
+	ShopWorkflowReviewActionReject  = app.ShopWorkflowReviewActionReject
+	ShopWorkflowReviewActionOffline = app.ShopWorkflowReviewActionOffline
+)
+
+type (
+	ShopWorkflowListFilter        = app.ShopWorkflowListFilter
+	ShopWorkflowItem              = app.ShopWorkflowItem
+	ShopWorkflowCategoryFacet     = app.ShopWorkflowCategoryFacet
+	ShopWorkflowListResult        = app.ShopWorkflowListResult
+	ShopWorkflowCloneResult       = app.ShopWorkflowCloneResult
+	ShopWorkflowSubmitInput       = app.ShopWorkflowSubmitInput
+	AdminShopWorkflowCatalogPatch = app.AdminShopWorkflowCatalogPatch
+	AdminShopWorkflowReviewInput  = app.AdminShopWorkflowReviewInput
+	AdminShopWorkflowOverview     = app.AdminShopWorkflowOverview
+)
