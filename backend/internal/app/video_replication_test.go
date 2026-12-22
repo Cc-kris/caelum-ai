@@ -409,8 +409,8 @@ func TestVideoReplicationVoiceConsentAndAdminSettings(t *testing.T) {
 	if overview.KnowledgeCount == 0 {
 		t.Fatal("expected embedded video knowledge files to be loaded")
 	}
-	if overview.BillingReconcileRoute == "" {
-		t.Fatal("expected billing reconcile route referencing ResolveBillingOrder")
+	if overview.BillingReconcileRoute != "/api/admin/billing-orders/:id/resolve" {
+		t.Fatalf("expected billing reconcile route /api/admin/billing-orders/:id/resolve, got %q", overview.BillingReconcileRoute)
 	}
 
 	// Settings persist to system_settings["commerce_video_agent_settings"].

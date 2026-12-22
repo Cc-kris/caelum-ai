@@ -225,7 +225,7 @@ func (s *Service) AdminVideoAgentOverview(actor *model.User) (*VideoAgentOvervie
 		Settings:              s.loadVideoAgentSettings(),
 		KnowledgeCount:        len(knowledge),
 		BillingReconcileNote:  videoAgentBillingNote,
-		BillingReconcileRoute: "/api/admin/billing/orders/:id/resolve",
+		BillingReconcileRoute: "/api/admin/billing-orders/:id/resolve",
 	}, nil
 }
 

@@ -26,6 +26,7 @@ import {
     type ShopQuoteResult,
 } from "@/services/api/shop-detail";
 import { queryGenerationTask } from "@/services/api/task-center";
+import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 
 import {
@@ -139,6 +140,7 @@ export default function ShopDetailPage() {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
     const userId = useUserStore((state) => state.user?.id || "");
+    const brandName = useAppearanceStore((state) => state.appearance.brandName)?.trim() || "Caelum AI";
     const ecommerceEnabled = useUserStore((state) => state.features.ecommerceEnabled);
     const readOnly = !ecommerceEnabled;
 
@@ -798,7 +800,7 @@ export default function ShopDetailPage() {
                         <div>
                             <span className="shop-detail-eyebrow">
                                 <Layers size={13} />
-                                Caelum AI · 商业主图与详情页工作室
+                                {brandName} · 商业主图与详情页工作室
                             </span>
                             <h1 className="shop-detail-title">商业主图与详情页</h1>
                             <p className="shop-detail-desc">从商品实拍图与卖点调研出发，完成 5~15 屏结构化大纲编排、实时报价整页生成、单屏精修重绘与无缝长图 / ZIP / 分层 PSD 三格式交付。</p>

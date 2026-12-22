@@ -29,6 +29,12 @@
     color: var(--ss-ink);
 }
 
+html.dark .shop-script-page {
+    --ss-danger: #f87171;
+    --ss-warn: #fbbf24;
+    --ss-ok: #4ade80;
+}
+
 /* Header */
 .ss-header {
     display: flex;
