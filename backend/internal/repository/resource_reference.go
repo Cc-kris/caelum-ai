@@ -173,6 +173,12 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 		return snapshot, err
 	}
 	snapshot.Direct = append(snapshot.Direct, dramaReferences...)
+	commerceDirect, commerceDocs, err := r.CommerceResourceReferences(userID, resourceIDs)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Direct = append(snapshot.Direct, commerceDirect...)
+	snapshot.Documents = append(snapshot.Documents, commerceDocs...)
 	logReferences, err := r.APICallLogResourceReferences(userID, resourceIDs)
 	if err != nil {
 		return snapshot, err
