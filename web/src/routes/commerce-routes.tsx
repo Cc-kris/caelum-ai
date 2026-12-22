@@ -58,7 +58,7 @@ export const commerceRouteLoaders = {
     "/shop/hot": () => import("@/pages/shop/hot"),
     "/shop/canvas": () => import("@/pages/shop/canvas"),
     "/shop/works": createPlaceholderLoader("电商作品库", "/shop/works"),
-    "/marketing": createPlaceholderLoader("多平台营销发布工作台", "/marketing", { showSection: true }),
+    "/marketing": () => import("@/pages/marketing"),
 };
 
 const ShopHomePage = preloadableLazy(commerceRouteLoaders["/shop"]);
