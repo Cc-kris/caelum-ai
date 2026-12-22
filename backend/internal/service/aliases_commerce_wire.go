@@ -211,3 +211,35 @@ type (
 	MarketingDeviceJobReportRequest = app.MarketingDeviceJobReportRequest
 	MarketingDeviceJobReportResult  = app.MarketingDeviceJobReportResult
 )
+
+// CE-044: 统一电商作品库聚合、顶栏活跃作业与抖音直发成片包装
+const (
+	ReasonWhisperNotConfigured     = app.ReasonWhisperNotConfigured
+	ReasonWhisperUpstreamError     = app.ReasonWhisperUpstreamError
+	ShopWorkSourceEcommerce        = app.ShopWorkSourceEcommerce
+	ShopWorkSourceImage            = app.ShopWorkSourceImage
+	ShopWorkSourceDetail           = app.ShopWorkSourceDetail
+	ShopWorkSourceBatch            = app.ShopWorkSourceBatch
+	ShopWorkSourceCover            = app.ShopWorkSourceCover
+	ShopWorkSourceVideoReplication = app.ShopWorkSourceVideoReplication
+	ShopWorkSourceClip             = app.ShopWorkSourceClip
+)
+
+type (
+	ShopWorksFilter           = app.ShopWorksFilter
+	ShopWorkItem              = app.ShopWorkItem
+	ShopWorksPage             = app.ShopWorksPage
+	SaveWorksToAssetsRequest  = app.SaveWorksToAssetsRequest
+	SaveWorksToAssetsItem     = app.SaveWorksToAssetsItem
+	SaveWorksToAssetsResult   = app.SaveWorksToAssetsResult
+	ShopActiveTaskItem        = app.ShopActiveTaskItem
+	ShopActiveJobItem         = app.ShopActiveJobItem
+	ShopActiveJobsResult      = app.ShopActiveJobsResult
+	ShopClipResourceInput     = app.ShopClipResourceInput
+	ShopClipProjectInput      = app.ShopClipProjectInput
+	ShopClipProjectDetail     = app.ShopClipProjectDetail
+	ShopClipProjectListResult = app.ShopClipProjectListResult
+	ShopClipTranscribeRequest = app.ShopClipTranscribeRequest
+	ShopClipTranscribeResult  = app.ShopClipTranscribeResult
+	ShopClipRenderConfig      = app.ShopClipRenderConfig
+)

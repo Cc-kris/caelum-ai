@@ -232,6 +232,18 @@ describe("CaelumTopNav", () => {
         assert.equal(normalized[0].progress, 45);
         assert.equal(normalized[1].kind, "smart_clip");
         assert.equal(normalized[1].progress, 100);
+
+        const wrapped = await fetchShopActiveJobs(undefined, async () => ({
+            tasks: [{ id: "t1", status: "running" }],
+            videoReplications: [{ id: "vr1", title: "爆款复刻", status: "running", progress: 50 }],
+            shopClips: [{ id: "sc1", title: "抖音成片", status: "queued", progress: 15 }],
+            totalActive: 3,
+        }));
+        assert.equal(wrapped.length, 2);
+        assert.equal(wrapped[0].kind, "replication");
+        assert.equal(wrapped[0].id, "vr1");
+        assert.equal(wrapped[1].kind, "smart_clip");
+        assert.equal(wrapped[1].id, "sc1");
     });
 
     it("groups active jobs across general, replication, and smart clip sections", () => {
