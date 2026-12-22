@@ -1,0 +1,649 @@
+.shop-canvas-market {
+    --sc-surface: var(--surface);
+    --sc-card-bg: var(--surface-card);
+    --sc-card-hover: var(--surface-card-hover);
+    --sc-chip-bg: var(--surface-hover);
+    --sc-chip-active-bg: var(--control-selected-bg);
+    --sc-chip-active-fg: var(--control-selected-fg);
+    --sc-border: var(--border);
+    --sc-ink: var(--foreground);
+    --sc-ink-secondary: color-mix(in srgb, var(--foreground) 72%, transparent);
+    --sc-ink-muted: color-mix(in srgb, var(--foreground) 54%, transparent);
+    --sc-accent: var(--primary);
+    --sc-accent-fg: var(--primary-foreground);
+    --sc-shadow-hover: 0 18px 36px -22px rgb(0 0 0 / 26%);
+
+    display: flex;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding-bottom: var(--space-12);
+    color: var(--sc-ink);
+}
+
+html.dark .shop-canvas-market {
+    --sc-shadow-hover: 0 22px 44px -22px rgb(0 0 0 / 60%);
+}
+
+/* Header */
+.shop-canvas-hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    overflow: hidden;
+    padding: var(--space-6);
+    border: 1px solid var(--sc-border);
+    border-radius: var(--r-3xl);
+    background:
+        radial-gradient(640px 240px at 8% 0%, color-mix(in srgb, var(--product-accent-blue, #4167bf) 11%, transparent), transparent 65%),
+        radial-gradient(480px 220px at 94% 100%, color-mix(in srgb, var(--product-accent-violet, #6b4fc2) 9%, transparent), transparent 65%), var(--sc-surface);
+}
+
+.shop-canvas-hero-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.shop-canvas-eyebrow {
+    display: inline-flex;
+    width: fit-content;
+    align-items: center;
+    gap: var(--space-1-half);
+    padding: var(--space-1) var(--space-2-half);
+    border: 1px solid var(--sc-border);
+    border-radius: 999px;
+    background: var(--sc-chip-bg);
+    color: var(--sc-ink-secondary);
+    font-size: var(--fs-label);
+    font-weight: 500;
+}
+
+.shop-canvas-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+}
+
+.shop-canvas-title {
+    margin: 0;
+    color: var(--sc-ink);
+    font-size: clamp(22px, 2.5vw, var(--fs-display));
+    font-weight: 700;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+}
+
+.shop-canvas-total-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px var(--space-2-half);
+    border: 1px solid var(--sc-border);
+    border-radius: 999px;
+    background: var(--sc-chip-bg);
+    color: var(--sc-ink-secondary);
+    font-size: var(--fs-caption);
+    font-style: normal;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.shop-canvas-desc {
+    max-width: 62ch;
+    margin: var(--space-2) 0 0;
+    color: var(--sc-ink-secondary);
+    font-size: var(--fs-body);
+    line-height: 1.6;
+}
+
+.shop-canvas-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* View Switch & Filters */
+.shop-canvas-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.shop-canvas-toolbar-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.shop-canvas-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 4px;
+    border: 1px solid var(--sc-border);
+    border-radius: var(--r-xl);
+    background: var(--sc-surface);
+}
+
+.shop-canvas-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    height: 34px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--r-lg);
+    background: transparent;
+    color: var(--sc-ink-secondary);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        color 140ms ease;
+}
+
+.shop-canvas-tab:hover {
+    background: var(--sc-chip-bg);
+    color: var(--sc-ink);
+}
+
+.shop-canvas-tab[aria-selected="true"] {
+    background: var(--sc-chip-active-bg);
+    color: var(--sc-chip-active-fg);
+    font-weight: 600;
+}
+
+.shop-canvas-tab:focus-visible,
+.shop-canvas-cat-pill:focus-visible,
+.shop-canvas-card:focus-visible {
+    outline: 2px solid var(--sc-accent);
+    outline-offset: 2px;
+}
+
+.shop-canvas-search-box {
+    width: min(320px, 100%);
+}
+
+.shop-canvas-categories {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.shop-canvas-cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    height: 32px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--sc-border);
+    border-radius: 999px;
+    background: var(--sc-surface);
+    color: var(--sc-ink-secondary);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+}
+
+.shop-canvas-cat-pill:hover {
+    background: var(--sc-chip-bg);
+    color: var(--sc-ink);
+}
+
+.shop-canvas-cat-pill[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--sc-chip-active-bg);
+    color: var(--sc-chip-active-fg);
+    font-weight: 600;
+}
+
+.shop-canvas-cat-count {
+    font-size: var(--fs-tiny);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.72;
+}
+
+/* Grid & Card */
+.shop-canvas-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+@media (max-width: 1279px) {
+    .shop-canvas-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 959px) {
+    .shop-canvas-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 599px) {
+    .shop-canvas-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.shop-canvas-card {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--sc-border);
+    border-radius: var(--r-2xl);
+    background: var(--sc-card-bg);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        transform 180ms ease,
+        box-shadow 180ms ease,
+        border-color 180ms ease,
+        background-color 180ms ease;
+}
+
+.shop-canvas-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--foreground) 18%, var(--sc-border));
+    background: var(--sc-card-hover);
+    box-shadow: var(--sc-shadow-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shop-canvas-card {
+        transition: none;
+    }
+    .shop-canvas-card:hover {
+        transform: none;
+    }
+    .shop-canvas-card-cover img {
+        transition: none;
+    }
+}
+
+.shop-canvas-card-cover {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    width: 100%;
+    overflow: hidden;
+    background: var(--sc-chip-bg);
+}
+
+.shop-canvas-card-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 240ms ease;
+}
+
+.shop-canvas-card:hover .shop-canvas-card-cover img {
+    transform: scale(1.03);
+}
+
+.shop-canvas-card-placeholder {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--sc-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.shop-canvas-card-badges {
+    position: absolute;
+    inset-inline: var(--space-2-half);
+    top: var(--space-2-half);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    pointer-events: none;
+}
+
+.shop-canvas-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px var(--space-2);
+    border-radius: 999px;
+    background: rgb(15 17 21 / 66%);
+    color: #fff;
+    font-size: var(--fs-tiny);
+    font-weight: 500;
+    backdrop-filter: blur(8px);
+}
+
+.shop-canvas-badge.is-featured {
+    background: color-mix(in srgb, var(--product-accent-orange, #a46524) 92%, #000);
+}
+
+.shop-canvas-card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-3-half, var(--space-3));
+}
+
+.shop-canvas-card-title {
+    margin: 0;
+    color: var(--sc-ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.shop-canvas-card-desc {
+    display: -webkit-box;
+    min-height: 2.8em;
+    margin: 0;
+    overflow: hidden;
+    color: var(--sc-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.45;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.shop-canvas-card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: auto;
+    padding-top: var(--space-2);
+    border-top: 1px solid color-mix(in srgb, var(--sc-border) 70%, transparent);
+    color: var(--sc-ink-muted);
+    font-size: var(--fs-tiny);
+    font-variant-numeric: tabular-nums;
+}
+
+.shop-canvas-card-meta-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2-half);
+}
+
+.shop-canvas-card-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.shop-canvas-pagination {
+    display: flex;
+    justify-content: center;
+    padding-top: var(--space-2);
+}
+
+/* Preview Drawer */
+.shop-canvas-drawer-shell {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    background: var(--surface);
+    color: var(--foreground);
+}
+
+.shop-canvas-drawer-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-5);
+    overflow-y: auto;
+    padding: var(--space-5);
+}
+
+.shop-canvas-drawer-cover {
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--r-2xl);
+    background: var(--surface-hover);
+}
+
+.shop-canvas-drawer-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.shop-canvas-drawer-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1-half);
+}
+
+.shop-canvas-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-hover);
+    color: color-mix(in srgb, var(--foreground) 76%, transparent);
+    font-size: var(--fs-tiny);
+}
+
+.shop-canvas-drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    background: var(--surface-card);
+}
+
+.shop-canvas-drawer-section h3 {
+    margin: 0;
+    color: var(--foreground);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+}
+
+.shop-canvas-drawer-section p {
+    margin: 0;
+    color: color-mix(in srgb, var(--foreground) 76%, transparent);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+}
+
+.shop-canvas-structure-flow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.shop-canvas-structure-node {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: var(--fs-tiny);
+    font-weight: 500;
+}
+
+.shop-canvas-drawer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+/* Submit Modal */
+.shop-canvas-modal-shell {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    color: var(--foreground);
+}
+
+.shop-canvas-modal-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-5) var(--space-6) var(--space-4);
+    border-bottom: 1px solid var(--border);
+}
+
+.shop-canvas-modal-head h2 {
+    margin: 0;
+    color: var(--foreground);
+    font-size: var(--fs-title);
+    font-weight: 600;
+}
+
+.shop-canvas-modal-head p {
+    margin: 0;
+    color: color-mix(in srgb, var(--foreground) 64%, transparent);
+    font-size: var(--fs-caption);
+}
+
+.shop-canvas-modal-body {
+    padding: var(--space-5) var(--space-6);
+    max-height: 70dvh;
+    overflow-y: auto;
+}
+
+.shop-canvas-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-6);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.shop-canvas-preset-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1-half);
+    margin-top: var(--space-2);
+}
+
+.shop-canvas-preset-cat {
+    padding: 2px var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-hover);
+    color: color-mix(in srgb, var(--foreground) 72%, transparent);
+    font-size: var(--fs-tiny);
+    cursor: pointer;
+}
+
+.shop-canvas-preset-cat[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--control-selected-bg);
+    color: var(--control-selected-fg);
+}
+
+/* My Submissions */
+.shop-canvas-sub-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.shop-canvas-sub-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--r-2xl);
+    background: var(--surface-card);
+}
+
+.shop-canvas-sub-main {
+    display: flex;
+    flex: 1;
+    min-width: min(260px, 100%);
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.shop-canvas-sub-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.shop-canvas-sub-title {
+    margin: 0;
+    color: var(--foreground);
+    font-size: var(--fs-body);
+    font-weight: 600;
+}
+
+.shop-canvas-sub-desc {
+    margin: 0;
+    color: color-mix(in srgb, var(--foreground) 70%, transparent);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.shop-canvas-sub-note {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-lg);
+    border: 1px solid color-mix(in srgb, var(--destructive) 30%, var(--border));
+    background: color-mix(in srgb, var(--destructive) 8%, transparent);
+    color: var(--foreground);
+    font-size: var(--fs-caption);
+}
+
+.shop-canvas-sub-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    color: color-mix(in srgb, var(--foreground) 54%, transparent);
+    font-size: var(--fs-tiny);
+    font-variant-numeric: tabular-nums;
+}
+
+.shop-canvas-sub-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
