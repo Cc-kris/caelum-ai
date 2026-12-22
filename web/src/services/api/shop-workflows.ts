@@ -153,6 +153,40 @@ export function listMyShopWorkflowSubmissions(signal?: AbortSignal) {
     return http.get<{ items: ShopWorkflowSubmission[] }>("/shop/workflows/my-submissions", { signal });
 }
 
+export type ShopWorkflowReviewAction = "approve" | "reject" | "offline";
+
+export interface AdminShopWorkflowCatalogPatch {
+    enabled?: boolean;
+    featured?: boolean;
+    sortOrder?: number;
+    overrideCategory?: string;
+}
+
+export interface AdminShopWorkflowReviewInput {
+    action: ShopWorkflowReviewAction;
+    reviewNote?: string;
+}
+
+export interface AdminShopWorkflowOverview {
+    catalog: ShopWorkflowItem[];
+    submissions: ShopWorkflowSubmission[];
+    categories: ShopWorkflowCategoryFacet[];
+    total: number;
+    pending: number;
+}
+
 export function getShopWorkflowSubmission(id: string, signal?: AbortSignal) {
     return http.get<ShopWorkflowSubmission>(`/shop/workflows/submissions/${encodeURIComponent(id)}`, { signal });
+}
+
+export function getAdminShopWorkflows(signal?: AbortSignal) {
+    return http.get<AdminShopWorkflowOverview>("/admin/shop/workflows", { signal });
+}
+
+export function patchAdminShopWorkflowCatalog(key: string, body: AdminShopWorkflowCatalogPatch) {
+    return http.patch<ShopWorkflowItem>(`/admin/shop/workflows/catalog/${encodeURIComponent(key)}`, body);
+}
+
+export function reviewAdminShopWorkflowSubmission(id: string, body: AdminShopWorkflowReviewInput) {
+    return http.post<ShopWorkflowSubmission>(`/admin/shop/workflows/submissions/${encodeURIComponent(id)}/review`, body);
 }
