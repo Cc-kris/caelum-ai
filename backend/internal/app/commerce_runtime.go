@@ -60,6 +60,7 @@ type commerceState struct {
 	videoAnalysisSem chan struct{}
 	clipRenderSem    chan struct{}
 	dispatchWakeCh   chan struct{}
+	clipWakeCh       chan struct{}
 	activeCancels    map[string]context.CancelFunc
 	activeJobsWg     sync.WaitGroup
 	healthMu         sync.RWMutex
@@ -104,6 +105,7 @@ func (s *Service) initCommerceServices() {
 	s.commerce.videoAnalysisSem = make(chan struct{}, videoConc)
 	s.commerce.clipRenderSem = make(chan struct{}, clipConc)
 	s.commerce.dispatchWakeCh = make(chan struct{}, 1)
+	s.commerce.clipWakeCh = make(chan struct{}, 1)
 	s.commerce.activeCancels = make(map[string]context.CancelFunc)
 	s.commerce.douyinSyncBusy = make(map[string]bool)
 	s.commerce.initialized = true
@@ -119,6 +121,7 @@ func (s *Service) startCommerceWorkers(ctx context.Context) {
 	}
 	s.startCommerceDispatchWorker(ctx)
 	s.startVideoReplicationWorker(ctx)
+	s.startShopClipWorker(ctx)
 	s.startDouyinSyncWorker(ctx)
 	s.startMarketingScheduleWorker(ctx)
 }

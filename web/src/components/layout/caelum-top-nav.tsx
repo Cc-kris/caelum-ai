@@ -87,9 +87,12 @@ type ShopActiveJobsResponse =
     | {
           jobs?: unknown[];
           items?: unknown[];
+          tasks?: unknown[];
           replication?: unknown[];
           smartClip?: unknown[];
           videoReplication?: unknown[];
+          videoReplications?: unknown[];
+          shopClips?: unknown[];
       };
 
 export function buildResourceToolItems(features: CommerceFeatureFlags, canUseSkills: boolean, labels: Partial<TopNavLabels> = {}): TopNavLinkItem[] {
@@ -164,11 +167,10 @@ function normalizeShopActiveJobs(payload: unknown): ShopActiveJob[] {
     if (Array.isArray(data.items)) {
         collected.push(...data.items.map((item) => normalizeShopJobRecord(item)).filter((item): item is ShopActiveJob => item !== null));
     }
-    const replicationList = Array.isArray(data.videoReplication) ? data.videoReplication : Array.isArray(data.replication) ? data.replication : [];
+    const replicationList = Array.isArray(data.videoReplications) ? data.videoReplications : Array.isArray(data.videoReplication) ? data.videoReplication : Array.isArray(data.replication) ? data.replication : [];
     collected.push(...replicationList.map((item) => normalizeShopJobRecord(item, "replication")).filter((item): item is ShopActiveJob => item !== null));
-    if (Array.isArray(data.smartClip)) {
-        collected.push(...data.smartClip.map((item) => normalizeShopJobRecord(item, "smart_clip")).filter((item): item is ShopActiveJob => item !== null));
-    }
+    const clipList = Array.isArray(data.shopClips) ? data.shopClips : Array.isArray(data.smartClip) ? data.smartClip : [];
+    collected.push(...clipList.map((item) => normalizeShopJobRecord(item, "smart_clip")).filter((item): item is ShopActiveJob => item !== null));
     return collected;
 }
 
