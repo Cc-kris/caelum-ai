@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { Suspense, type ComponentType, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { useNavigate, useParams, type RouteObject } from "react-router";
 
 import { RequireAuth } from "@/components/auth/require-auth";
@@ -42,11 +42,6 @@ export function CommerceRoutePlaceholder({ title, path, description, showSection
     );
 }
 
-function createPlaceholderLoader(title: string, path: string, options?: { showSection?: boolean }): () => Promise<{ default: ComponentType }> {
-    const PlaceholderPage: ComponentType = () => <CommerceRoutePlaceholder title={title} path={path} showSection={options?.showSection} />;
-    return () => Promise.resolve({ default: PlaceholderPage });
-}
-
 export const commerceRouteLoaders = {
     "/shop": () => import("@/pages/shop/home"),
     "/shop/image": () => import("@/pages/shop/image"),
@@ -57,7 +52,7 @@ export const commerceRouteLoaders = {
     "/shop/script": () => import("@/pages/shop/script"),
     "/shop/hot": () => import("@/pages/shop/hot"),
     "/shop/canvas": () => import("@/pages/shop/canvas"),
-    "/shop/works": createPlaceholderLoader("电商作品库", "/shop/works"),
+    "/shop/works": () => import("@/pages/shop/works"),
     "/marketing": () => import("@/pages/marketing"),
 };
 
