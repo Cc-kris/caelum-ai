@@ -65,6 +65,9 @@ type commerceState struct {
 	healthMu         sync.RWMutex
 	healthProbe      CommerceEnvHealth
 	tempDir          string
+	douyinSkipLogged atomic.Bool
+	douyinSyncMu     sync.Mutex
+	douyinSyncBusy   map[string]bool
 }
 
 func envClampedInt(key string, fallback int, minVal int, maxVal int) int {
@@ -101,6 +104,7 @@ func (s *Service) initCommerceServices() {
 	s.commerce.clipRenderSem = make(chan struct{}, clipConc)
 	s.commerce.dispatchWakeCh = make(chan struct{}, 1)
 	s.commerce.activeCancels = make(map[string]context.CancelFunc)
+	s.commerce.douyinSyncBusy = make(map[string]bool)
 	s.commerce.initialized = true
 }
 
@@ -113,6 +117,7 @@ func (s *Service) startCommerceWorkers(ctx context.Context) {
 		slog.Warn("commerce runtime bootstrap failed", "error", err)
 	}
 	s.startCommerceDispatchWorker(ctx)
+	s.startDouyinSyncWorker(ctx)
 }
 
 func (s *Service) StartCommerceWorkers(ctx context.Context) { s.startCommerceWorkers(ctx) }
