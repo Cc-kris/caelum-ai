@@ -67,8 +67,15 @@ RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:22.19-alpine
 
-# ffmpeg/ffprobe：短剧抽取剧情段视频最后一帧、时间线合成成片与视频播放转码。
-RUN apk add --no-cache ca-certificates tzdata wget ffmpeg postgresql17-client \
+# ffmpeg/ffprobe：短剧抽取剧情段视频最后一帧、时间线合成成片与视频播放转码；
+# chromium/python3/font-noto-cjk/tesseract-ocr：电商渲染、脚本与 OCR 工具链。
+RUN apk add --no-cache \
+      ca-certificates tzdata wget ffmpeg postgresql17-client \
+      chromium python3 fontconfig font-noto-cjk \
+      tesseract-ocr tesseract-ocr-data-chi_sim tesseract-ocr-data-eng \
+    && if [ ! -x /usr/bin/chromium-browser ] && [ -x /usr/bin/chromium ]; then ln -s /usr/bin/chromium /usr/bin/chromium-browser; fi \
+    && test -x /usr/bin/chromium-browser \
+    && fc-cache -fv \
     && addgroup -S app \
     && adduser -S app -G app
 
@@ -76,6 +83,9 @@ WORKDIR /app
 ENV GIN_MODE=release
 ENV CANVAS_BACKEND_ADDR=:8080
 ENV CANVAS_BACKEND_DATA_DIR=/data
+ENV CHROME_BIN=/usr/bin/chromium-browser \
+    CANVAS_CHROMIUM_PATH=/usr/bin/chromium-browser \
+    TESSDATA_PREFIX=/usr/share/tessdata
 
 RUN mkdir -p /data && chown -R app:app /data
 COPY --from=backend-build /out/yingce-backend /usr/local/bin/yingce-backend
