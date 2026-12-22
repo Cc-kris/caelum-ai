@@ -152,3 +152,24 @@ type (
 	AdminMarketingDeviceListResult = app.AdminMarketingDeviceListResult
 	MarketingScheduleTickStats     = app.MarketingScheduleTickStats
 )
+
+// CE-026: 浏览器扩展设备配对与发布作业执行 API
+const (
+	MaxActiveDevicesPerUser = app.MaxActiveDevicesPerUser
+	PairingCodeTTL          = app.PairingCodeTTL
+	DeviceTokenTTL          = app.DeviceTokenTTL
+)
+
+type (
+	MarketingPairingCodeResult      = app.MarketingPairingCodeResult
+	MarketingDevicePairRequest      = app.MarketingDevicePairRequest
+	MarketingDevicePairResult       = app.MarketingDevicePairResult
+	MarketingDeviceJobView          = app.MarketingDeviceJobView
+	MarketingDevicePollResult       = app.MarketingDevicePollResult
+	MarketingDeviceJobClaimResult   = app.MarketingDeviceJobClaimResult
+	MarketingDeviceJobAckRequest    = app.MarketingDeviceJobAckRequest
+	MarketingDeviceJobAckResult     = app.MarketingDeviceJobAckResult
+	MarketingDeviceJobReportLog     = app.MarketingDeviceJobReportLog
+	MarketingDeviceJobReportRequest = app.MarketingDeviceJobReportRequest
+	MarketingDeviceJobReportResult  = app.MarketingDeviceJobReportResult
+)
