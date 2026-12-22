@@ -4,14 +4,16 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-// PoseLibraryFilter 是姿势库列表的筛选条件。VisibleOnly 只返回已启用且图片已同步的条目。
+// PoseLibraryFilter 是姿势/服装库列表的筛选条件。VisibleOnly 只返回已启用且图片已同步的条目。
 type PoseLibraryFilter struct {
+	Library     string
 	Keyword     string
 	SourceKey   string
 	System      string
@@ -42,8 +44,16 @@ type PoseLibrarySystemSummary struct {
 
 const poseLibraryBatchSize = 400
 
+func normalizePoseLibrary(raw string) string {
+	if lib := strings.TrimSpace(strings.ToLower(raw)); lib != "" {
+		return lib
+	}
+	return "pose"
+}
+
 func (r *Repository) poseLibraryQuery(filter PoseLibraryFilter) *gorm.DB {
-	query := r.db.Model(&model.PoseLibraryItem{})
+	// library 作为复合索引 idx_pose_library_items_visible_lib (library, enabled, status, system) 的前导列。
+	query := r.db.Model(&model.PoseLibraryItem{}).Where("library = ?", normalizePoseLibrary(filter.Library))
 	if filter.VisibleOnly {
 		query = query.Where("enabled = ? AND status = ?", true, model.PoseLibraryStatusReady)
 	}
@@ -68,16 +78,29 @@ func (r *Repository) poseLibraryQuery(filter PoseLibraryFilter) *gorm.DB {
 	return query
 }
 
-func (r *Repository) UpsertPoseLibrarySource(source *model.PoseLibrarySource) error {
-	return r.db.Clauses(clause.OnConflict{
+func upsertPoseLibrarySource(tx *gorm.DB, source *model.PoseLibrarySource) error {
+	source.Library = normalizePoseLibrary(source.Library)
+	var existing model.PoseLibrarySource
+	txRes := tx.Select("key", "library").Where("key = ?", source.Key).Limit(1).Find(&existing)
+	if txRes.Error != nil {
+		return txRes.Error
+	}
+	if txRes.RowsAffected > 0 && existing.Library != "" && existing.Library != source.Library {
+		return kernel.BadAuthRequest("该来源标识已被其他图库占用")
+	}
+	return tx.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"name", "attribution", "homepage", "base_url", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"library", "name", "attribution", "homepage", "base_url", "updated_at"}),
 	}).Create(source).Error
 }
 
-func (r *Repository) PoseLibrarySources() ([]model.PoseLibrarySource, error) {
+func (r *Repository) UpsertPoseLibrarySource(source *model.PoseLibrarySource) error {
+	return upsertPoseLibrarySource(r.db, source)
+}
+
+func (r *Repository) PoseLibrarySources(library string) ([]model.PoseLibrarySource, error) {
 	sources := []model.PoseLibrarySource{}
-	err := r.db.Order("created_at asc, key asc").Find(&sources).Error
+	err := r.db.Where("library = ?", normalizePoseLibrary(library)).Order("created_at asc, key asc").Find(&sources).Error
 	return sources, err
 }
 
@@ -100,10 +123,7 @@ func (r *Repository) PoseLibraryItemsByExternalKeys(sourceKey string, keys []str
 // SavePoseLibraryImport 在一个事务里写入来源、新增条目和元数据更新，导入要么整体生效要么不生效。
 func (r *Repository) SavePoseLibraryImport(source *model.PoseLibrarySource, created []model.PoseLibraryItem, updated []model.PoseLibraryItem) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "key"}},
-			DoUpdates: clause.AssignmentColumns([]string{"name", "attribution", "homepage", "base_url", "updated_at"}),
-		}).Create(source).Error; err != nil {
+		if err := upsertPoseLibrarySource(tx, source); err != nil {
 			return err
 		}
 		if len(created) > 0 {
@@ -151,10 +171,14 @@ func (r *Repository) UpdatePoseLibraryItem(id string, fields map[string]any) (in
 	return result.RowsAffected, result.Error
 }
 
-// PoseLibraryItemsForSync 返回等待下载图片的条目；只有带远程地址的条目才需要同步。
-func (r *Repository) PoseLibraryItemsForSync(limit int) ([]model.PoseLibraryItem, error) {
+// PoseLibraryItemsForSync 返回指定图库下等待下载图片的条目；只有带远程地址的条目才需要同步。
+func (r *Repository) PoseLibraryItemsForSync(library string, sourceKey string, limit int) ([]model.PoseLibraryItem, error) {
 	var items []model.PoseLibraryItem
-	err := r.db.Where("status = ? AND remote_image <> ''", model.PoseLibraryStatusPending).Order("sort_order asc, id asc").Limit(limit).Find(&items).Error
+	query := r.db.Where("library = ? AND status = ? AND remote_image <> ''", normalizePoseLibrary(library), model.PoseLibraryStatusPending)
+	if sourceKey = strings.TrimSpace(sourceKey); sourceKey != "" {
+		query = query.Where("source_key = ?", sourceKey)
+	}
+	err := query.Order("sort_order asc, id asc").Limit(limit).Find(&items).Error
 	return items, err
 }
 
@@ -176,9 +200,12 @@ func (r *Repository) RequeuePoseLibraryItems(ids []string) (int64, error) {
 	return affected, err
 }
 
-func (r *Repository) RequeueFailedPoseLibraryItems() (int64, error) {
-	result := r.db.Model(&model.PoseLibraryItem{}).Where("status = ? AND remote_image <> ''", model.PoseLibraryStatusFailed).
-		Updates(map[string]any{"status": model.PoseLibraryStatusPending, "error": "", "updated_at": time.Now()})
+func (r *Repository) RequeueFailedPoseLibraryItems(library string, sourceKey string) (int64, error) {
+	query := r.db.Model(&model.PoseLibraryItem{}).Where("library = ? AND status = ? AND remote_image <> ''", normalizePoseLibrary(library), model.PoseLibraryStatusFailed)
+	if sourceKey = strings.TrimSpace(sourceKey); sourceKey != "" {
+		query = query.Where("source_key = ?", sourceKey)
+	}
+	result := query.Updates(map[string]any{"status": model.PoseLibraryStatusPending, "error": "", "updated_at": time.Now()})
 	return result.RowsAffected, result.Error
 }
 
@@ -227,15 +254,18 @@ func (r *Repository) AdminPoseLibraryItems(filter PoseLibraryFilter, limit int, 
 	return items, total, err
 }
 
-func (r *Repository) PoseLibraryStatusCounts() ([]PoseLibraryStatusCount, error) {
+func (r *Repository) PoseLibraryStatusCounts(library string) ([]PoseLibraryStatusCount, error) {
 	var rows []PoseLibraryStatusCount
-	err := r.db.Model(&model.PoseLibraryItem{}).Select("status, enabled, COUNT(*) AS count").Group("status, enabled").Scan(&rows).Error
+	err := r.db.Model(&model.PoseLibraryItem{}).
+		Where("library = ?", normalizePoseLibrary(library)).
+		Select("status, enabled, COUNT(*) AS count").Group("status, enabled").Scan(&rows).Error
 	return rows, err
 }
 
-func (r *Repository) PoseLibrarySystemSummaries() ([]PoseLibrarySystemSummary, error) {
+func (r *Repository) PoseLibrarySystemSummaries(library string) ([]PoseLibrarySystemSummary, error) {
 	rows := []PoseLibrarySystemSummary{}
 	err := r.db.Model(&model.PoseLibraryItem{}).
+		Where("library = ?", normalizePoseLibrary(library)).
 		Select("source_key, system, COUNT(*) AS total, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS ready, SUM(CASE WHEN enabled THEN 1 ELSE 0 END) AS enabled", model.PoseLibraryStatusReady).
 		Group("source_key, system").Order("MIN(sort_order) asc").Scan(&rows).Error
 	return rows, err
@@ -268,12 +298,12 @@ func (r *Repository) PoseLibraryGroupPage(filter PoseLibraryFilter, limit int, o
 	return keys, total, nil
 }
 
-func (r *Repository) PoseLibraryVisibleItemsByGroups(groupKeys []string) ([]model.PoseLibraryItem, error) {
+func (r *Repository) PoseLibraryVisibleItemsByGroups(library string, groupKeys []string) ([]model.PoseLibraryItem, error) {
 	var items []model.PoseLibraryItem
 	if len(groupKeys) == 0 {
 		return items, nil
 	}
-	err := r.poseLibraryQuery(PoseLibraryFilter{VisibleOnly: true}).Where("group_key IN ?", groupKeys).Order("sort_order asc, id asc").Find(&items).Error
+	err := r.poseLibraryQuery(PoseLibraryFilter{Library: library, VisibleOnly: true}).Where("group_key IN ?", groupKeys).Order("sort_order asc, id asc").Find(&items).Error
 	return items, err
 }
 

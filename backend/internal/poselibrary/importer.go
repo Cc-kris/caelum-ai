@@ -16,8 +16,9 @@ import (
 	"yingce/backend/internal/outbound"
 )
 
-// ImportRequest 是一次姿势包导入。Systems 必须显式列出要导入的体系，避免误导入整包。
+// ImportRequest 是一次姿势或服装包导入。Systems 必须显式列出要导入的体系，避免误导入整包。
 type ImportRequest struct {
+	Library string
 	Data    []byte
 	BaseURL string
 	Systems []string
@@ -133,8 +134,8 @@ func parseImportPack(data []byte) (*importPack, error) {
 			return nil, kernel.BadAuthRequest(fmt.Sprintf("姿势包须声明 format=%q、version=1", PackFormat))
 		}
 		key := strings.TrimSpace(raw.Source.Key)
-		if !validSourceKey(key) || key == SourceCustom {
-			return nil, kernel.BadAuthRequest("姿势包 source.key 只能使用 2–64 位小写字母、数字、- 或 _，且不能为 custom")
+		if !validSourceKey(key) || key == SourceCustom || key == SourceCustomGarment {
+			return nil, kernel.BadAuthRequest("姿势包 source.key 只能使用 2–64 位小写字母、数字、- 或 _，且不能为 custom 或 custom-garment")
 		}
 		name := clip(raw.Source.Name, 120)
 		if name == "" {
@@ -272,9 +273,13 @@ func resolveRemote(base *url.URL, ref string) (string, error) {
 	return base.ResolveReference(parsed).String(), nil
 }
 
-// Import 解析并写入姿势包：新条目进入待同步，已有条目只更新元数据，已同步的图片保持不动。
+// Import 解析并写入姿势或服装包：新条目进入待同步，已有条目只更新元数据，已同步的图片保持不动。
 func (s *Service) Import(actor *model.User, req ImportRequest) (*ImportResult, error) {
 	if err := s.admin.RequireAdmin(actor); err != nil {
+		return nil, err
+	}
+	library, err := NormalizeLibrary(req.Library)
+	if err != nil {
 		return nil, err
 	}
 	if int64(len(req.Data)) > MaxImportBytes {
@@ -405,7 +410,11 @@ func (s *Service) Import(actor *model.User, req ImportRequest) (*ImportResult, e
 		entry := item.entry
 		record, found := existing[entry.key]
 		if !found {
-			record = model.PoseLibraryItem{ID: kernel.NewID(), SourceKey: pack.source.Key, ExternalKey: entry.key, Enabled: true, Status: model.PoseLibraryStatusPending, CreatedBy: actor.ID, CreatedAt: now}
+			record = model.PoseLibraryItem{ID: kernel.NewID(), Library: library, SourceKey: pack.source.Key, ExternalKey: entry.key, Enabled: true, Status: model.PoseLibraryStatusPending, CreatedBy: actor.ID, CreatedAt: now}
+		} else if record.Library != "" && record.Library != library {
+			return nil, kernel.BadAuthRequest("该来源标识已被其他图库占用")
+		} else if record.Library == "" {
+			record.Library = library
 		}
 		record.GroupKey = pack.source.Key + ":" + entry.group
 		record.Code = entry.code
@@ -430,6 +439,7 @@ func (s *Service) Import(actor *model.User, req ImportRequest) (*ImportResult, e
 		}
 	}
 	source := pack.source
+	source.Library = library
 	source.CreatedBy = actor.ID
 	source.CreatedAt = now
 	source.UpdatedAt = now
@@ -439,7 +449,7 @@ func (s *Service) Import(actor *model.User, req ImportRequest) (*ImportResult, e
 	result.Source = source
 	result.Created = len(created)
 	result.Updated = len(updated)
-	if err := s.admin.AppendAudit(actor, "pose_library.import", "pose_library_source", source.Key, fmt.Sprintf("导入姿势库 %s：新增 %d，更新 %d", source.Name, result.Created, result.Updated), map[string]any{"created": result.Created, "updated": result.Updated, "skipped": result.Skipped, "systems": req.Systems}); err != nil {
+	if err := s.admin.AppendAudit(actor, "pose_library.import", "pose_library_source", source.Key, fmt.Sprintf("导入%s库 %s：新增 %d，更新 %d", libraryLabel(library), source.Name, result.Created, result.Updated), map[string]any{"library": library, "created": result.Created, "updated": result.Updated, "skipped": result.Skipped, "systems": req.Systems}); err != nil {
 		return nil, err
 	}
 	return result, nil

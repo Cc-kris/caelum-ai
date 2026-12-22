@@ -8,11 +8,17 @@ import (
 )
 
 const (
+	PoseLibraryKindPose       = poselibrary.LibraryPose
+	PoseLibraryKindGarment    = poselibrary.LibraryGarment
 	PoseLibraryMaxImportBytes = poselibrary.MaxImportBytes
 	PoseLibraryMaxImageBytes  = poselibrary.MaxImageBytes
 	PoseLibraryFileThumb      = poselibrary.FileThumb
 	PoseLibraryFileImage      = poselibrary.FileImage
 )
+
+func NormalizePoseLibrary(raw string) (string, error) {
+	return poselibrary.NormalizeLibrary(raw)
+}
 
 type (
 	PoseLibraryCatalogQuery      = poselibrary.CatalogQuery
@@ -32,9 +38,10 @@ type (
 	PoseLibraryCreateItemRequest = poselibrary.CreateItemRequest
 )
 
-// PoseLibraryUseResult 是一张选用后复制到当前用户名下的姿势图。
+// PoseLibraryUseResult 是一张选用后复制到当前用户名下的姿势或服装图。
 type PoseLibraryUseResult struct {
 	ItemID   string          `json:"itemId"`
+	Library  string          `json:"library"`
 	Name     string          `json:"name"`
 	Angle    string          `json:"angle"`
 	Category string          `json:"category"`
@@ -93,7 +100,11 @@ func (s *Service) UsePoseLibraryItems(actor *model.User, ids []string) ([]PoseLi
 		if err != nil {
 			return nil, err
 		}
-		results = append(results, PoseLibraryUseResult{ItemID: source.Item.ID, Name: source.Item.Name, Angle: source.Item.Angle, Category: source.Item.Category, Resource: resource})
+		lib := source.Item.Library
+		if lib == "" {
+			lib = poselibrary.LibraryPose
+		}
+		results = append(results, PoseLibraryUseResult{ItemID: source.Item.ID, Library: lib, Name: source.Item.Name, Angle: source.Item.Angle, Category: source.Item.Category, Resource: resource})
 	}
 	return results, nil
 }
