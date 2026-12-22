@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { Button, Checkbox, Typography } from "antd";
-import { ArrowDownToLine, Clapperboard, Image as ImageIcon, RotateCcw, Trash2 } from "lucide-react";
+import { Button, Checkbox, Input, Typography } from "antd";
+import { AlertCircle, ArrowDownToLine, Clapperboard, Columns2, Image as ImageIcon, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import type { GenerationTask } from "@/services/api/task-center";
-import type { EcommerceDraft, EcommercePlan, EcommercePlanImage } from "@/services/api/ecommerce";
+import type { EcommerceDraft, EcommercePlan, EcommercePlanImage, EcommercePlanImageCandidate } from "@/services/api/ecommerce";
 import type { AiConfig } from "@/stores/use-config-store";
 import { parseBackendGenerationResult } from "@/services/api/generation-task";
 import { resolveResourceVariantUrl, resourceIdFromStorageKey } from "@/services/api/resources";
@@ -52,6 +52,8 @@ export function EcommerceOutputGallery({
     preparedDownload,
     progress,
     onMakeVideo,
+    readOnly = false,
+    imageCandidates = {},
 }: {
     config: AiConfig;
     draft: EcommerceDraft;
@@ -85,6 +87,10 @@ export function EcommerceOutputGallery({
     progress?: ReactNode;
     /** 开放商品视频时：把这张图带到视频生成做首帧。 */
     onMakeVideo?: (resourceId: string) => void;
+    /** 只读模式（例如 ecommerceEnabled=false）：保留浏览与下载，禁用重绘/编辑/删除/重试。 */
+    readOnly?: boolean;
+    /** 会话内单张重绘记录的候选版本历史，用于切换与并排对比。 */
+    imageCandidates?: Record<string, EcommercePlanImageCandidate[]>;
 }) {
     const [preview, setPreview] = useState<OutputImage | null>(null);
     const [editing, setEditing] = useState<string | null>(null);
@@ -125,6 +131,7 @@ export function EcommerceOutputGallery({
             onEdit={() => setEditing(image.id)}
             onRemove={() => void onRemove(image)}
             onMakeVideo={onMakeVideo}
+            readOnly={readOnly}
         />
     );
     const current = (plan?.images || []).map((image, index) => ({ image, index })).filter(({ image }) => visible(image, generationPending));
@@ -207,38 +214,32 @@ export function EcommerceOutputGallery({
                     </div>
                 )}
             </div>
-            {preview ? (
-                <AppModal open onCancel={() => setPreview(null)} footer={null} width="min(1120px, calc(100vw - 32px))" title={`${String(preview.index + 1).padStart(2, "0")} · ${labelOf(imageTypes, preview.image.imageType)}`}>
-                    <div className="commerce-output-preview">
-                        <CommerceResultImage ratio={commerceCanvasAspect(preview.image.ratio)} src={preview.src || ""} alt={`第 ${preview.index + 1} 张商品图片预览`} />
-                        <section>
-                            {preview.image.copy ? <p>{preview.image.copy}</p> : null}
-                            <Typography.Text type="secondary">{preview.image.prompt}</Typography.Text>
-                            <dl>
-                                <div>
-                                    <dt>用途</dt>
-                                    <dd>{labelOf(imageTypes, preview.image.imageType)}</dd>
-                                </div>
-                                <div>
-                                    <dt>模型</dt>
-                                    <dd>{preview.image.imageModel}</dd>
-                                </div>
-                                <div>
-                                    <dt>尺寸</dt>
-                                    <dd>
-                                        {preview.image.ratio} · {preview.image.resolution}
-                                    </dd>
-                                </div>
-                            </dl>
-                            {preview.assetId ? (
-                                <Button type="primary" icon={<ArrowDownToLine size={14} />} onClick={() => onDownload({ image: preview.image, index: preview.index, assetId: preview.assetId!, resourceId: preview.resourceId })}>
-                                    下载原图
-                                </Button>
-                            ) : null}
-                        </section>
-                    </div>
-                </AppModal>
-            ) : null}
+            {preview
+                ? (() => {
+                      const liveImage = images.find((item) => item.id === preview.image.id) || preview.image;
+                      const liveTask = liveImage.taskId ? tasks[liveImage.taskId] : preview.task;
+                      const liveSrc = outputSource(liveImage, tasks) || preview.src || "";
+                      const liveAssetId = (liveImage.taskId ? imageResultAsset(tasks[liveImage.taskId]) : undefined) || preview.assetId;
+                      const liveResourceId = resourceFor(liveImage, tasks) || preview.resourceId;
+                      const candidates = buildImageCandidates(liveImage, liveTask, liveSrc, imageCandidates[liveImage.id]);
+                      return (
+                          <OutputPreviewModal
+                              image={liveImage}
+                              index={preview.index}
+                              task={liveTask}
+                              src={liveSrc}
+                              assetId={liveAssetId}
+                              resourceId={liveResourceId}
+                              candidates={candidates}
+                              readOnly={readOnly}
+                              onClose={() => setPreview(null)}
+                              onDownload={onDownload}
+                              onRegenerate={onRegenerate}
+                              onRetry={onRetry}
+                          />
+                      );
+                  })()
+                : null}
             {editing
                 ? (() => {
                       const image = images.find((item) => item.id === editing);
@@ -252,6 +253,201 @@ export function EcommerceOutputGallery({
                 : null}
         </section>
     );
+}
+
+function OutputPreviewModal({
+    image,
+    index,
+    task,
+    src,
+    assetId,
+    resourceId,
+    candidates,
+    readOnly,
+    onClose,
+    onDownload,
+    onRegenerate,
+    onRetry,
+}: {
+    image: EcommercePlanImage;
+    index: number;
+    task?: GenerationTask;
+    src: string;
+    assetId?: string;
+    resourceId?: string;
+    candidates: EcommercePlanImageCandidate[];
+    readOnly: boolean;
+    onClose: () => void;
+    onDownload: (item: EcommerceExportItem) => void;
+    onRegenerate: (image: EcommercePlanImage) => Promise<void>;
+    onRetry: (image: EcommercePlanImage) => void;
+}) {
+    const [activeIndex, setActiveIndex] = useState(Math.max(0, candidates.length - 1));
+    const [compareMode, setCompareMode] = useState(false);
+    const [copyDraft, setCopyDraft] = useState(image.copy || "");
+    const [repaintNote, setRepaintNote] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [repaintError, setRepaintError] = useState("");
+
+    const safeActive = Math.min(activeIndex, Math.max(0, candidates.length - 1));
+    const activeCandidate = candidates[safeActive];
+    const compareCandidate = candidates.length > 1 ? candidates[safeActive === 0 ? 1 : 0] : undefined;
+    const displaySrc = activeCandidate?.src || src;
+    const taskFailed = Boolean(task && ["failed", "cancelled"].includes(task.status));
+
+    const submitRepaint = async () => {
+        if (readOnly || submitting) return;
+        const instruction = repaintNote.trim();
+        const copyChanged = copyDraft.trim() !== (image.copy || "").trim();
+        if (!instruction && !copyChanged) {
+            setRepaintError("请修改文案或填写局部重绘说明后再提交。");
+            return;
+        }
+        setSubmitting(true);
+        setRepaintError("");
+        try {
+            const nextPrompt = [image.prompt, copyChanged ? `更新后的成品文案：${copyDraft.trim()}` : "", instruction ? `局部重绘/修改要求（优先于原方案）：${instruction}` : ""].filter(Boolean).join("\n\n");
+            await onRegenerate({
+                ...image,
+                copy: copyDraft.trim(),
+                manualPrompt: true,
+                prompt: nextPrompt,
+            });
+            setRepaintNote("");
+        } catch (cause) {
+            setRepaintError(cause instanceof Error ? cause.message : "单张局部重绘失败，请重试");
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <AppModal open onCancel={onClose} footer={null} width="min(1160px, calc(100vw - 32px))" title={`${String(index + 1).padStart(2, "0")} · ${labelOf(imageTypes, image.imageType)}`}>
+            <div className="commerce-output-preview">
+                <div className="commerce-output-preview-stage">
+                    {candidates.length > 1 ? (
+                        <div className="commerce-output-version-bar" role="group" aria-label="候选版本切换">
+                            <div className="commerce-output-version-tabs">
+                                {candidates.map((candidate, idx) => (
+                                    <button key={candidate.id} type="button" aria-pressed={idx === safeActive} onClick={() => setActiveIndex(idx)}>
+                                        v{idx + 1}
+                                        {idx === candidates.length - 1 ? " · 当前" : ""}
+                                    </button>
+                                ))}
+                            </div>
+                            <Button size="small" icon={<Columns2 size={13} />} aria-pressed={compareMode} onClick={() => setCompareMode((value) => !value)}>
+                                {compareMode ? "退出对比" : "并排对比"}
+                            </Button>
+                        </div>
+                    ) : null}
+                    <div className={`commerce-output-preview-media${compareMode && compareCandidate ? " is-compare" : ""}`}>
+                        {compareMode && compareCandidate ? (
+                            <>
+                                <figure>
+                                    <CommerceResultImage ratio={commerceCanvasAspect(image.ratio)} src={compareCandidate.src || src} alt={`第 ${index + 1} 张基准版本`} />
+                                    <figcaption>基准版本（v{candidates.indexOf(compareCandidate) + 1}）</figcaption>
+                                </figure>
+                                <figure>
+                                    <CommerceResultImage ratio={commerceCanvasAspect(image.ratio)} src={displaySrc} alt={`第 ${index + 1} 张当前候选版本`} />
+                                    <figcaption>当前选中（v{safeActive + 1}）</figcaption>
+                                </figure>
+                            </>
+                        ) : (
+                            <CommerceResultImage ratio={commerceCanvasAspect(image.ratio)} src={displaySrc} alt={`第 ${index + 1} 张商品图片预览`} />
+                        )}
+                    </div>
+                </div>
+                <section>
+                    {taskFailed ? (
+                        <div className="commerce-output-preview-error" role="alert">
+                            <AlertCircle size={14} aria-hidden="true" />
+                            <span>{task?.error || "当前单张生成失败，请重试"}</span>
+                            {!readOnly ? (
+                                <Button size="small" icon={<RotateCcw size={13} />} onClick={() => onRetry(image)}>
+                                    重试这张
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : null}
+                    {activeCandidate?.copy || image.copy ? <p>{activeCandidate?.copy || image.copy}</p> : null}
+                    <Typography.Text type="secondary">{activeCandidate?.prompt || image.prompt}</Typography.Text>
+                    <dl>
+                        <div>
+                            <dt>用途</dt>
+                            <dd>{labelOf(imageTypes, image.imageType)}</dd>
+                        </div>
+                        <div>
+                            <dt>模型</dt>
+                            <dd>{image.imageModel}</dd>
+                        </div>
+                        <div>
+                            <dt>尺寸</dt>
+                            <dd>
+                                {image.ratio} · {image.resolution}
+                            </dd>
+                        </div>
+                    </dl>
+                    <div className="commerce-output-repaint-form" aria-label="修改文案与局部重绘">
+                        <strong>修改文案 / 局部重绘</strong>
+                        <label>
+                            <span>图中/成品文案</span>
+                            <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} value={copyDraft} disabled={readOnly || submitting} placeholder="输入需要保留或修改的文案" onChange={(event) => setCopyDraft(event.target.value)} />
+                        </label>
+                        <label>
+                            <span>局部重绘说明</span>
+                            <Input.TextArea
+                                autoSize={{ minRows: 2, maxRows: 4 }}
+                                value={repaintNote}
+                                disabled={readOnly || submitting}
+                                placeholder="例如：把背景换成浅米色大理石，商品位置与颜色不变"
+                                onChange={(event) => setRepaintNote(event.target.value)}
+                            />
+                        </label>
+                        {repaintError ? (
+                            <p className="commerce-output-preview-error" role="alert">
+                                <AlertCircle size={14} aria-hidden="true" />
+                                <span>{repaintError}</span>
+                            </p>
+                        ) : null}
+                        <Button size="small" icon={<Sparkles size={13} />} loading={submitting} disabled={readOnly || submitting} onClick={() => void submitRepaint()}>
+                            生成新候选版本
+                        </Button>
+                    </div>
+                    {assetId ? (
+                        <Button type="primary" icon={<ArrowDownToLine size={14} />} onClick={() => onDownload({ image, index, assetId, resourceId })}>
+                            下载原图
+                        </Button>
+                    ) : null}
+                </section>
+            </div>
+        </AppModal>
+    );
+}
+
+function buildImageCandidates(image: EcommercePlanImage, task: GenerationTask | undefined, currentSrc: string, sessionCandidates?: EcommercePlanImageCandidate[]): EcommercePlanImageCandidate[] {
+    const merged: EcommercePlanImageCandidate[] = [];
+    const seen = new Set<string>();
+    const push = (item: EcommercePlanImageCandidate) => {
+        const key = item.src || item.taskId || item.id;
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        merged.push(item);
+    };
+    for (const item of image.candidates || []) push(item);
+    for (const item of sessionCandidates || []) push(item);
+    if (currentSrc) {
+        push({
+            id: image.taskId || `current-${image.id}`,
+            taskId: image.taskId,
+            resourceId: image.resourceId,
+            src: currentSrc,
+            prompt: image.prompt,
+            copy: image.copy,
+            status: task?.status === "failed" ? "failed" : "succeeded",
+            createdAt: "",
+        });
+    }
+    return merged;
 }
 
 function OutputCard({
@@ -271,6 +467,7 @@ function OutputCard({
     onEdit,
     onRemove,
     onMakeVideo,
+    readOnly = false,
 }: {
     image: EcommercePlanImage;
     index: number;
@@ -288,6 +485,7 @@ function OutputCard({
     onEdit: () => void;
     onRemove: () => void;
     onMakeVideo?: (resourceId: string) => void;
+    readOnly?: boolean;
 }) {
     const failed = Boolean(task && ["failed", "cancelled"].includes(task.status));
     const status =
@@ -331,12 +529,12 @@ function OutputCard({
             {image.copy ? <p className="commerce-output-card-copy">{image.copy}</p> : null}
             {issues?.length ? <p className="commerce-output-issue">需要检查：{issues.join("；")}</p> : null}
             <footer>
-                {failed ? (
+                {failed && !readOnly ? (
                     <Button size="small" onClick={onRetry}>
                         {task!.canRecoverMedia ? "重新保存" : "重试"}
                     </Button>
                 ) : null}
-                <Button size="small" type="text" icon={<RotateCcw size={14} />} onClick={onEdit}>
+                <Button size="small" type="text" icon={<RotateCcw size={14} />} disabled={readOnly} onClick={onEdit}>
                     修改这张
                 </Button>
                 {assetId && resourceId && onMakeVideo ? (
@@ -345,7 +543,7 @@ function OutputCard({
                     </Button>
                 ) : null}
                 {assetId && resourceId ? <Button size="small" type="text" icon={<ArrowDownToLine size={14} />} aria-label={`下载第 ${index + 1} 张`} onClick={() => onDownload({ image, index, assetId, resourceId })} /> : null}
-                <Button size="small" type="text" icon={<Trash2 size={14} />} aria-label={`从本轮移除第 ${index + 1} 张`} onClick={onRemove} />
+                <Button size="small" type="text" icon={<Trash2 size={14} />} disabled={readOnly} aria-label={`从本轮移除第 ${index + 1} 张`} onClick={onRemove} />
             </footer>
         </article>
     );

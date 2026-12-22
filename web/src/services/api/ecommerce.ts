@@ -77,6 +77,19 @@ export type EcommerceDraft = {
     creativeDirectionId?: string;
     layoutReferenceId?: string;
 };
+export type EcommercePlanImageCandidate = {
+    id: string;
+    taskId?: string;
+    resourceId?: string;
+    assetId?: string;
+    src?: string;
+    prompt: string;
+    copy?: string;
+    note?: string;
+    status?: "running" | "succeeded" | "failed";
+    error?: string;
+    createdAt: string;
+};
 export type EcommercePlanImage = {
     id: string;
     imageType: string;
@@ -108,6 +121,10 @@ export type EcommercePlanImage = {
     sourceDraft?: EcommerceDraft;
     /** Set only on images read from an archived round; edits must patch that round. */
     roundId?: string;
+    /** Candidate versions recorded during local repaint / copy edits. */
+    candidates?: EcommercePlanImageCandidate[];
+    sellingPoints?: string[];
+    needText?: boolean;
 };
 export type EcommercePlan = {
     productSummary: string;
@@ -158,11 +175,17 @@ export type EcommerceProject = {
     draftJson: string;
     planJson: string;
     activeRoundId?: string;
+    sourceModule?: string;
+    /** Legacy snake_case alias preserved when reading historical snapshots. */
+    source_module?: string;
     roundCount?: number;
     coverTaskIds?: string[];
     createdAt: string;
     updatedAt: string;
 };
+export function projectSourceModule(project?: Pick<EcommerceProject, "sourceModule" | "source_module"> | null): string {
+    return project?.sourceModule || project?.source_module || "ecommerce";
+}
 export type EcommerceRound = {
     id: string;
     projectId: string;
@@ -231,10 +254,22 @@ export function projectDraft(project: EcommerceProject): EcommerceDraft {
         return emptyEcommerceDraft();
     }
 }
-export function projectPlan(project: EcommerceProject): EcommercePlan | null {
+export function projectPlan(project: EcommerceProject | null | undefined): EcommercePlan | null {
+    if (!project?.planJson) return null;
     try {
-        const plan = JSON.parse(project.planJson) as EcommercePlan;
-        return Array.isArray(plan.images) ? plan : null;
+        const plan = JSON.parse(project.planJson) as Partial<EcommercePlan> | null;
+        if (!plan || !Array.isArray(plan.images)) return null;
+        return {
+            productSummary: typeof plan.productSummary === "string" ? plan.productSummary : "",
+            confirmedFacts: Array.isArray(plan.confirmedFacts) ? plan.confirmedFacts : [],
+            uncertainFacts: Array.isArray(plan.uncertainFacts) ? plan.uncertainFacts : [],
+            visualStrategy: typeof plan.visualStrategy === "string" ? plan.visualStrategy : "",
+            qualityChecks: Array.isArray(plan.qualityChecks) ? plan.qualityChecks : [],
+            images: plan.images,
+            ...(plan.inputSignature ? { inputSignature: plan.inputSignature } : {}),
+            ...(plan.referenceSummary ? { referenceSummary: plan.referenceSummary } : {}),
+            ...(Array.isArray(plan.previousImages) ? { previousImages: plan.previousImages } : {}),
+        };
     } catch {
         return null;
     }

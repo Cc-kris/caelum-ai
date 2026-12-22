@@ -59,10 +59,12 @@ import {
     listEcommerceRounds,
     patchEcommerceRoundImage,
     normalizeEcommerceReferenceGroups,
+    projectSourceModule,
     type EcommerceRound,
     type EcommerceDraft,
     type EcommercePlan,
     type EcommercePlanImage,
+    type EcommercePlanImageCandidate,
     type EcommerceProject,
     type EcommerceReference,
     type EcommerceReferenceRole,
@@ -70,6 +72,7 @@ import {
     type EcommerceReferenceMode,
     type EcommerceCreativeDirectionsResponse,
 } from "@/services/api/ecommerce";
+import { getEcommerceAgentRunReceipt, isProductVideoAvailable, productVideoTarget } from "@/services/api/ecommerce-agent";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
 import { displayImageSizeChoices, imageTypes, labelOf, languages, options, platforms, imageSizeLabel as ratioLabel } from "./catalog";
 import { CommerceMarketPicker, PlatformMark } from "./market-picker";
@@ -103,6 +106,7 @@ import { importCommerceImageTransfer, mightContainCommerceImage, readCommerceIma
 import { directCommercePlan } from "./direct-plan";
 import { activeCommerceReferences, commercePlanningReferenceCount } from "./model-context";
 import { EcommerceOutputGallery } from "./output-gallery";
+import { CommerceSuiteAgentPanel } from "./suite-agent-panel";
 import { inspectCommerceImageAsset } from "./quality";
 import { assertCommerceBatchHealthy, CommerceBatchPausedError, submitCommerceTaskWhenSlotAvailable } from "./generation-slot";
 import { ecommerceTypeConfig, typeValidation } from "./type-config";
@@ -159,7 +163,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const config = useEffectiveConfig();
     const ecommerceEnabled = useUserStore((state) => state.features.ecommerceEnabled);
     const ecommerceVideoEnabled = useUserStore((state) => state.features.ecommerceVideoEnabled);
-    const videoWorkbenchEnabled = useUserStore((state) => state.features.videoWorkbenchEnabled);
+    const videoReplicationEnabled = useUserStore((state) => state.features.videoReplicationEnabled);
     const nickname = useUserStore((state) => state.user?.displayName?.trim() || state.user?.username?.trim() || "创作者");
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -328,6 +332,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const inspectedAssets = useRef(new Set<string>());
     const [selectedExportIds, setSelectedExportIds] = useState<Set<string>>(new Set());
     const [regenerationPreviews, setRegenerationPreviews] = useState<Record<string, string>>({});
+    const [imageCandidates, setImageCandidates] = useState<Record<string, EcommercePlanImageCandidate[]>>({});
     const [regeneratingIds, setRegeneratingIds] = useState<Set<string>>(new Set());
     const [confirmingGeneration, setConfirmingGeneration] = useState(false);
     const [preparedDownload, setPreparedDownload] = useState<{ url: string; fileName: string }>();
@@ -1692,7 +1697,30 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
             /* The preview is optional; generation errors still surface normally. */
         }
         preview ||= priorTask?.previewUrl || "";
-        if (preview) setRegenerationPreviews((current) => ({ ...current, [edited.id]: preview }));
+        if (preview) {
+            setRegenerationPreviews((current) => ({ ...current, [edited.id]: preview }));
+            setImageCandidates((current) => {
+                const existing = current[edited.id] || [];
+                const key = priorTask?.id || preview;
+                if (existing.some((item) => (item.taskId || item.src) === key)) return current;
+                return {
+                    ...current,
+                    [edited.id]: [
+                        ...existing,
+                        {
+                            id: priorTask?.id || createClientUUID(),
+                            taskId: priorTask?.id,
+                            resourceId: edited.resourceId,
+                            src: preview,
+                            prompt: edited.prompt,
+                            copy: edited.copy,
+                            status: priorTask?.status === "failed" ? "failed" : "succeeded",
+                            createdAt: new Date().toISOString(),
+                        },
+                    ],
+                };
+            });
+        }
         setRegeneratingIds((current) => new Set(current).add(edited.id));
         try {
             await regenerateImage(edited);
@@ -2119,9 +2147,12 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
           ? `先在右侧添加${scene?.materials.required || "商品图"}，作品会显示在这里。`
           : commerceFlowNextStep(flowSteps);
     const roundDelivered = Boolean(plan && submitted > 0 && completed === total);
-    // 商品视频交给视频生成页：带上一张已完成的作品做首帧。两个开关都开着才出现入口。
-    const productVideoAvailable = ecommerceVideoEnabled && videoWorkbenchEnabled;
-    const makeProductVideo = (resourceId?: string) => navigate(resourceId ? `/toolbox/video?ref=${encodeURIComponent(resourceId)}` : "/toolbox/video");
+    // 解除对原生 videoWorkbenchEnabled 的耦合：任一电商视频开关启用即开放入口，并跳转到 /shop/video。
+    const productVideoAvailable = isProductVideoAvailable({ ecommerceVideoEnabled, videoReplicationEnabled });
+    const makeProductVideo = (resourceId?: string) => navigate(productVideoTarget(resourceId));
+    const hasSuiteAgentReceipt = Boolean(project?.id && getEcommerceAgentRunReceipt(scope, project.id));
+    const suiteAgentEligible = (draft.imageType === "set" || draft.imageType === "detail") && productReferences.length >= 1;
+    const activeSourceModule = projectSourceModule(project);
     const firstDeliveredResource = exportItems.find((item) => item.resourceId)?.resourceId;
     const stageActive = Boolean(
         restoring ||
@@ -2136,6 +2167,8 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         plan?.images.length ||
         (plan && completed === total) ||
         chosenDirection ||
+        hasSuiteAgentReceipt ||
+        suiteAgentEligible ||
         (!plan?.images.length && draft.creativeDirectionId && !planningPending),
     );
     const stagePanel = (
@@ -2162,6 +2195,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                 </p>
             ) : null}
             <CommerceSubmittedRequest draft={submittedDraft} />
+            {suiteAgentEligible || hasSuiteAgentReceipt ? <CommerceSuiteAgentPanel scope={scope} projectId={project?.id} draft={draft} disabled={!ecommerceEnabled || busy || restoring} onRecoverNotice={setStage} /> : null}
             {chosenDirection && !creativeDirections.length ? (
                 <p className="ecs-notice commerce-direction-choice">
                     已选视觉方向：<strong>{chosenDirection.name}</strong>
@@ -2247,7 +2281,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     <summary>
                         <strong>审阅图片方案</strong>
                         <span>
-                            {plan.images.length} 张{plan.uncertainFacts.length ? ` · ${plan.uncertainFacts.length} 项资料待确认` : ""}
+                            {plan.images.length} 张{(plan.uncertainFacts || []).length ? ` · ${(plan.uncertainFacts || []).length} 项资料待确认` : ""}
                         </span>
                     </summary>
                     <div className="ecs-review-body">
@@ -2262,18 +2296,18 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             </section>
                         ) : null}
                         <CommerceFactReview
-                            facts={plan.uncertainFacts}
+                            facts={plan.uncertainFacts || []}
                             onApply={reviseFacts}
                             onExclude={() => {
                                 setPlan(excludeCommerceFacts(plan));
                                 setStage("未核实主张已加入每张图的排除约束，请审阅提示词后生成");
                             }}
                         />
-                        {plan.qualityChecks.length ? (
+                        {(plan.qualityChecks || []).length ? (
                             <section className="ecs-review-checks">
                                 <h4>生成后请核对</h4>
                                 <ul>
-                                    {plan.qualityChecks.map((item, index) => (
+                                    {(plan.qualityChecks || []).map((item, index) => (
                                         <li key={`${index}-${item}`}>{item}</li>
                                     ))}
                                 </ul>
@@ -2349,12 +2383,12 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                 </details>
             ) : null}
             {plan && plan.images.length > 0 && !submitted && !planningPending ? (
-                <Button type="primary" disabled={busy} onClick={() => void startGeneration(plan.uncertainFacts.length ? excludeCommerceFacts(plan) : plan, draft)}>
+                <Button type="primary" disabled={!ecommerceEnabled || busy} onClick={() => void startGeneration((plan.uncertainFacts || []).length ? excludeCommerceFacts(plan) : plan, draft)}>
                     按方案生成 {plan.images.length} 张图片
                 </Button>
             ) : null}
             {plan && submitted > 0 && submitted < plan.images.length && !activeImages && !planningPending ? (
-                <Button type="primary" disabled={busy} onClick={() => void startGeneration(plan.uncertainFacts.length ? excludeCommerceFacts(plan) : plan, draft)}>
+                <Button type="primary" disabled={!ecommerceEnabled || busy} onClick={() => void startGeneration((plan.uncertainFacts || []).length ? excludeCommerceFacts(plan) : plan, draft)}>
                     继续生成剩余 {plan.images.length - submitted} 张图片
                 </Button>
             ) : null}
@@ -2411,6 +2445,8 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     preparedDownload={preparedDownload}
                     progress={ecommerceEnabled ? <CommerceFlowSteps steps={flowSteps} /> : null}
                     onMakeVideo={productVideoAvailable ? makeProductVideo : undefined}
+                    readOnly={!ecommerceEnabled}
+                    imageCandidates={imageCandidates}
                 />
                 <aside className="ecs-composer" aria-label="电商创作面板">
                     <header className="ecs-composer-head">
@@ -2450,7 +2486,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             </AntTooltip>
                         </div>
                     </header>
-                    <div className="ecs-project-line">
+                    <div className="ecs-project-line" data-source-module={activeSourceModule}>
                         <strong>{project?.name || draft.productName || "新的商品创作"}</strong>
                         <span>
                             {selectedQuickType} · {labelOf(platforms, draft.platform)}
