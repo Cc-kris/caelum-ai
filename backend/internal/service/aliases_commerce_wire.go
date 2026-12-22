@@ -53,3 +53,31 @@ type (
 	ShopBatchListResult    = app.ShopBatchListResult
 	ShopBatchDownloadEntry = app.ShopBatchDownloadEntry
 )
+
+// CE-043: 电商带货剧本（33 技能 + 16 导演法、角色音色与分镜工程持久化）
+const (
+	CommerceVideoKnowledgeOverridesKey = app.CommerceVideoKnowledgeOverridesKey
+	ShopScriptModeGenerate             = app.ShopScriptModeGenerate
+	ShopScriptModePolishShot           = app.ShopScriptModePolishShot
+	ShopScriptStatusDraft              = app.ShopScriptStatusDraft
+	ShopScriptStatusGenerated          = app.ShopScriptStatusGenerated
+)
+
+type (
+	ShopScriptSkill              = app.ShopScriptSkill
+	ShopScriptDirectorMethod     = app.ShopScriptDirectorMethod
+	ShopScriptFormatSummary      = app.ShopScriptFormatSummary
+	ShopScriptCatalog            = app.ShopScriptCatalog
+	ShopScriptKnowledgeOverrides = app.ShopScriptKnowledgeOverrides
+	ShopScriptKnowledgeOverride  = app.ShopScriptKnowledgeOverride
+	ShopScriptCharacterInput     = app.ShopScriptCharacterInput
+	ShopScriptCharacterSnapshot  = app.ShopScriptCharacterSnapshot
+	ShopScriptProductInfo        = app.ShopScriptProductInfo
+	ShopScriptShot               = app.ShopScriptShot
+	ShopScriptProjectInput       = app.ShopScriptProjectInput
+	ShopScriptProjectListResult  = app.ShopScriptProjectListResult
+	ShopScriptTokenUsage         = app.ShopScriptTokenUsage
+	ShopScriptGenerateRequest    = app.ShopScriptGenerateRequest
+	ShopScriptGenerateResult     = app.ShopScriptGenerateResult
+	ShopScriptStreamEvent        = app.ShopScriptStreamEvent
+)
