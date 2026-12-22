@@ -1,4 +1,4 @@
-import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
+import { workspacePagePath, workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { useCanvasTransferAccess } from "@/hooks/use-canvas-transfer-access";
 import { CanvasWorkspacePanel } from "@/components/canvas/canvas-workspace-panel";
 import { CanvasGestureRenderWindow } from "./canvas-gesture-render-window";
@@ -14,7 +14,7 @@ import { generationErrorMessage } from "@/lib/generation-error";
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { canvasAssetHandoffIds } from "@/lib/canvas/canvas-asset-handoff";
 import { useEffectiveConfig } from "@/stores/use-config-store";
@@ -241,7 +241,12 @@ function visibleGenerationBatch(node: CanvasNodeData) {
     return batches.at(-1);
 }
 
-export default function CanvasPage() {
+export type CanvasPageProps = {
+    backTo?: string;
+    backLabel?: string;
+};
+
+export default function CanvasPage({ backTo, backLabel }: CanvasPageProps) {
     const { id } = useParams<{ id: string }>();
     useCanvasThemeScope();
     const [mounted, setMounted] = useState(false);
@@ -252,17 +257,20 @@ export default function CanvasPage() {
 
     if (!mounted) return <CanvasRefreshShell />;
 
-    return <CanvasViewportPage key={id} />;
+    return <CanvasViewportPage key={id} backTo={backTo} backLabel={backLabel} />;
 }
 
-function CanvasViewportPage() {
+function CanvasViewportPage({ backTo, backLabel }: CanvasPageProps) {
     const transferAccess = useCanvasTransferAccess();
     // 命令式确认必须走 App.useApp().modal；静态 Modal.confirm 拿不到主题和 App 上下文。
     const { message, modal } = App.useApp();
     const queryClient = useQueryClient();
+    const location = useLocation();
     const navigate = useNavigate();
     const params = useParams<{ id: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
+    const resolvedBackTo = backTo ?? (workspacePagePath(location.pathname).startsWith("/shop/canvas/") ? "/shop/canvas" : undefined);
+    const resolvedBackLabel = backLabel ?? (resolvedBackTo === "/shop/canvas" ? "返回工作流广场" : "返回画布库");
     const projectId = params.id || "";
     const canvasStorageScope = getActiveUserScope();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -3069,7 +3077,7 @@ function CanvasViewportPage() {
             <main className="flex h-full flex-col items-center justify-center gap-4">
                 <p role="alert">{loadError}</p>
                 <Button onClick={retryLoad}>重新加载</Button>
-                <Link to={workspacePath("/canvas")}>返回画布库</Link>
+                <Link to={workspacePath(resolvedBackTo ?? "/canvas")}>{resolvedBackLabel}</Link>
             </main>
         );
     if (!projectLoaded) return <CanvasRefreshShell />;
@@ -3095,6 +3103,8 @@ function CanvasViewportPage() {
             onRedo={redoCanvas}
             syncIcon={<CanvasSyncStatus projectId={projectId} />}
             onOpenSearch={() => setNodeSearchOpen(true)}
+            backTo={resolvedBackTo}
+            backLabel={resolvedBackLabel}
             projectContext={
                 shortDramaEnabled && currentProject?.projectId
                     ? {

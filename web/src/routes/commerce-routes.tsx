@@ -3,6 +3,7 @@ import { Suspense, type ComponentType, type ReactNode } from "react";
 import { useNavigate, useParams, type RouteObject } from "react-router";
 
 import { RequireAuth } from "@/components/auth/require-auth";
+import { RequireFeature } from "@/components/auth/require-feature";
 import { registerShopPagePreloader } from "@/components/layout/commerce-sidebar-nav";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceState } from "@/components/layout/workspace-state";
@@ -92,7 +93,7 @@ export const commerceRouteLoaders = {
     "/shop/video": createPlaceholderLoader("爆款视频 1:1 换品复刻", "/shop/video"),
     "/shop/script": createPlaceholderLoader("电商带货剧本", "/shop/script"),
     "/shop/hot": createPlaceholderLoader("抖音爆款视频中心", "/shop/hot"),
-    "/shop/canvas": createPlaceholderLoader("电商画布", "/shop/canvas"),
+    "/shop/canvas": () => import("@/pages/shop/canvas"),
     "/shop/works": createPlaceholderLoader("电商作品库", "/shop/works"),
     "/marketing": createPlaceholderLoader("多平台营销发布工作台", "/marketing", { showSection: true }),
 };
@@ -170,14 +171,13 @@ export const commerceRoutes: RouteObject[] = [
         path: "/shop/canvas",
         element: (
             <RequireAuth>
-                <CommerceFeatureGuard feature="shopWorkflowsEnabled">{deferredShop(<ShopCanvasPage />)}</CommerceFeatureGuard>
+                <RequireFeature feature="shopWorkflowsEnabled">{deferredShop(<ShopCanvasPage />)}</RequireFeature>
             </RequireAuth>
         ),
     },
     {
         path: "/shop/canvas/:id",
-        // CanvasPage 当前未暴露 backTo prop；后续电商画布卡接入后补充 backTo="/shop/canvas"。
-        element: <RequireAuth>{deferredShop(<CanvasProjectPage />, <CanvasRefreshShell />)}</RequireAuth>,
+        element: <RequireAuth>{deferredShop(<CanvasProjectPage backTo="/shop/canvas" backLabel="返回工作流广场" />, <CanvasRefreshShell />)}</RequireAuth>,
     },
     { path: "/shop/works", element: <RequireAuth>{deferredShop(<ShopWorksPage />)}</RequireAuth> },
     { path: "/marketing", element: <RequireAuth>{deferredShop(<MarketingPage />)}</RequireAuth> },

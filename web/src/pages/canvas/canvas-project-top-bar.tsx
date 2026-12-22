@@ -1,7 +1,7 @@
 import { workspacePath } from "@/lib/workspace-routes";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Clapperboard, CloudDownload, CopyPlus, Ellipsis, Focus, FolderKanban, Home, ImagePlus, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "lucide-react";
+import { ArrowLeft, Clapperboard, CloudDownload, CopyPlus, Ellipsis, Focus, FolderKanban, Home, ImagePlus, LayoutGrid, Workflow, LoaderCircle, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "lucide-react";
 import { Button, Dropdown } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 
@@ -42,6 +42,8 @@ type CanvasProjectHeadingProps = {
     onOpenSearch: () => void;
     /** kind=drama 表示关联的是自动制作短剧，链接回短剧制作台。 */
     projectContext?: CanvasContextSummary & { projectId: string; projectName: string; kind?: "drama" };
+    backTo?: string;
+    backLabel?: string;
 };
 
 type CanvasTopBarProps = Pick<CanvasProjectHeadingProps, "view" | "onViewChange" | "onOpenSearch"> & {
@@ -77,6 +79,8 @@ export function CanvasProjectHeading({
     syncIcon,
     onOpenSearch,
     projectContext,
+    backTo,
+    backLabel,
 }: CanvasProjectHeadingProps) {
     const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
     const titleRef = useRef<HTMLDivElement>(null);
@@ -92,6 +96,13 @@ export function CanvasProjectHeading({
 
     return (
         <header className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-2 justify-self-start" style={{ color: theme.node.text, "--dock-command-hover": theme.toolbar.itemHover } as CSSProperties}>
+            {backTo ? (
+                <CanvasTopBarTooltip label={backLabel || "返回列表"}>
+                    <Link to={workspacePath(backTo)} className="canvas-topbar-action grid size-8 shrink-0 place-items-center rounded-full" style={{ color: theme.node.text }} aria-label={backLabel || "返回列表"}>
+                        <ArrowLeft className="size-4" />
+                    </Link>
+                </CanvasTopBarTooltip>
+            ) : null}
             <CanvasTopBarTooltip label="打开画布菜单">
                 <Dropdown
                     trigger={["click"]}
@@ -107,7 +118,7 @@ export function CanvasProjectHeading({
                             },
                             { type: "divider" },
                             { key: "home", icon: <Home className="size-4" />, label: <Link to={workspacePath("/")}>主页</Link> },
-                            { key: "projects", icon: <LayoutGrid className="size-4" />, label: <Link to={workspacePath("/canvas")}>画布</Link> },
+                            { key: "projects", icon: <LayoutGrid className="size-4" />, label: <Link to={workspacePath(backTo ?? "/canvas")}>{backTo ? backLabel || "返回列表" : "画布"}</Link> },
                             { type: "divider" },
                             { key: "new", icon: <Plus className="size-4" />, label: "新建画布", onClick: onCreateProject },
                             { key: "delete", danger: true, icon: <Trash2 className="size-4" />, label: "删除当前画布", onClick: onDeleteProject },
