@@ -51,6 +51,11 @@ const (
 	FeatureVideoWorkbench              = app.FeatureVideoWorkbench
 	FeatureEcommerce                   = app.FeatureEcommerce
 	FeatureEcommerceVideo              = app.FeatureEcommerceVideo
+	FeatureVideoReplication            = app.FeatureVideoReplication
+	FeatureShopWorkflows               = app.FeatureShopWorkflows
+	FeatureShopClip                    = app.FeatureShopClip
+	FeatureDouyinHot                   = app.FeatureDouyinHot
+	FeatureMarketingWorkbench          = app.FeatureMarketingWorkbench
 	ModelCatalogSourceSystem           = app.ModelCatalogSourceSystem
 	PaymentPluginAlipayPage            = app.PaymentPluginAlipayPage
 	PaymentPluginWeChatNative          = app.PaymentPluginWeChatNative

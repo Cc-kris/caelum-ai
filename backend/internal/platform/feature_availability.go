@@ -29,6 +29,11 @@ const (
 	FeatureVideoWorkbench        = "videoWorkbench"
 	FeatureEcommerce             = "ecommerce"
 	FeatureEcommerceVideo        = "ecommerceVideo"
+	FeatureVideoReplication      = "videoReplication"
+	FeatureShopWorkflows         = "shopWorkflows"
+	FeatureShopClip              = "shopClip"
+	FeatureDouyinHot             = "douyinHot"
+	FeatureMarketingWorkbench    = "marketingWorkbench"
 
 	HomeHallModeInspirations = "inspirations"
 	HomeHallModeDiscover     = "discover"
@@ -60,7 +65,24 @@ type FeatureAvailability struct {
 	VideoWorkbenchEnabled        bool   `json:"videoWorkbenchEnabled"`
 	EcommerceEnabled             bool   `json:"ecommerceEnabled"`
 	EcommerceVideoEnabled        bool   `json:"ecommerceVideoEnabled"`
+	VideoReplicationEnabled      bool   `json:"videoReplicationEnabled"`
+	ShopWorkflowsEnabled         bool   `json:"shopWorkflowsEnabled"`
+	ShopClipEnabled              bool   `json:"shopClipEnabled"`
+	DouyinHotEnabled             bool   `json:"douyinHotEnabled"`
+	MarketingWorkbenchEnabled    bool   `json:"marketingWorkbenchEnabled"`
 	HomeHallMode                 string `json:"homeHallMode"`
+}
+
+type CommerceFeatureAvailabilityPatch struct {
+	ImageWorkbenchEnabled     *bool `json:"imageWorkbenchEnabled,omitempty"`
+	VideoWorkbenchEnabled     *bool `json:"videoWorkbenchEnabled,omitempty"`
+	EcommerceEnabled          *bool `json:"ecommerceEnabled,omitempty"`
+	EcommerceVideoEnabled     *bool `json:"ecommerceVideoEnabled,omitempty"`
+	VideoReplicationEnabled   *bool `json:"videoReplicationEnabled,omitempty"`
+	ShopWorkflowsEnabled      *bool `json:"shopWorkflowsEnabled,omitempty"`
+	ShopClipEnabled           *bool `json:"shopClipEnabled,omitempty"`
+	DouyinHotEnabled          *bool `json:"douyinHotEnabled,omitempty"`
+	MarketingWorkbenchEnabled *bool `json:"marketingWorkbenchEnabled,omitempty"`
 }
 
 type PublicFeatureAvailability struct {
@@ -88,6 +110,11 @@ func DefaultFeatureAvailability() FeatureAvailability {
 		VideoWorkbenchEnabled:        false,
 		EcommerceEnabled:             false,
 		EcommerceVideoEnabled:        false,
+		VideoReplicationEnabled:      false,
+		ShopWorkflowsEnabled:         false,
+		ShopClipEnabled:              false,
+		DouyinHotEnabled:             false,
+		MarketingWorkbenchEnabled:    false,
 		HomeHallMode:                 HomeHallModeInspirations,
 	}
 }
@@ -142,6 +169,51 @@ func (s *Service) UpdateFeatureAvailability(actor *model.User, value FeatureAvai
 	return publicFeatureAvailability(&setting, value), nil
 }
 
+func (s *Service) PatchCommerceFeatureAvailability(actor *model.User, patch CommerceFeatureAvailabilityPatch) (*PublicFeatureAvailability, error) {
+	if err := s.requireAdmin(actor); err != nil {
+		return nil, err
+	}
+	current, before, err := s.readFeatureAvailability()
+	if err != nil {
+		return nil, err
+	}
+	after := before
+	changed := false
+	apply := func(dst *bool, src *bool) {
+		if src != nil {
+			*dst = *src
+			changed = true
+		}
+	}
+	apply(&after.ImageWorkbenchEnabled, patch.ImageWorkbenchEnabled)
+	apply(&after.VideoWorkbenchEnabled, patch.VideoWorkbenchEnabled)
+	apply(&after.EcommerceEnabled, patch.EcommerceEnabled)
+	apply(&after.EcommerceVideoEnabled, patch.EcommerceVideoEnabled)
+	apply(&after.VideoReplicationEnabled, patch.VideoReplicationEnabled)
+	apply(&after.ShopWorkflowsEnabled, patch.ShopWorkflowsEnabled)
+	apply(&after.ShopClipEnabled, patch.ShopClipEnabled)
+	apply(&after.DouyinHotEnabled, patch.DouyinHotEnabled)
+	apply(&after.MarketingWorkbenchEnabled, patch.MarketingWorkbenchEnabled)
+	if !changed {
+		return publicFeatureAvailability(current, before), nil
+	}
+	encoded, err := json.Marshal(after)
+	if err != nil {
+		return nil, err
+	}
+	setting := model.SystemSetting{Key: featureAvailabilitySettingKey, ValueJSON: string(encoded), UpdatedBy: actor.ID}
+	if current != nil {
+		setting.CreatedAt = current.CreatedAt
+	}
+	if err := s.repo.SaveSystemSetting(&setting); err != nil {
+		return nil, err
+	}
+	if err := s.appendAdminAudit(actor, "feature_availability.patch_commerce", "system_setting", featureAvailabilitySettingKey, "局部更新电商功能开放配置", map[string]any{"before": before, "after": after}); err != nil {
+		return nil, err
+	}
+	return publicFeatureAvailability(&setting, after), nil
+}
+
 func (s *Service) FeatureEnabled(feature string) (bool, error) {
 	_, value, err := s.readFeatureAvailability()
 	if err != nil {
@@ -180,6 +252,16 @@ func (value FeatureAvailability) Enabled(feature string) (bool, error) {
 		return value.EcommerceEnabled, nil
 	case FeatureEcommerceVideo:
 		return value.EcommerceVideoEnabled, nil
+	case FeatureVideoReplication:
+		return value.VideoReplicationEnabled, nil
+	case FeatureShopWorkflows:
+		return value.ShopWorkflowsEnabled, nil
+	case FeatureShopClip:
+		return value.ShopClipEnabled, nil
+	case FeatureDouyinHot:
+		return value.DouyinHotEnabled, nil
+	case FeatureMarketingWorkbench:
+		return value.MarketingWorkbenchEnabled, nil
 	default:
 		return false, errors.New("未知功能开放配置")
 	}
@@ -224,6 +306,16 @@ func (s *Service) RequireFeature(feature string) error {
 		return kernel.Forbidden("电商创作暂未开放")
 	case FeatureEcommerceVideo:
 		return kernel.Forbidden("电商视频暂未开放")
+	case FeatureVideoReplication:
+		return kernel.Forbidden("视频复刻暂未开放")
+	case FeatureShopWorkflows:
+		return kernel.Forbidden("店铺工作流暂未开放")
+	case FeatureShopClip:
+		return kernel.Forbidden("店铺剪辑暂未开放")
+	case FeatureDouyinHot:
+		return kernel.Forbidden("抖音热点暂未开放")
+	case FeatureMarketingWorkbench:
+		return kernel.Forbidden("营销工作台暂未开放")
 	default:
 		return kernel.Forbidden("该功能暂未开放")
 	}

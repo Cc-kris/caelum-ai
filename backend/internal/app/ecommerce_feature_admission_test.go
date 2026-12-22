@@ -78,17 +78,19 @@ func TestEcommerceTaskAdmissionUsesOwnedProjectAndMediaKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name, taskType, mode, projectID, source, metadataProject, want string
-		ecommerce, image, video, ecommerceVideo                        bool
+		name, taskType, mode, workbenchKind, projectID, source, metadataProject, want string
+		ecommerce, image, video, ecommerceVideo                                       bool
 	}{
 		{name: "project_without_source", taskType: "canvas_text", projectID: project.ID, want: "电商创作"},
 		{name: "untrusted_source", taskType: "canvas_text", source: "ecommerce-agent", ecommerce: true, want: "必须关联"},
 		{name: "foreign_project", taskType: "canvas_image", metadataProject: foreign.ID, ecommerce: true, image: true, want: "项目不存在"},
-		{name: "image_disabled", taskType: "canvas_image", projectID: project.ID, ecommerce: true, want: "生图"},
+		{name: "ecommerce_image_decoupled_from_workbench", taskType: "canvas_image", projectID: project.ID, ecommerce: true},
+		{name: "workbench_image_disabled", taskType: "canvas_image", workbenchKind: WorkbenchKindImage, projectID: project.ID, ecommerce: true, want: "生图"},
 		{name: "image_enabled", taskType: "canvas_image", projectID: project.ID, ecommerce: true, image: true},
 		{name: "video_as_text_type", taskType: "canvas_text", mode: "video", projectID: project.ID, ecommerce: true, video: true, want: "电商视频"},
 		{name: "new_video_disabled", taskType: "canvas_video", projectID: project.ID, ecommerce: true, video: true, want: "电商视频"},
-		{name: "old_video_disabled", taskType: "canvas_video", projectID: project.ID, ecommerce: true, ecommerceVideo: true, want: "视频暂未开放"},
+		{name: "ecommerce_video_decoupled_from_workbench", taskType: "canvas_video", projectID: project.ID, ecommerce: true, ecommerceVideo: true},
+		{name: "workbench_video_disabled", taskType: "canvas_video", workbenchKind: WorkbenchKindVideo, projectID: project.ID, ecommerce: true, ecommerceVideo: true, want: "视频暂未开放"},
 		{name: "video_enabled", taskType: "canvas_video", projectID: project.ID, ecommerce: true, video: true, ecommerceVideo: true},
 		{name: "planning_without_media", taskType: "canvas_text", projectID: project.ID, ecommerce: true},
 	} {
@@ -98,7 +100,7 @@ func TestEcommerceTaskAdmissionUsesOwnedProjectAndMediaKind(t *testing.T) {
 			features.VideoWorkbenchEnabled, features.EcommerceVideoEnabled = tc.video, tc.ecommerceVideo
 			saveAdmissionFeatures(t, s, features)
 			input := map[string]any{"mode": tc.mode, "metadata": map[string]any{"source": tc.source, "ecommerceProjectId": tc.metadataProject}}
-			err := s.requireTaskGenerationFeatures("user", tc.projectID, tc.taskType, "", "", input)
+			err := s.requireTaskGenerationFeatures("user", tc.projectID, tc.taskType, "", tc.workbenchKind, "", input)
 			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 				t.Fatalf("admission = %v, want %q", err, tc.want)
 			}
@@ -259,5 +261,302 @@ func TestEcommerceQueuedFeatureCheckPreservesAcceptedWork(t *testing.T) {
 				t.Fatalf("billing = %s, want %s", bill.Status, wantStatus)
 			}
 		})
+	}
+}
+
+func seedCommerceAdmissionModels(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	imageCap := mustEncodeModelCapabilityConfig(t, DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceOpenAIImage), "image-test"))
+	videoCap := mustEncodeModelCapabilityConfig(t, DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceVolcengineArkVideo), "doubao-seedance-2-5"))
+	for _, item := range []any{
+		&model.ChannelModel{ID: "cm-img", ChannelID: "channel", ModelKey: "image-test", Capability: "image", Protocol: model.ChannelInterfaceOpenAIImage, CapabilityConfigJSON: imageCap, BillingMode: "fixed_request", UnitPriceMicrocredits: 100, PriceConfigured: true, Enabled: true},
+		&model.ChannelModelPriceTier{ID: "tier-img", ChannelModelID: "cm-img", SelectorKey: "{}", SelectorJSON: "{}", BillingMode: "fixed_request", UnitPriceMicrocredits: 100, PriceConfigured: true, Enabled: true},
+		&model.ChannelModel{ID: "cm-vid", ChannelID: "channel", ModelKey: "video-test", Capability: "video", Protocol: model.ChannelInterfaceVolcengineArkVideo, CapabilityConfigJSON: videoCap, BillingMode: "fixed_request", UnitPriceMicrocredits: 100, PriceConfigured: true, Enabled: true},
+		&model.ChannelModelPriceTier{ID: "tier-vid", ChannelModelID: "cm-vid", SelectorKey: "{}", SelectorJSON: "{}", BillingMode: "fixed_request", UnitPriceMicrocredits: 100, PriceConfigured: true, Enabled: true},
+	} {
+		if err := db.Create(item).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestEcommerceImageAllowedWhenImageWorkbenchDisabled(t *testing.T) {
+	s, db, _, _ := ecommerceCreationTestService(t)
+	seedCommerceAdmissionModels(t, db)
+	project, err := s.CreateEcommerceProject("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := defaultFeatureAvailability()
+	features.EcommerceEnabled = true
+	features.ImageWorkbenchEnabled = false
+	saveAdmissionFeatures(t, s, features)
+
+	task, err := s.CreateTask("user", CreateTaskRequest{
+		ProjectID: project.ID,
+		Type:      "canvas_image",
+		Prompt:    "电商主图测试",
+		Input: map[string]any{
+			"mode":   "image",
+			"prompt": "电商主图测试",
+			"config": map[string]any{"channelId": "channel", "model": "image-test", "size": "1024x1024"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTask() ecommerce image with imageWorkbench disabled failed: %v", err)
+	}
+	if task == nil || task.ID == "" {
+		t.Fatalf("expected created task, got %#v", task)
+	}
+
+	features.EcommerceEnabled = false
+	saveAdmissionFeatures(t, s, features)
+	_, err = s.CreateTask("user", CreateTaskRequest{
+		ProjectID: project.ID,
+		Type:      "canvas_image",
+		Prompt:    "电商主图拒绝测试",
+		Input: map[string]any{
+			"mode":   "image",
+			"prompt": "电商主图拒绝测试",
+			"config": map[string]any{"channelId": "channel", "model": "image-test"},
+		},
+	})
+	var authErr *AuthError
+	if !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, "电商创作") {
+		t.Fatalf("expected 403 ecommerce disabled error, got %#v", err)
+	}
+}
+
+func TestEcommerceVideoAllowedWhenVideoWorkbenchDisabled(t *testing.T) {
+	s, db, _, _ := ecommerceCreationTestService(t)
+	seedCommerceAdmissionModels(t, db)
+	project, err := s.CreateEcommerceProject("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := defaultFeatureAvailability()
+	features.EcommerceEnabled = true
+	features.EcommerceVideoEnabled = true
+	features.VideoWorkbenchEnabled = false
+	saveAdmissionFeatures(t, s, features)
+
+	task, err := s.CreateTask("user", CreateTaskRequest{
+		ProjectID: project.ID,
+		Type:      "canvas_video",
+		Prompt:    "电商视频测试",
+		Input: map[string]any{
+			"mode":   "video",
+			"prompt": "电商视频测试",
+			"config": map[string]any{"channelId": "channel", "model": "video-test"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTask() ecommerce video with videoWorkbench disabled failed: %v", err)
+	}
+	if task == nil || task.ID == "" {
+		t.Fatalf("expected created task, got %#v", task)
+	}
+
+	features.EcommerceVideoEnabled = false
+	saveAdmissionFeatures(t, s, features)
+	_, err = s.CreateTask("user", CreateTaskRequest{
+		ProjectID: project.ID,
+		Type:      "canvas_video",
+		Prompt:    "电商视频拒绝测试",
+		Input: map[string]any{
+			"mode":   "video",
+			"prompt": "电商视频拒绝测试",
+			"config": map[string]any{"channelId": "channel", "model": "video-test"},
+		},
+	})
+	var authErr *AuthError
+	if !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, "电商视频") {
+		t.Fatalf("expected 403 ecommerce video disabled error, got %#v", err)
+	}
+}
+
+func TestVideoReplicationFeatureAdmission(t *testing.T) {
+	s, db, _, _ := ecommerceCreationTestService(t)
+	seedCommerceAdmissionModels(t, db)
+
+	// Confirm all 5 new commerce feature flags default to false and reject with 403.
+	defaults := defaultFeatureAvailability()
+	saveAdmissionFeatures(t, s, defaults)
+	for _, tc := range []struct {
+		feature string
+		wantMsg string
+	}{
+		{FeatureVideoReplication, "视频复刻"},
+		{FeatureShopWorkflows, "店铺工作流"},
+		{FeatureShopClip, "店铺剪辑"},
+		{FeatureDouyinHot, "抖音热点"},
+		{FeatureMarketingWorkbench, "营销工作台"},
+	} {
+		if enabled, err := s.FeatureEnabled(tc.feature); err != nil || enabled {
+			t.Fatalf("default FeatureEnabled(%s) = %v, %v", tc.feature, enabled, err)
+		}
+		var authErr *AuthError
+		if err := s.RequireFeature(tc.feature); !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, tc.wantMsg) {
+			t.Fatalf("default RequireFeature(%s) = %#v, want 403 containing %q", tc.feature, err, tc.wantMsg)
+		}
+	}
+
+	// Rejected when videoReplication is false even if native video workbench & ecommerce video are enabled.
+	features := defaultFeatureAvailability()
+	features.VideoWorkbenchEnabled = true
+	features.EcommerceEnabled = true
+	features.EcommerceVideoEnabled = true
+	features.VideoReplicationEnabled = false
+	saveAdmissionFeatures(t, s, features)
+	_, err := s.CreateTask("user", CreateTaskRequest{
+		commerceFeature: FeatureVideoReplication,
+		Type:            "canvas_video",
+		Prompt:          "视频复刻拒绝测试",
+		Input: map[string]any{
+			"mode":   "video",
+			"prompt": "视频复刻拒绝测试",
+			"config": map[string]any{"channelId": "channel", "model": "video-test"},
+		},
+	})
+	var authErr *AuthError
+	if !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, "视频复刻") {
+		t.Fatalf("expected 403 videoReplication disabled error, got %#v", err)
+	}
+
+	// Allowed when videoReplication is true even if both native workbenches and ecommerce flags are false.
+	features = defaultFeatureAvailability()
+	features.VideoReplicationEnabled = true
+	saveAdmissionFeatures(t, s, features)
+	task, err := s.CreateTask("user", CreateTaskRequest{
+		commerceFeature: FeatureVideoReplication,
+		Type:            "canvas_video",
+		Prompt:          "视频复刻放行测试",
+		Input: map[string]any{
+			"mode":   "video",
+			"prompt": "视频复刻放行测试",
+			"config": map[string]any{"channelId": "channel", "model": "video-test"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTask() videoReplication failed: %v", err)
+	}
+	if task == nil || task.ID == "" {
+		t.Fatalf("expected created task, got %#v", task)
+	}
+
+	// Unexported commerceFeature field cannot be injected from client JSON.
+	var decoded CreateTaskRequest
+	if err := json.Unmarshal([]byte(`{"commerceFeature":"videoReplication","type":"canvas_video","prompt":"x"}`), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.commerceFeature != "" {
+		t.Fatalf("client JSON must not populate commerceFeature, got %q", decoded.commerceFeature)
+	}
+}
+
+func TestNativeToolboxStillBlockedWhenDisabled(t *testing.T) {
+	s, _, _, _ := ecommerceCreationTestService(t)
+	features := defaultFeatureAvailability()
+	features.EcommerceEnabled = true
+	features.EcommerceVideoEnabled = true
+	features.ImageWorkbenchEnabled = false
+	features.VideoWorkbenchEnabled = false
+	saveAdmissionFeatures(t, s, features)
+
+	_, err := s.CreateWorkbenchTask("user", WorkbenchTaskInput{Kind: WorkbenchKindImage, Prompt: "生图工具箱"}, "trace", "req")
+	var authErr *AuthError
+	if !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, "生图") {
+		t.Fatalf("expected 403 image workbench disabled error, got %#v", err)
+	}
+
+	_, err = s.CreateWorkbenchTask("user", WorkbenchTaskInput{Kind: WorkbenchKindVideo, Prompt: "视频工具箱"}, "trace", "req")
+	if !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, "视频暂未开放") {
+		t.Fatalf("expected 403 video workbench disabled error, got %#v", err)
+	}
+
+	// Forged workbench metadata via direct CreateTask must also remain blocked.
+	_, err = s.CreateTask("user", CreateTaskRequest{
+		Type:   "canvas_image",
+		Prompt: "生图工作台元数据测试",
+		Input: map[string]any{
+			"mode":     "image",
+			"prompt":   "生图工作台元数据测试",
+			"metadata": map[string]any{"source": "workbench", "workbenchKind": WorkbenchKindImage},
+			"config":   map[string]any{"channelId": "channel", "model": "image-test"},
+		},
+	})
+	if !errors.As(err, &authErr) || authErr.Status != 403 || !strings.Contains(authErr.Message, "生图") {
+		t.Fatalf("expected 403 forged workbench image task error, got %#v", err)
+	}
+}
+
+func TestPatchCommerceFeatureAvailabilityPreservesOtherFlags(t *testing.T) {
+	svc, db := newFeatureAvailabilityTestService(t)
+	admin := &model.User{ID: "admin-1", Role: model.UserRoleAdmin}
+	user := &model.User{ID: "user-1", Role: model.UserRoleUser}
+
+	// Seed non-commerce flags to non-default values.
+	initial := defaultFeatureAvailability()
+	initial.WelcomeEnabled = false
+	initial.ShortDramaEnabled = false
+	initial.TeamsEnabled = true
+	initial.CustomChannelsEnabled = false
+	initial.FrontendModelsEnabled = true
+	initial.HomeHallMode = "both"
+	saved, err := svc.UpdateFeatureAvailability(admin, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	boolPtr := func(v bool) *bool { return &v }
+
+	// Non-admin must be rejected.
+	if _, err := svc.PatchCommerceFeatureAvailability(user, CommerceFeatureAvailabilityPatch{EcommerceEnabled: boolPtr(true)}); err == nil {
+		t.Fatal("non-admin must not patch commerce feature availability")
+	}
+
+	// Empty all-nil patch is safely idempotent and preserves all flags and metadata.
+	noop, err := svc.PatchCommerceFeatureAvailability(admin, CommerceFeatureAvailabilityPatch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noop.FeatureAvailability != initial || noop.UpdatedBy != saved.UpdatedBy || !noop.UpdatedAt.Equal(saved.UpdatedAt) {
+		t.Fatalf("empty patch mutated state: got %#v, want %#v", noop, saved)
+	}
+	var auditCount int64
+	if err := db.Model(&model.AdminAuditEvent{}).Where("action = ?", "feature_availability.patch_commerce").Count(&auditCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 0 {
+		t.Fatalf("empty patch emitted %d audit events, want 0", auditCount)
+	}
+
+	// Partial patch enables selected commerce flags without touching unrelated flags.
+	updated, err := svc.PatchCommerceFeatureAvailability(admin, CommerceFeatureAvailabilityPatch{
+		EcommerceEnabled:          boolPtr(true),
+		VideoReplicationEnabled:   boolPtr(true),
+		ShopWorkflowsEnabled:      boolPtr(true),
+		ShopClipEnabled:           boolPtr(true),
+		DouyinHotEnabled:          boolPtr(true),
+		MarketingWorkbenchEnabled: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.EcommerceEnabled || !updated.VideoReplicationEnabled || !updated.ShopWorkflowsEnabled || !updated.ShopClipEnabled || !updated.DouyinHotEnabled || !updated.MarketingWorkbenchEnabled {
+		t.Fatalf("expected patched commerce flags to be enabled: %#v", updated)
+	}
+	if updated.ImageWorkbenchEnabled || updated.VideoWorkbenchEnabled || updated.EcommerceVideoEnabled {
+		t.Fatalf("unpatched commerce/toolbox flags should stay false: %#v", updated)
+	}
+	if updated.WelcomeEnabled || updated.ShortDramaEnabled || !updated.TeamsEnabled || updated.CustomChannelsEnabled || !updated.FrontendModelsEnabled || updated.HomeHallMode != "both" {
+		t.Fatalf("unrelated flags were altered: %#v", updated)
+	}
+
+	if err := db.Model(&model.AdminAuditEvent{}).Where("action = ?", "feature_availability.patch_commerce").Count(&auditCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("audit count = %d, want 1", auditCount)
 	}
 }

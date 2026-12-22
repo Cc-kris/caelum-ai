@@ -205,6 +205,7 @@ type (
 	EmailSettingRequest                    = app.EmailSettingRequest
 	ErrorReason                            = app.ErrorReason
 	FeatureAvailability                    = app.FeatureAvailability
+	CommerceFeatureAvailabilityPatch       = app.CommerceFeatureAvailabilityPatch
 	ImageCapabilityConfig                  = app.ImageCapabilityConfig
 	ImageQualityConfig                     = app.ImageQualityConfig
 	ImageReferenceConfig                   = app.ImageReferenceConfig
