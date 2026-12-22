@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Caelum Marketing Assistant</title>
+  <link rel="stylesheet" href="./popup.css" />
+</head>
+<body>
+  <div class="pop-wrap">
+    <header class="pop-head">
+      <div class="pop-brand">
+        <img src="../assets/icon-32.png" alt="Caelum AI" class="pop-logo" width="28" height="28" />
+        <div>
+          <h1>Caelum 营销助手</h1>
+          <span id="ext-version" class="pop-ver">v1.0.0</span>
+        </div>
+      </div>
+      <span id="conn-badge" class="badge" data-state="idle">
+        <span class="badge-dot" aria-hidden="true"></span>
+        <span id="conn-badge-text">检测中</span>
+      </span>
+    </header>
+
+    <div id="toast-bar" class="toast-bar" hidden role="status" aria-live="polite"></div>
+
+    <div id="auth-expired-alert" class="alert-box" hidden role="alert">
+      <strong>授权已失效</strong>
+      <p id="auth-expired-text">设备已解绑或登录过期，请重新配对</p>
+    </div>
+
+    <section id="paired-section" class="card" hidden>
+      <div class="meta-row">
+        <span class="meta-label">站点地址</span>
+        <strong id="meta-server-url" class="meta-val">--</strong>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">设备 ID</span>
+        <code id="meta-device-id" class="meta-code">--</code>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">上次同步</span>
+        <span id="meta-last-sync" class="meta-val">尚未同步</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">活跃作业</span>
+        <strong id="meta-active-jobs" class="meta-val is-accent">0 个</strong>
+      </div>
+
+      <div class="btn-row">
+        <button id="sync-now-btn" type="button" class="btn-primary">手动同步</button>
+        <button id="open-sidepanel-btn" type="button" class="btn-secondary">进度侧边栏</button>
+      </div>
+      <button id="disconnect-btn" type="button" class="btn-danger-link">退出解绑</button>
+    </section>
+
+    <section id="unpaired-section" class="card" hidden>
+      <p class="hint">在 Caelum AI 营销工作台生成 8 位一次性配对码，在下方完成绑定（不保存主站 Cookie）。</p>
+      <label class="field">
+        <span>Caelum 站点 URL</span>
+        <input
+          id="server-url-input"
+          type="url"
+          class="input"
+          placeholder="https://your-caelum.example.com"
+          autocomplete="url"
+        />
+      </label>
+      <label class="field">
+        <span>8 位配对码</span>
+        <input
+          id="pair-code-input"
+          type="text"
+          class="input input-code"
+          maxlength="10"
+          placeholder="例如：AB3D7K9M"
+          autocomplete="off"
+        />
+      </label>
+      <label class="field">
+        <span>设备备注（可选）</span>
+        <input
+          id="device-name-input"
+          type="text"
+          class="input"
+          placeholder="Caelum 运营浏览器"
+        />
+      </label>
+      <button id="pair-submit-btn" type="button" class="btn-primary full">配对连接</button>
+      <p id="pair-error" class="err-text" hidden></p>
+    </section>
+
+    <footer class="pop-foot">
+      <span>支持 9 大平台表单辅助 · 人工确认发布</span>
+    </footer>
+  </div>
+  <script type="module" src="./popup.js"></script>
+</body>
+</html>
