@@ -268,3 +268,14 @@ Mye `backend/internal/` 较 Caelum 多出 `5` 个 JSON 文件（Caelum 21 个，
 - [x] 严格未修改任何业务源码或数据库迁移代码，仅新增本文档。
 - [x] 如实记录 `CurrentSchemaVersion=127`（对比卡片简写 `128`）及 `feat/caelum-commerce` 已合并前置任务状态。
 - [x] 全部 3 条基线验证命令已真实执行并记录原始输出，全部通过。
+
+---
+
+## Phase 0 阶段验收签核（CE-002 / #10）
+
+- **验收状态**：✅ 通过（Coordinator 实测核验）
+- **签核核查项**：
+  - [x] **Schema 基线冻结无误**：`VERSION=v1.4.3`，主账本 `CurrentSchemaVersion=127`（`schemaMigrations` 126 项）与 `yingceSchemaMigrations` 5 项均零修改；独立电商迁移账本 `caelum_commerce_schema_migrations`（v1~v7）已通过 `CE-011` / `CE-012` / `CE-013` 落地并经 `migrate-schema up/status/verify` 实测返回 `{"current":127,"expected":127,"yingceCurrent":5,"yingceExpected":5,"commerceCurrent":7,"commerceExpected":7,"ready":true}`。
+  - [x] **`backend/internal/production/` 零覆盖确认**：48 处引用全部归属短剧域；Mye 同名包严格映射至 `backend/internal/commerceproduction/`。
+  - [x] **31 张新表 + 4 张存量表增量列零漏表**：已与 `database.Models()`（`schema.go`）及 `cmd/migrate-sqlite-postgres/commerce_tables.go` 交叉核验，`go test ./cmd/migrate-sqlite-postgres/... ./internal/database/...` 全绿。
+  - [x] **零命名/路由冲突确认**：Mye V11.2 与 Caelum `/api/*` 路由同方法+路径冲突 `0` 项；Phase 1~6 任务卡按独立 worktree 分片并行，无并行写冲突。
