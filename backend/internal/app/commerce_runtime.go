@@ -347,14 +347,14 @@ func probeCommerceEnvHealth() CommerceEnvHealth {
 		return false
 	}
 	return CommerceEnvHealth{
-		FFmpegReady:    hasAnyCmd("ffmpeg"),
+		FFmpegReady:    hasAnyCmd(os.Getenv("CANVAS_FFMPEG_PATH"), "ffmpeg"),
 		FFprobeReady:   hasAnyCmd("ffprobe"),
-		ChromiumReady:  hasAnyCmd(os.Getenv("CHROME_PATH"), os.Getenv("CHROMIUM_PATH"), "chromium", "chromium-browser", "google-chrome"),
+		ChromiumReady:  hasAnyCmd(os.Getenv("CANVAS_CHROMIUM_PATH"), os.Getenv("CANVAS_VIDEO_PARSER_CHROMIUM"), os.Getenv("CHROME_BIN"), "chromium", "chromium-browser", "google-chrome"),
 		Python3Ready:   hasAnyCmd("python3"),
 		TesseractReady: hasAnyCmd("tesseract"),
-		WhisperReady:   hasAnyCmd(os.Getenv("WHISPER_BIN"), "whisper", "whisper-cpp", "faster-whisper"),
-		SandbaseReady:  hasAnyEnv("SANDBASE_URL", "SANDBASE_API_KEY"),
-		WebSearchReady: hasAnyEnv("WEB_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "BRAVE_SEARCH_API_KEY"),
+		WhisperReady:   hasAnyEnv("CANVAS_WHISPER_BASE_URL"),
+		SandbaseReady:  hasAnyEnv("SANDBASE_API_KEY"),
+		WebSearchReady: hasAnyEnv("VOLC_WEB_SEARCH_API_KEY", "BRAVE_SEARCH_API_KEY"),
 		CheckedAt:      time.Now().UTC().Format(time.RFC3339),
 	}
 }
@@ -460,6 +460,34 @@ func (s *Service) startCommerceDispatchWorker(ctx context.Context) {
 	})
 }
 
+func (s *Service) recoverVideoAnalysisLeases() {
+	if s == nil || s.repo == nil {
+		return
+	}
+	expired, err := s.repo.ExpireOrphanedVideoReplicationAnalyses(time.Now().UTC())
+	if err != nil {
+		slog.Warn("commerce analysis lease recovery failed", "error", err)
+		return
+	}
+	for _, item := range expired {
+		if item.BillingOrderID != "" {
+			if err := s.taskBilling().RefundBilling(item.BillingOrderID, "视频复刻分析租约过期，后台周期回收并退款"); err != nil {
+				slog.Warn("commerce orphaned analysis refund failed", "analysisId", item.ID, "orderId", item.BillingOrderID, "error", err)
+			}
+		}
+	}
+	retries, err := s.repo.FailedVideoReplicationAnalysesWithReservedOrders(100)
+	if err != nil {
+		slog.Warn("commerce pending analysis refund scan failed", "error", err)
+		return
+	}
+	for _, item := range retries {
+		if err := s.taskBilling().RefundBilling(item.BillingOrderID, "视频复刻分析退款重试"); err != nil {
+			slog.Warn("commerce analysis refund retry failed", "analysisId", item.ID, "orderId", item.BillingOrderID, "error", err)
+		}
+	}
+}
+
 // dispatchCommerceBatch executes one bounded FIFO scheduling round across all
 // pending commerce queues while reserving headroom below ActiveTaskLimit.
 func (s *Service) dispatchCommerceBatch(ctx context.Context) int {
@@ -553,6 +581,12 @@ func (s *Service) dispatchCommerceUserRound(ctx context.Context, userID string, 
 		}
 		if bindErr := s.repo.BindCommercePendingTask(item, task.ID, task.BillingOrderID); bindErr != nil {
 			slog.Warn("commerce dispatch bind task failed", "itemId", item.ID, "taskId", task.ID, "error", bindErr)
+			if errors.Is(bindErr, repository.ErrCommerceBindingLost) {
+				if _, cancelErr := s.CancelTask(ctx, userID, task.ID); cancelErr != nil {
+					slog.Warn("commerce unbound task cancellation failed", "itemId", item.ID, "taskId", task.ID, "error", cancelErr)
+				}
+				continue
+			}
 		}
 		dispatched++
 	}
@@ -636,19 +670,29 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 		config["channelId"] = cm.ChannelID
 		config["model"] = cm.ModelKey
 	}
-	if item.SourceResourceID != "" {
-		input["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + item.SourceResourceID}}
+	imageID := strings.TrimSpace(item.SourceResourceID)
+	if strings.TrimSpace(item.PaddedResourceID) != "" {
+		imageID = strings.TrimSpace(item.PaddedResourceID)
+	}
+	if imageID != "" {
+		input["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + imageID}}
 	}
 	if item.ReferenceResourceID != "" && mode == "video" {
-		refID := item.ReferenceResourceID
-		if item.PaddedResourceID != "" {
-			refID = item.PaddedResourceID
-		}
-		ref := map[string]any{"storageKey": "resource:" + refID}
+		ref := map[string]any{"storageKey": "resource:" + item.ReferenceResourceID}
 		if item.DurationMs > 0 {
 			ref["durationMs"] = item.DurationMs
 		}
 		input["referenceVideos"] = []any{ref}
+		if item.EndMs > item.StartMs {
+			input["referenceVideoStartMs"] = item.StartMs
+			input["referenceVideoEndMs"] = item.EndMs
+		}
+	}
+	if strings.TrimSpace(item.AudioResourceID) != "" {
+		input["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + strings.TrimSpace(item.AudioResourceID)}}
+	}
+	if strings.TrimSpace(item.ScriptText) != "" {
+		input["scriptText"] = item.ScriptText
 	}
 	if strings.TrimSpace(item.InputResourcesJSON) != "" {
 		var resources []any

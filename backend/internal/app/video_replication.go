@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,6 +83,14 @@ type UpdateVideoReplicationProjectRequest struct {
 	ProductResourceIDs []string `json:"productResourceIds,omitempty"`
 	PackageText        *string  `json:"packageText,omitempty"`
 	BriefJSON          *string  `json:"briefJson,omitempty"`
+	SourceResourceID   *string  `json:"sourceResourceId,omitempty"`
+	SourceURL          *string  `json:"sourceUrl,omitempty"`
+	SourceType         *string  `json:"sourceType,omitempty"`
+	DurationMs         *int64   `json:"durationMs,omitempty"`
+	FileSize           *int64   `json:"fileSize,omitempty"`
+	SourceDurationMs   *int64   `json:"sourceDurationMs,omitempty"`
+	SourceSizeBytes    *int64   `json:"sourceSizeBytes,omitempty"`
+	PackageVerified    *bool    `json:"packageVerified,omitempty"`
 }
 
 // VideoReplicationProjectListResult is returned by GET /api/video-replication/projects.
@@ -174,10 +183,13 @@ type MergeVideoReplicationRunRequest struct {
 
 // VideoReplicationRunDetail wraps a run and its segments.
 type VideoReplicationRunDetail struct {
-	Run      model.VideoReplicationRun       `json:"run"`
-	Segments []model.VideoReplicationSegment `json:"segments"`
-	Quote    *CommerceQuoteResult            `json:"quote,omitempty"`
-	Reused   bool                            `json:"reused,omitempty"`
+	Run              model.VideoReplicationRun       `json:"run"`
+	Segments         []model.VideoReplicationSegment `json:"segments"`
+	Quote            *CommerceQuoteResult            `json:"quote,omitempty"`
+	Reused           bool                            `json:"reused,omitempty"`
+	MergeStatus      string                          `json:"mergeStatus,omitempty"`
+	ComparisonStatus string                          `json:"comparisonStatus,omitempty"`
+	ComparisonError  string                          `json:"comparisonError,omitempty"`
 }
 
 // VideoReplicationCancelResult reports cancellation and refund counts.
@@ -415,6 +427,9 @@ func (s *Service) ParseVideoReplicationLink(ctx context.Context, userID, rawURL 
 	if err := s.RequireFeature(FeatureVideoReplication); err != nil {
 		return nil, err
 	}
+	if !s.loadVideoAgentSettings().LinkParsingEnabled {
+		return nil, BadAuthRequest("后台已关闭视频链接解析")
+	}
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return nil, Unauthorized("请先登录")
@@ -423,11 +438,14 @@ func (s *Service) ParseVideoReplicationLink(ctx context.Context, userID, rawURL 
 	if rawURL == "" {
 		return nil, BadAuthRequest("请提供视频链接")
 	}
-	parser := videoparser.NewParser(strings.TrimSpace(os.Getenv("CANVAS_VIDEO_PARSER_CHROMIUM")), VideoReplicationParserTimeout)
+	chromiumPath := firstNonEmpty(strings.TrimSpace(os.Getenv("CANVAS_CHROMIUM_PATH")), strings.TrimSpace(os.Getenv("CANVAS_VIDEO_PARSER_CHROMIUM")), strings.TrimSpace(os.Getenv("CHROME_BIN")))
+	parser := videoparser.NewParser(chromiumPath, VideoReplicationParserTimeout)
 	parsed, err := parser.ParseAndDownload(ctx, rawURL, VideoReplicationMaxSizeBytes)
 	if err != nil {
 		if errors.Is(err, videoparser.ErrChromiumUnavailable) {
-			return nil, NewAppError(400, err.Error())
+			appErr := NewAppError(http.StatusBadRequest, err.Error())
+			appErr.Reason = ErrorReason("CHROMIUM_NOT_CONFIGURED")
+			return nil, appErr
 		}
 		return nil, BadAuthRequest(err.Error())
 	}
@@ -453,8 +471,9 @@ func (s *Service) ParseVideoReplicationLink(ctx context.Context, userID, rawURL 
 		}
 		width, height = probe.Width, probe.Height
 	}
-	if durationMs > VideoReplicationMaxDurationMs {
-		return nil, BadAuthRequest("参考视频时长超过 120 秒上限，请裁剪后重试")
+	maxDurationMs, _ := effectiveVideoReplicationLimits(s.loadVideoAgentSettings())
+	if durationMs > maxDurationMs {
+		return nil, BadAuthRequest("参考视频时长超过当前上限，请裁剪后重试")
 	}
 
 	file, err := os.Open(parsed.LocalPath)
@@ -494,12 +513,13 @@ func (s *Service) CreateVideoReplicationProject(userID string, req CreateVideoRe
 		return nil, Unauthorized("请先登录")
 	}
 
+	maxDurationMs, _ := effectiveVideoReplicationLimits(s.loadVideoAgentSettings())
 	sourceDurationMs := req.SourceDurationMs
 	sourceSizeBytes := req.SourceSizeBytes
 	if sourceDurationMs < 0 || sourceSizeBytes < 0 {
 		return nil, BadAuthRequest("参考视频时长或大小不能为负数")
 	}
-	if sourceDurationMs > VideoReplicationMaxDurationMs {
+	if sourceDurationMs > maxDurationMs {
 		return nil, BadAuthRequest("参考视频时长超过 120 秒上限")
 	}
 	if sourceSizeBytes > VideoReplicationMaxSizeBytes {
@@ -526,7 +546,7 @@ func (s *Service) CreateVideoReplicationProject(userID string, req CreateVideoRe
 				sourceDurationMs = probe.DurationMs
 			}
 		}
-		if sourceDurationMs > VideoReplicationMaxDurationMs {
+		if sourceDurationMs > maxDurationMs {
 			return nil, BadAuthRequest("参考视频时长超过 120 秒上限")
 		}
 	}
@@ -583,6 +603,7 @@ func (s *Service) CreateVideoReplicationProject(userID string, req CreateVideoRe
 	if err := s.repo.CreateVideoReplicationProject(project); err != nil {
 		return nil, err
 	}
+	exposeVideoReplicationProjectMetadata(project)
 	return project, nil
 }
 
@@ -594,6 +615,9 @@ func (s *Service) ListVideoReplicationProjects(userID string, page, pageSize int
 	items, total, err := s.repo.ListVideoReplicationProjectsForUser(userID, page, pageSize)
 	if err != nil {
 		return nil, err
+	}
+	for index := range items {
+		exposeVideoReplicationProjectMetadata(&items[index])
 	}
 	return &VideoReplicationProjectListResult{Items: items, Total: total}, nil
 }
@@ -611,6 +635,7 @@ func (s *Service) GetVideoReplicationProject(userID, projectID string) (*VideoRe
 		}
 		return nil, err
 	}
+	exposeVideoReplicationProjectMetadata(project)
 	analyses, _ := s.repo.ListVideoReplicationAnalysesForProject(userID, project.ID)
 	runs, _ := s.repo.ListVideoReplicationRunsForProject(userID, project.ID)
 	return &VideoReplicationProjectDetail{
@@ -624,7 +649,83 @@ func (s *Service) UpdateVideoReplicationProject(userID, projectID string, req Up
 	if err := s.RequireFeature(FeatureVideoReplication); err != nil {
 		return nil, err
 	}
+	current, err := s.repo.VideoReplicationProjectForUser(userID, projectID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, NotFound("复刻项目不存在")
+		}
+		return nil, err
+	}
 	updates := map[string]any{"updated_at": time.Now().UTC()}
+	resourceID := current.SourceResourceID
+	if req.SourceResourceID != nil {
+		resourceID = strings.TrimSpace(*req.SourceResourceID)
+		updates["source_resource_id"] = resourceID
+	}
+	if req.SourceURL != nil {
+		updates["source_url"] = strings.TrimSpace(*req.SourceURL)
+	}
+	if req.SourceType != nil {
+		updates["source_type"] = strings.TrimSpace(*req.SourceType)
+	}
+	duration := current.SourceDurationMs
+	if req.DurationMs != nil {
+		duration = *req.DurationMs
+	}
+	if req.SourceDurationMs != nil {
+		duration = *req.SourceDurationMs
+	}
+	size := current.SourceSizeBytes
+	if req.FileSize != nil {
+		size = *req.FileSize
+	}
+	if req.SourceSizeBytes != nil {
+		size = *req.SourceSizeBytes
+	}
+	if duration < 0 || size < 0 {
+		return nil, BadAuthRequest("参考视频时长或大小不能为负数")
+	}
+	maxDuration, _ := effectiveVideoReplicationLimits(s.loadVideoAgentSettings())
+	if duration > maxDuration {
+		return nil, BadAuthRequest("参考视频时长超过当前上限")
+	}
+	if size > VideoReplicationMaxSizeBytes {
+		return nil, BadAuthRequest("参考视频大小超过 500MB 上限")
+	}
+	if req.SourceResourceID != nil && resourceID != "" {
+		resource, resourceErr := s.repo.ResourceForUser(userID, resourceID)
+		if resourceErr != nil || resource == nil {
+			return nil, NotFound("参考视频资源不存在或无权访问")
+		}
+		if resource.Size > VideoReplicationMaxSizeBytes {
+			return nil, BadAuthRequest("参考视频大小超过 500MB 上限")
+		}
+		if resource.DurationMs > 0 {
+			duration = resource.DurationMs
+		}
+		if resource.Size > 0 {
+			size = resource.Size
+		}
+	}
+	updates["source_duration_ms"] = duration
+	updates["source_size_bytes"] = size
+	if req.PackageVerified != nil {
+		raw, marshalErr := setVideoReplicationPackageVerified(current.BriefJSON, *req.PackageVerified)
+		if marshalErr != nil {
+			return nil, BadAuthRequest("briefJson 必须是合法 JSON")
+		}
+		updates["brief_json"] = raw
+	}
+	if req.PackageText != nil {
+		updates["package_text"] = strings.TrimSpace(*req.PackageText)
+		if req.PackageVerified == nil {
+			raw, marshalErr := setVideoReplicationPackageVerified(current.BriefJSON, false)
+			if marshalErr != nil {
+				return nil, marshalErr
+			}
+			updates["brief_json"] = raw
+		}
+	}
 	if req.Title != nil {
 		t := strings.TrimSpace(*req.Title)
 		if t == "" {
@@ -634,9 +735,6 @@ func (s *Service) UpdateVideoReplicationProject(userID, projectID string, req Up
 	}
 	if req.ProductName != nil {
 		updates["product_name"] = truncateRunes(strings.TrimSpace(*req.ProductName), 200)
-	}
-	if req.PackageText != nil {
-		updates["package_text"] = strings.TrimSpace(*req.PackageText)
 	}
 	if req.BriefJSON != nil {
 		raw := strings.TrimSpace(*req.BriefJSON)
@@ -667,6 +765,7 @@ func (s *Service) UpdateVideoReplicationProject(userID, projectID string, req Up
 		}
 		return nil, err
 	}
+	exposeVideoReplicationProjectMetadata(updated)
 	return updated, nil
 }
 
@@ -674,6 +773,9 @@ func (s *Service) DeleteVideoReplicationProject(userID, projectID string) error 
 	if err := s.repo.DeleteVideoReplicationProjectForUser(userID, projectID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return NotFound("复刻项目不存在")
+		}
+		if errors.Is(err, repository.ErrVideoReplicationProjectActive) {
+			return NewAppError(http.StatusConflict, "项目存在进行中的分析或复刻任务，暂时不能删除")
 		}
 		return err
 	}
@@ -693,8 +795,9 @@ func (s *Service) StartVideoReplicationAnalysis(ctx context.Context, userID, pro
 		}
 		return nil, err
 	}
-	if project.SourceDurationMs > VideoReplicationMaxDurationMs {
-		return nil, BadAuthRequest("参考视频时长超过 120 秒上限")
+	maxDurationMs, _ := effectiveVideoReplicationLimits(s.loadVideoAgentSettings())
+	if project.SourceDurationMs > maxDurationMs {
+		return nil, BadAuthRequest("参考视频时长超过当前上限")
 	}
 
 	settings := s.loadVideoAgentSettings()
@@ -810,44 +913,73 @@ func (s *Service) executeVideoReplicationAnalysis(ctx context.Context, analysisI
 		return ctx.Err()
 	}
 
-	// Build structured replication analysis result referencing model knowledge & project metadata.
-	knowledge := s.effectiveVideoKnowledgeText(req.ModelID)
+	settings := s.loadVideoAgentSettings()
 	durationMs := project.SourceDurationMs
 	if durationMs <= 0 {
 		durationMs = 15000
 	}
-	segCount := int((durationMs + 4999) / 5000)
-	if segCount < 1 {
-		segCount = 1
+	maxDuration := int64(settings.MaxDurationSec) * 1000
+	if maxDuration <= 0 {
+		maxDuration = VideoReplicationMaxDurationMs
 	}
-	if segCount > VideoReplicationMaxSegments {
-		segCount = VideoReplicationMaxSegments
+	if durationMs > maxDuration {
+		err := fmt.Errorf("参考视频时长超过当前分析上限 %d 秒", settings.MaxDurationSec)
+		s.failAndRefundAnalysis(analysisID, "duration_limit", err.Error())
+		return err
 	}
-	segDur := durationMs / int64(segCount)
-	segments := make([]map[string]any, 0, segCount)
-	for i := 0; i < segCount; i++ {
-		start := int64(i) * segDur
-		end := start + segDur
-		if i == segCount-1 {
-			end = durationMs
+	type analysisShot struct {
+		Index        int    `json:"index"`
+		StartMs      int64  `json:"startMs"`
+		EndMs        int64  `json:"endMs"`
+		ShotType     string `json:"shotType"`
+		CameraMove   string `json:"cameraMove"`
+		Action       string `json:"action"`
+		ScriptText   string `json:"scriptText"`
+		Prompt       string `json:"prompt"`
+		SellingPoint string `json:"sellingPoint"`
+	}
+	var response struct {
+		Segments []analysisShot `json:"segments"`
+	}
+	system := strings.TrimSpace(settings.AnalysisSystemPrompt)
+	if system == "" {
+		system = "你是短视频分镜分析师。根据参考视频时长和商品信息生成真实可执行的复刻镜头清单，只输出 JSON 对象，格式为 {\"segments\":[{\"index\":0,\"startMs\":0,\"endMs\":5000,\"shotType\":\"\",\"cameraMove\":\"\",\"action\":\"\",\"scriptText\":\"\",\"prompt\":\"\",\"sellingPoint\":\"\"}]}。分段连续覆盖视频且每段时长大于 0。"
+	}
+	knowledge := s.videoReplicationAnalysisKnowledgeText()
+	userPrompt := fmt.Sprintf("参考视频时长：%d 毫秒\n商品：%s\n商品文案：%s\n补充要求：%s\n模型知识：%s\n请给出不超过 %d 段、严格覆盖总时长的分镜。", durationMs, project.ProductName, project.PackageText, req.Prompt, knowledge, settings.MaxSegments)
+	frames, frameErr := s.videoReplicationAnalysisFrames(ctx, project.UserID, project.SourceResourceID)
+	if frameErr != nil {
+		s.failAndRefundAnalysis(analysisID, "analysis_reference_failed", frameErr.Error())
+		return frameErr
+	}
+	cfgErr := s.runVideoReplicationAnalysisModel(ctx, project.UserID, req.ModelID, system, userPrompt, frames, &response)
+	if cfgErr != nil {
+		modelErr := fmt.Errorf("视频复刻分析模型不可用或调用失败：%w", cfgErr)
+		s.failAndRefundAnalysis(analysisID, "analysis_model_failed", modelErr.Error())
+		return modelErr
+	}
+	if len(response.Segments) < 1 || len(response.Segments) > settings.MaxSegments {
+		err := fmt.Errorf("分析模型返回分段数 %d，超出 1 到 %d 段范围", len(response.Segments), settings.MaxSegments)
+		s.failAndRefundAnalysis(analysisID, "invalid_analysis_output", err.Error())
+		return err
+	}
+	segments := make([]map[string]any, len(response.Segments))
+	var previousEnd int64
+	for i, seg := range response.Segments {
+		if seg.Index != i || seg.StartMs != previousEnd || seg.EndMs <= seg.StartMs || seg.EndMs > durationMs || strings.TrimSpace(seg.Prompt) == "" {
+			err := fmt.Errorf("分析模型返回无效镜头清单（第 %d 段边界或内容错误）", i+1)
+			s.failAndRefundAnalysis(analysisID, "invalid_analysis_output", err.Error())
+			return err
 		}
-		segments = append(segments, map[string]any{
-			"segmentIndex": i,
-			"startMs":      start,
-			"endMs":        end,
-			"durationMs":   end - start,
-			"prompt":       fmt.Sprintf("复刻第 %d 段镜头节奏，突出商品「%s」核心卖点", i+1, firstNonEmpty(project.ProductName, "主推商品")),
-		})
+		previousEnd = seg.EndMs
+		segments[i] = map[string]any{"segmentIndex": seg.Index, "index": seg.Index, "startMs": seg.StartMs, "endMs": seg.EndMs, "durationMs": seg.EndMs - seg.StartMs, "shotType": seg.ShotType, "cameraMove": seg.CameraMove, "action": seg.Action, "scriptText": seg.ScriptText, "prompt": seg.Prompt, "sellingPoint": seg.SellingPoint}
 	}
-	resultPayload := map[string]any{
-		"projectId":         project.ID,
-		"sourceDurationMs":  durationMs,
-		"recommendedModel":  strings.TrimSpace(req.ModelID),
-		"knowledgeApplied":  knowledge != "",
-		"packageText":       project.PackageText,
-		"suggestedSegments": segments,
-		"analyzedAt":        time.Now().UTC().Format(time.RFC3339),
+	if previousEnd != durationMs {
+		err := errors.New("分析模型返回的镜头总时长与参考视频不一致")
+		s.failAndRefundAnalysis(analysisID, "invalid_analysis_output", err.Error())
+		return err
 	}
+	resultPayload := map[string]any{"projectId": project.ID, "sourceDurationMs": durationMs, "recommendedModel": strings.TrimSpace(req.ModelID), "knowledgeApplied": knowledge != "", "packageText": project.PackageText, "suggestedSegments": segments, "analyzedAt": time.Now().UTC().Format(time.RFC3339)}
 	resultJSON, _ := json.Marshal(resultPayload)
 	finished := time.Now().UTC()
 	applied, err := s.repo.UpdateVideoReplicationAnalysisState(
@@ -944,11 +1076,15 @@ func (s *Service) OCRVideoReplicationPackage(ctx context.Context, userID, projec
 	if err := s.RequireFeature(FeatureVideoReplication); err != nil {
 		return nil, err
 	}
-	if _, err := s.repo.VideoReplicationProjectForUser(userID, projectID); err != nil {
+	project, err := s.repo.VideoReplicationProjectForUser(userID, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, NotFound("复刻项目不存在")
 		}
 		return nil, err
+	}
+	if !s.loadVideoAgentSettings().OCREnabled {
+		return nil, BadAuthRequest("后台已关闭包装 OCR")
 	}
 	tesseractBin, err := exec.LookPath("tesseract")
 	if err != nil || strings.TrimSpace(tesseractBin) == "" {
@@ -1012,10 +1148,17 @@ func (s *Service) OCRVideoReplicationPackage(ctx context.Context, userID, projec
 	}
 	text := strings.TrimSpace(stdout.String())
 	if req.Save && text != "" {
-		_, _ = s.repo.UpdateVideoReplicationProjectForUser(userID, projectID, map[string]any{
+		briefJSON, briefErr := setVideoReplicationPackageVerified(project.BriefJSON, false)
+		if briefErr != nil {
+			return nil, briefErr
+		}
+		if _, updateErr := s.repo.UpdateVideoReplicationProjectForUser(userID, projectID, map[string]any{
 			"package_text": text,
+			"brief_json":   briefJSON,
 			"updated_at":   time.Now().UTC(),
-		})
+		}); updateErr != nil {
+			return nil, updateErr
+		}
 	}
 	return &VideoReplicationOCRResult{
 		OCRAvailable: true,
@@ -1026,8 +1169,15 @@ func (s *Service) OCRVideoReplicationPackage(ctx context.Context, userID, projec
 // --- Runs & Segments ---
 
 func validateVideoReplicationSegments(segs []VideoReplicationSegmentInput) error {
-	if len(segs) < VideoReplicationMinSegments || len(segs) > VideoReplicationMaxSegments {
-		return BadAuthRequest(fmt.Sprintf("复刻分段数量必须在 %d 到 %d 段之间", VideoReplicationMinSegments, VideoReplicationMaxSegments))
+	return validateVideoReplicationSegmentsLimit(segs, VideoReplicationMaxSegments)
+}
+
+func validateVideoReplicationSegmentsLimit(segs []VideoReplicationSegmentInput, maxSegments int) error {
+	if maxSegments <= 0 || maxSegments > VideoReplicationMaxSegments {
+		maxSegments = VideoReplicationMaxSegments
+	}
+	if len(segs) < VideoReplicationMinSegments || len(segs) > maxSegments {
+		return BadAuthRequest(fmt.Sprintf("复刻分段数量必须在 %d 到 %d 段之间", VideoReplicationMinSegments, maxSegments))
 	}
 	seen := make(map[int]struct{}, len(segs))
 	for i, seg := range segs {
@@ -1043,34 +1193,83 @@ func validateVideoReplicationSegments(segs []VideoReplicationSegmentInput) error
 	return nil
 }
 
+func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoReplicationSegmentInput, defaultModelID, projectReferenceID string) (*CommerceQuoteResult, error) {
+	settings := s.loadVideoAgentSettings()
+	if err := validateVideoReplicationSegmentsLimit(segments, settings.MaxSegments); err != nil {
+		return nil, err
+	}
+	allowed := map[string]bool{}
+	for _, id := range settings.EnabledModels {
+		allowed[strings.TrimSpace(id)] = true
+	}
+	result := &CommerceQuoteResult{TaskCount: len(segments), OutputCount: len(segments), Sufficient: true}
+	for _, segment := range segments {
+		modelID := strings.TrimSpace(segment.VideoModelID)
+		if modelID == "" {
+			modelID = strings.TrimSpace(defaultModelID)
+		}
+		if modelID == "" {
+			modelID = settings.DefaultVideoModelID
+		}
+		if modelID == "" {
+			return nil, BadAuthRequest("请选择视频生成模型")
+		}
+		if len(allowed) > 0 && !allowed[modelID] {
+			return nil, BadAuthRequest("所选视频模型未列入后台白名单")
+		}
+		duration := segment.DurationMs
+		if duration <= 0 && segment.EndMs > segment.StartMs {
+			duration = segment.EndMs - segment.StartMs
+		}
+		if duration <= 0 {
+			return nil, BadAuthRequest(fmt.Sprintf("第 %d 段必须提供有效时长", segment.SegmentIndex))
+		}
+		if duration > int64(settings.MaxDurationSec)*1000 {
+			return nil, BadAuthRequest(fmt.Sprintf("第 %d 段时长超过当前上限", segment.SegmentIndex))
+		}
+		params := map[string]any{}
+		for key, value := range segment.Params {
+			params[key] = value
+		}
+		params["videoSeconds"] = fmt.Sprintf("%.3f", float64(duration)/1000)
+		referenceID := firstNonEmpty(strings.TrimSpace(segment.ReferenceResourceID), strings.TrimSpace(projectReferenceID))
+		if referenceID != "" {
+			params["referenceVideos"] = []any{map[string]any{"storageKey": "resource:" + referenceID, "durationMs": duration}}
+		}
+		productID := strings.TrimSpace(segment.ProductResourceID)
+		if productID != "" {
+			params["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + productID}}
+		}
+		params["durationMs"] = duration
+		quote, err := s.QuoteCommerceAction(CommerceQuoteRequest{UserID: userID, Capability: "video", LogicalModelID: modelID, Scene: "video_replication", Units: 1, Params: params})
+		if err != nil {
+			return nil, err
+		}
+		if cap := settings.ModelConfigs[modelID].MaxSegmentMicrocredits; cap > 0 && quote.TotalMicrocredits > cap {
+			return nil, BadAuthRequest(fmt.Sprintf("第 %d 段报价超过该模型的单段额度上限", segment.SegmentIndex))
+		}
+		result.SegmentQuotes = append(result.SegmentQuotes, CommerceSegmentQuote{SegmentIndex: segment.SegmentIndex, VideoModelID: modelID, DurationMs: duration, UnitMicrocredits: quote.TotalMicrocredits})
+		result.TotalMicrocredits += quote.TotalMicrocredits
+		result.AvailableCredits = quote.AvailableCredits
+		result.CapabilityPool = quote.CapabilityPool
+		result.Sufficient = result.Sufficient && quote.Sufficient
+	}
+	if len(result.SegmentQuotes) > 0 {
+		result.UnitMicrocredits = result.TotalMicrocredits / int64(len(result.SegmentQuotes))
+		result.Sufficient = result.AvailableCredits >= result.TotalMicrocredits
+	}
+	return result, nil
+}
+
 func (s *Service) QuoteVideoReplicationRun(userID, projectID string, req VideoReplicationRunQuoteRequest) (*CommerceQuoteResult, error) {
-	if _, err := s.repo.VideoReplicationProjectForUser(userID, projectID); err != nil {
+	project, err := s.repo.VideoReplicationProjectForUser(userID, projectID)
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, NotFound("复刻项目不存在")
 		}
 		return nil, err
 	}
-	if err := validateVideoReplicationSegments(req.Segments); err != nil {
-		return nil, err
-	}
-	videoModelID := strings.TrimSpace(req.VideoModelID)
-	if videoModelID == "" {
-		videoModelID = s.loadVideoAgentSettings().DefaultVideoModelID
-	}
-	if videoModelID == "" {
-		return nil, BadAuthRequest("请选择视频生成模型")
-	}
-	quote, err := s.QuoteCommerceAction(CommerceQuoteRequest{
-		UserID:         userID,
-		Capability:     "video",
-		LogicalModelID: videoModelID,
-		Scene:          "video_replication",
-		Units:          len(req.Segments),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &quote, nil
+	return s.quoteVideoReplicationSegments(userID, req.Segments, req.VideoModelID, project.SourceResourceID)
 }
 
 func (s *Service) CreateVideoReplicationRun(userID, projectID string, req CreateVideoReplicationRunRequest) (*VideoReplicationRunDetail, error) {
@@ -1084,7 +1283,7 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 		}
 		return nil, err
 	}
-	if err := validateVideoReplicationSegments(req.Segments); err != nil {
+	if err := validateVideoReplicationSegmentsLimit(req.Segments, s.loadVideoAgentSettings().MaxSegments); err != nil {
 		return nil, err
 	}
 
@@ -1103,6 +1302,13 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 		detail.Reused = true
 		return detail, nil
 	}
+	activeRuns, countErr := s.repo.CountActiveVideoReplicationRunsForUser(userID)
+	if countErr != nil {
+		return nil, countErr
+	}
+	if activeRuns >= int64(s.loadVideoAgentSettings().MaxConcurrentRunsPerUser) {
+		return nil, NewAppError(http.StatusConflict, "已达到每用户并发复刻任务上限")
+	}
 
 	videoModelID := strings.TrimSpace(req.VideoModelID)
 	if videoModelID == "" {
@@ -1113,24 +1319,21 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 	}
 
 	voiceID := strings.TrimSpace(req.VoiceID)
+	if voiceID == "" {
+		voiceID = strings.TrimSpace(s.loadVideoAgentSettings().DefaultVoiceID)
+	}
 	if voiceID != "" {
 		if _, err := s.repo.VideoReplicationVoiceForUser(userID, voiceID); err != nil {
 			return nil, NotFound("指定的音色不存在或无权访问")
 		}
 	}
 
-	quote, err := s.QuoteCommerceAction(CommerceQuoteRequest{
-		UserID:         userID,
-		Capability:     "video",
-		LogicalModelID: videoModelID,
-		Scene:          "video_replication",
-		Units:          len(req.Segments),
-	})
+	quote, err := s.quoteVideoReplicationSegments(userID, req.Segments, videoModelID, project.SourceResourceID)
 	if err != nil {
 		return nil, err
 	}
 	if !quote.Sufficient {
-		return nil, insufficientCreditsAppError(quote)
+		return nil, insufficientCreditsAppError(*quote)
 	}
 
 	allZeroIdx := len(req.Segments) > 1
@@ -1215,7 +1418,7 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 			AudioResourceID:     strings.TrimSpace(input.AudioResourceID),
 			ParamsJSON:          paramsJSON,
 			Status:              model.VideoReplicationStatusPending,
-			UnitMicrocredits:    quote.UnitMicrocredits,
+			UnitMicrocredits:    quote.SegmentQuotes[i].UnitMicrocredits,
 			CreatedAt:           now.Add(time.Duration(i) * time.Nanosecond),
 			UpdatedAt:           now,
 		}
@@ -1259,7 +1462,7 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 	return &VideoReplicationRunDetail{
 		Run:      *savedRun,
 		Segments: segments,
-		Quote:    &quote,
+		Quote:    quote,
 	}, nil
 }
 
@@ -1553,18 +1756,20 @@ func (s *Service) RegenerateVideoReplicationSegment(userID, runID string, segIdx
 	if videoModelID == "" {
 		return nil, BadAuthRequest("缺少视频生成模型")
 	}
-	quote, err := s.QuoteCommerceAction(CommerceQuoteRequest{
-		UserID:         userID,
-		Capability:     "video",
-		LogicalModelID: videoModelID,
-		Scene:          "video_replication",
-		Units:          1,
-	})
+	project, err := s.repo.VideoReplicationProjectForUser(userID, run.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	duration := req.DurationMs
+	if duration <= 0 {
+		duration = prev.DurationMs
+	}
+	quote, err := s.quoteVideoReplicationSegments(userID, []VideoReplicationSegmentInput{{SegmentIndex: segIdx, VideoModelID: videoModelID, DurationMs: duration, ReferenceResourceID: firstNonEmpty(strings.TrimSpace(req.ReferenceResourceID), prev.ReferenceResourceID), ProductResourceID: req.ProductResourceID}}, videoModelID, project.SourceResourceID)
 	if err != nil {
 		return nil, err
 	}
 	if !quote.Sufficient {
-		return nil, insufficientCreditsAppError(quote)
+		return nil, insufficientCreditsAppError(*quote)
 	}
 
 	paramsJSON := prev.ParamsJSON
@@ -1612,7 +1817,7 @@ func (s *Service) RegenerateVideoReplicationSegment(userID, runID string, segIdx
 		AudioResourceID:     prev.AudioResourceID,
 		ParamsJSON:          paramsJSON,
 		Status:              model.VideoReplicationStatusPending,
-		UnitMicrocredits:    quote.UnitMicrocredits,
+		UnitMicrocredits:    quote.SegmentQuotes[0].UnitMicrocredits,
 		CreatedAt:           now,
 		UpdatedAt:           now,
 	}
@@ -1620,11 +1825,14 @@ func (s *Service) RegenerateVideoReplicationSegment(userID, runID string, segIdx
 	if err != nil {
 		return nil, err
 	}
+	if err := s.repo.UpdateVideoReplicationRun(run.ID, map[string]any{"merged_resource_id": "", "comparison_resource_id": "", "updated_at": now}); err != nil {
+		return nil, err
+	}
 	idx := segIdx
 	_, _ = s.AppendVideoReplicationEvent(run.ID, userID, "segment.regenerated", &idx, map[string]any{
 		"segmentIndex":     idx,
 		"version":          saved.Version,
-		"unitMicrocredits": quote.UnitMicrocredits,
+		"unitMicrocredits": quote.SegmentQuotes[0].UnitMicrocredits,
 	})
 	s.WakeCommerceDispatch()
 	return saved, nil
@@ -1689,7 +1897,7 @@ func (s *Service) MergeVideoReplicationRun(ctx context.Context, userID, runID st
 		}
 	}
 
-	ffmpegBin, err := exec.LookPath("ffmpeg")
+	ffmpegBin, err := exec.LookPath(firstNonEmpty(strings.TrimSpace(os.Getenv("CANVAS_FFMPEG_PATH")), "ffmpeg"))
 	if err != nil {
 		return nil, BadAuthRequest("服务器未安装 ffmpeg，无法合片")
 	}
@@ -1747,28 +1955,27 @@ func (s *Service) MergeVideoReplicationRun(ctx context.Context, userID, runID st
 		"updated_at":         time.Now().UTC(),
 	}
 
-	// Render side-by-side comparison video if project has a reference video resource.
+	comparisonStatus := "skipped"
+	comparisonError := ""
 	if strings.TrimSpace(project.SourceResourceID) != "" {
+		comparisonStatus = "failed"
 		refPath := filepath.Join(tmpDir, "reference.mp4")
-		if err := s.downloadResourceToLocalFile(userID, project.SourceResourceID, refPath); err == nil {
+		if downloadErr := s.downloadResourceToLocalFile(userID, project.SourceResourceID, refPath); downloadErr != nil {
+			comparisonError = downloadErr.Error()
+		} else {
 			compPath := filepath.Join(tmpDir, "comparison.mp4")
 			layout := firstNonEmpty(strings.TrimSpace(req.Layout), s.loadVideoAgentSettings().ComparisonLayout, videocompare.LayoutSideBySide)
-			compErr := videocompare.RenderComparison(mergeCtx, ffmpegBin, videocompare.CompareOptions{
-				LeftPath:   refPath,
-				RightPath:  mergedPath,
-				OutputPath: compPath,
-				Layout:     layout,
-				LeftLabel:  strings.TrimSpace(req.LeftLabel),
-				RightLabel: strings.TrimSpace(req.RightLabel),
-			})
+			compErr := videocompare.RenderComparison(mergeCtx, ffmpegBin, videocompare.CompareOptions{LeftPath: refPath, RightPath: mergedPath, OutputPath: compPath, Layout: layout, LeftLabel: strings.TrimSpace(req.LeftLabel), RightLabel: strings.TrimSpace(req.RightLabel)})
 			if compErr != nil {
-				slog.Warn("video replication comparison render warning", "runId", run.ID, "error", compErr)
-			} else if compRes, upErr := s.uploadLocalMP4Resource(mergeCtx, userID, compPath, "replication-comparison.mp4"); upErr == nil {
+				comparisonError = compErr.Error()
+			} else if compRes, upErr := s.uploadLocalMP4Resource(mergeCtx, userID, compPath, "replication-comparison.mp4"); upErr != nil {
+				comparisonError = upErr.Error()
+			} else {
 				updates["comparison_resource_id"] = compRes.ID
+				comparisonStatus = "succeeded"
 			}
 		}
 	}
-
 	if err := s.repo.UpdateVideoReplicationRun(run.ID, updates); err != nil {
 		return nil, err
 	}
@@ -1776,7 +1983,14 @@ func (s *Service) MergeVideoReplicationRun(ctx context.Context, userID, runID st
 		"mergedResourceId":     mergedRes.ID,
 		"comparisonResourceId": updates["comparison_resource_id"],
 	})
-	return s.GetVideoReplicationRun(userID, run.ID)
+	detail, detailErr := s.GetVideoReplicationRun(userID, run.ID)
+	if detailErr != nil {
+		return nil, detailErr
+	}
+	detail.MergeStatus = "succeeded"
+	detail.ComparisonStatus = comparisonStatus
+	detail.ComparisonError = comparisonError
+	return detail, nil
 }
 
 func (s *Service) downloadResourceToLocalFile(userID, resourceID, dstPath string) error {
@@ -1817,6 +2031,9 @@ func (s *Service) uploadLocalMP4Resource(ctx context.Context, userID, localPath,
 
 // OpenVideoComparisonDownload opens the owner's side-by-side comparison MP4 with Range support.
 func (s *Service) OpenVideoComparisonDownload(userID, runID, rangeHeader string) (*ResourceStream, error) {
+	if !s.loadVideoAgentSettings().ComparisonExportEnabled {
+		return nil, BadAuthRequest("后台已关闭并排对比片导出")
+	}
 	run, err := s.repo.VideoReplicationRunForUser(userID, runID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1844,6 +2061,9 @@ func (s *Service) ListVideoReplicationVoices(userID string) ([]model.VideoReplic
 func (s *Service) CreateVideoReplicationVoice(userID string, req CreateVideoReplicationVoiceRequest) (*model.VideoReplicationVoice, error) {
 	if err := s.RequireFeature(FeatureVideoReplication); err != nil {
 		return nil, err
+	}
+	if !s.loadVideoAgentSettings().VoiceCloningEnabled {
+		return nil, BadAuthRequest("后台已关闭音色克隆")
 	}
 	userID = strings.TrimSpace(userID)
 	if userID == "" {

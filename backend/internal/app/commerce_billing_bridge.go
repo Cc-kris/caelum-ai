@@ -22,14 +22,22 @@ type CommerceQuoteRequest struct {
 
 // CommerceQuoteResult reports unit/total microcredits and whether the user's
 // applicable capability pool + general pool can cover the action.
+type CommerceSegmentQuote struct {
+	SegmentIndex     int    `json:"segmentIndex"`
+	VideoModelID     string `json:"videoModelId"`
+	DurationMs       int64  `json:"durationMs"`
+	UnitMicrocredits int64  `json:"unitMicrocredits"`
+}
+
 type CommerceQuoteResult struct {
-	UnitMicrocredits  int64  `json:"unitMicrocredits"`
-	TotalMicrocredits int64  `json:"totalMicrocredits"`
-	TaskCount         int    `json:"taskCount"`
-	OutputCount       int    `json:"outputCount"`
-	CapabilityPool    string `json:"capabilityPool,omitempty"`
-	Sufficient        bool   `json:"sufficient"`
-	AvailableCredits  int64  `json:"availableMicrocredits"`
+	UnitMicrocredits  int64                  `json:"unitMicrocredits"`
+	TotalMicrocredits int64                  `json:"totalMicrocredits"`
+	TaskCount         int                    `json:"taskCount"`
+	OutputCount       int                    `json:"outputCount"`
+	CapabilityPool    string                 `json:"capabilityPool,omitempty"`
+	Sufficient        bool                   `json:"sufficient"`
+	AvailableCredits  int64                  `json:"availableMicrocredits"`
+	SegmentQuotes     []CommerceSegmentQuote `json:"segmentQuotes,omitempty"`
 }
 
 // QuoteCommerceAction resolves real model pricing (including UserGroup
@@ -161,8 +169,12 @@ func (s *Service) quoteCommerceBillingOrder(userID string, task *model.Task, inp
 		if err != nil {
 			return nil, BadAuthRequest("所选模型计费配置已失效，请重新选择")
 		}
-		if logicalModel.PricePolicy == "unified" {
+		switch logicalModel.PricePolicy {
+		case "unified":
 			return s.newLogicalModelBillingOrder(userID, task, input)
+		case "channel":
+		default:
+			return nil, BadAuthRequest("逻辑模型计价策略无效，仅支持 unified 或 channel")
 		}
 		channelModel, err := s.repo.ChannelModel(task.ChannelModelID)
 		if err != nil {

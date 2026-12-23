@@ -24,6 +24,29 @@ const vrSSEPollInterval = 750 * time.Millisecond
 func RegisterVideoReplicationRoutes(api *gin.RouterGroup, svc *service.Service) {
 	vr := api.Group("/video-replication")
 
+	vr.GET("/models", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		result, err := svc.VideoReplicationModels(user.ID)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		ok(c, result)
+	})
+	vr.GET("/capabilities", func(c *gin.Context) {
+		if _, err := currentUser(c, svc); err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		ok(c, svc.VideoReplicationCapabilities())
+	})
+
 	vr.POST("/parse-link", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -452,7 +475,7 @@ func RegisterVideoReplicationRoutes(api *gin.RouterGroup, svc *service.Service) 
 			failService(c, err)
 			return
 		}
-		items, err := svc.AdminListVideoAgentKnowledge(user)
+		items, err := svc.AdminListVideoAgentKnowledge(user, c.Query("kind"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -492,13 +515,28 @@ func RegisterVideoReplicationRoutes(api *gin.RouterGroup, svc *service.Service) 
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		res, err := svc.AdminListVideoAgentTasks(user, strings.TrimSpace(c.Query("status")), page, pageSize)
+		res, err := svc.AdminListVideoAgentTasks(user, strings.TrimSpace(c.Query("status")), c.Query("kind"), c.Query("userId"), c.Query("keyword"), page, pageSize)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		c.Header("Cache-Control", "no-store")
 		ok(c, res)
+	})
+
+	admin.GET("/tasks/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		result, err := svc.AdminGetVideoAgentTask(user, c.Query("kind"), c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		ok(c, result)
 	})
 
 	admin.POST("/tasks/:id/cancel", func(c *gin.Context) {
@@ -570,12 +608,21 @@ func streamVideoReplicationRunEvents(c *gin.Context, svc *service.Service, userI
 		}
 	}
 	if isTerminal(initialStatus) && c.Query("follow") != "1" {
-		// Drain any final events appended right before return.
-		if _, more, err := svc.VideoReplicationRunEventsAfter(userID, runID, cursor, 200); err == nil {
+		for {
+			_, more, err := svc.VideoReplicationRunEventsAfter(userID, runID, cursor, 200)
+			if err != nil {
+				return
+			}
 			for _, ev := range more {
 				if !writeEvent(ev) {
 					return
 				}
+				if ev.ID > cursor {
+					cursor = ev.ID
+				}
+			}
+			if len(more) < 200 {
+				break
 			}
 		}
 		return

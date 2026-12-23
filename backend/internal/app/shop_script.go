@@ -24,9 +24,9 @@ import (
 var shopScriptSkillFiles embed.FS
 
 const (
-	// CommerceVideoKnowledgeOverridesKey stores admin enable/disable/content overrides
-	// for commerce script skills and director methods in system_settings.
-	CommerceVideoKnowledgeOverridesKey = "commerce_video_knowledge_overrides"
+	// CommerceVideoKnowledgeOverridesKey stores shop script skill and director method overrides.
+	CommerceVideoKnowledgeOverridesKey       = "commerce_shop_script_knowledge_overrides"
+	legacyCommerceVideoKnowledgeOverridesKey = "commerce_video_knowledge_overrides"
 
 	ShopScriptModeGenerate   = "generate"
 	ShopScriptModePolishShot = "polish_shot"
@@ -385,6 +385,9 @@ func (s *Service) loadShopScriptKnowledgeOverrides() ShopScriptKnowledgeOverride
 		return overrides
 	}
 	setting, err := s.repo.SystemSettingOptional(CommerceVideoKnowledgeOverridesKey)
+	if err != nil || setting == nil || strings.TrimSpace(setting.ValueJSON) == "" {
+		setting, err = s.repo.SystemSettingOptional(legacyCommerceVideoKnowledgeOverridesKey)
+	}
 	if err != nil || setting == nil || strings.TrimSpace(setting.ValueJSON) == "" {
 		return overrides
 	}

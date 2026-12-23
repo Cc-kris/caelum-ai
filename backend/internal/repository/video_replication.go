@@ -9,9 +9,14 @@ import (
 	"yingce/backend/internal/model"
 )
 
+var ErrVideoReplicationProjectActive = errors.New("video replication project has active work")
+
 // VideoReplicationRunFilter controls pagination when listing runs for admin monitoring.
 type VideoReplicationTaskFilter struct {
 	Status   string
+	Kind     string
+	UserID   string
+	Keyword  string
 	Page     int
 	PageSize int
 }
@@ -111,6 +116,17 @@ func (r *Repository) DeleteVideoReplicationProjectForUser(userID, id string) err
 		var project model.VideoReplicationProject
 		if err := tx.Where("id = ? AND user_id = ?", id, userID).First(&project).Error; err != nil {
 			return err
+		}
+		var activeAnalyses int64
+		if err := tx.Model(&model.VideoReplicationAnalysis{}).Where("project_id = ? AND user_id = ? AND status IN ?", id, userID, []string{model.VideoReplicationStatusQueued, model.VideoReplicationStatusRunning}).Count(&activeAnalyses).Error; err != nil {
+			return err
+		}
+		var activeRuns int64
+		if err := tx.Model(&model.VideoReplicationRun{}).Where("project_id = ? AND user_id = ? AND status IN ?", id, userID, []string{model.VideoReplicationStatusPending, model.VideoReplicationStatusQueued, model.VideoReplicationStatusRunning}).Count(&activeRuns).Error; err != nil {
+			return err
+		}
+		if activeAnalyses > 0 || activeRuns > 0 {
+			return ErrVideoReplicationProjectActive
 		}
 		var runIDs []string
 		if err := tx.Model(&model.VideoReplicationRun{}).
@@ -223,6 +239,12 @@ func (r *Repository) ListVideoReplicationRunsForProject(userID, projectID string
 		Order("version desc, created_at desc").
 		Find(&runs).Error
 	return runs, err
+}
+
+func (r *Repository) CountActiveVideoReplicationRunsForUser(userID string) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.VideoReplicationRun{}).Where("user_id = ? AND status IN ?", userID, []string{model.VideoReplicationStatusPending, model.VideoReplicationStatusQueued, model.VideoReplicationStatusRunning}).Count(&count).Error
+	return count, err
 }
 
 func (r *Repository) ActiveVideoReplicationRunIDs(limit int) ([]string, error) {
@@ -698,6 +720,12 @@ func (r *Repository) AdminListVideoReplicationRuns(filter VideoReplicationTaskFi
 	if status := strings.TrimSpace(filter.Status); status != "" {
 		q = q.Where("status = ?", status)
 	}
+	if userID := strings.TrimSpace(filter.UserID); userID != "" {
+		q = q.Where("user_id = ?", userID)
+	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		q = q.Where("id LIKE ? OR project_id LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -722,6 +750,12 @@ func (r *Repository) AdminListVideoReplicationAnalyses(filter VideoReplicationTa
 	q := r.db.Model(&model.VideoReplicationAnalysis{})
 	if status := strings.TrimSpace(filter.Status); status != "" {
 		q = q.Where("status = ?", status)
+	}
+	if userID := strings.TrimSpace(filter.UserID); userID != "" {
+		q = q.Where("user_id = ?", userID)
+	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		q = q.Where("id LIKE ? OR project_id LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

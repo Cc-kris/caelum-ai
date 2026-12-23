@@ -28,6 +28,7 @@ type VideoReplicationProject struct {
 	ProductResourcesJSON string    `json:"productResourcesJson,omitempty" gorm:"type:text"`
 	PackageText          string    `json:"packageText,omitempty" gorm:"type:text"`
 	BriefJSON            string    `json:"briefJson,omitempty" gorm:"type:text"`
+	PackageVerified      bool      `json:"packageVerified" gorm:"-"`
 	Status               string    `json:"status" gorm:"size:24;not null;default:'draft';index"`
 	CreatedAt            time.Time `json:"createdAt"`
 	UpdatedAt            time.Time `json:"updatedAt" gorm:"index:idx_vr_proj_user_updated,priority:2"`
