@@ -333,6 +333,44 @@ export function mergeExecutionsIntoScreens(
     };
 }
 
+export interface ExecutionsReconcileResult {
+    screens: DetailScreenItem[];
+    changed: boolean;
+    hasInFlight: boolean;
+    needsPreviewHydration: boolean;
+    /** 是否应继续保持自动轮询：拉取成功按是否存在进行中任务决定；拉取失败保持 true 以自动重试收敛。 */
+    hasPendingExecutions: boolean;
+    /** 最近一次 executions 拉取失败的提示；成功拉取后清空。 */
+    executionsSyncError: string | null;
+}
+
+export type ExecutionsFetchOutcome = { ok: true; executions: readonly ShopDetailExecution[] } | { ok: false; error: unknown };
+
+/**
+ * 协调一次项目级 executions 拉取结果（兼容历史项目首次加载与后续轮询）：
+ * - 拉取成功：合并最新执行记录，清空同步错误，并仅在仍有进行中任务时保持轮询。
+ * - 拉取失败：保留现有分屏，保持 hasPendingExecutions=true 以便定时重试，并记录非阻断提示。
+ */
+export function reconcileExecutionsFetch(screens: readonly DetailScreenItem[], outcome: ExecutionsFetchOutcome): ExecutionsReconcileResult {
+    if (outcome.ok) {
+        const merged = mergeExecutionsIntoScreens(screens, outcome.executions);
+        return {
+            ...merged,
+            hasPendingExecutions: merged.hasInFlight,
+            executionsSyncError: null,
+        };
+    }
+    const detail = outcome.error instanceof Error && outcome.error.message ? outcome.error.message : "网络或服务暂时不可用";
+    return {
+        screens: screens as DetailScreenItem[],
+        changed: false,
+        hasInFlight: false,
+        needsPreviewHydration: false,
+        hasPendingExecutions: true,
+        executionsSyncError: `同步生成任务状态失败（${detail}），系统正在自动重试。`,
+    };
+}
+
 export interface ShopDetailPreset {
     key: string;
     label: string;

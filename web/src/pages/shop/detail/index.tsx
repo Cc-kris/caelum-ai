@@ -41,12 +41,14 @@ import {
     parseDetailProjectDraft,
     parseDetailProjectPlan,
     planImageToScreenItem,
+    reconcileExecutionsFetch,
     resolveShopDetailPreset,
     screenItemToPlanImage,
     triggerBlobDownload,
     type DetailScreenItem,
     type DetailStep,
     type DetailUploadedImage,
+    type ExecutionsFetchOutcome,
 } from "./detail-types";
 import { exportDetailImagesAsZip, exportDetailScreensAsPsdZip, PSD_ZIP_FILENAME } from "./psd-exporter";
 import { StepExport } from "./step-export";
@@ -185,6 +187,8 @@ export default function ShopDetailPage() {
     const [regeneratingPageId, setRegeneratingPageId] = useState<string | null>(null);
     const [pollingActive, setPollingActive] = useState(false);
     const [hasPendingExecutions, setHasPendingExecutions] = useState(false);
+    const [executionsSyncError, setExecutionsSyncError] = useState<string | null>(null);
+    const [pollTick, setPollTick] = useState(0);
     const [sourceImageNotice, setSourceImageNotice] = useState<string | null>(null);
     const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
@@ -349,6 +353,11 @@ export default function ShopDetailPage() {
     }, [sourceImageIdParam, readOnly, resolveResourcePreview, message]);
 
     const handleResetProject = () => {
+        if (pollTimerRef.current) {
+            clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+        activeProjectIdRef.current = "";
         setProject(null);
         setProductName("");
         setCategory("");
@@ -363,6 +372,8 @@ export default function ShopDetailPage() {
         setTotalQuote(null);
         setSingleQuote(null);
         setHasPendingExecutions(false);
+        setExecutionsSyncError(null);
+        setPollTick(0);
         setSourceImageNotice(null);
         setPresetNotice(null);
         setStep(1);
@@ -370,7 +381,17 @@ export default function ShopDetailPage() {
 
     const handleOpenHistoryProject = async (projectId: string) => {
         try {
-            const [loaded, execResult] = await Promise.all([getShopDetailProject(projectId), getShopDetailExecutions(projectId).catch(() => null)]);
+            const [loaded, execOutcome] = await Promise.all([
+                getShopDetailProject(projectId),
+                getShopDetailExecutions(projectId).then(
+                    (res): ExecutionsFetchOutcome => ({ ok: true, executions: res.executions || [] }),
+                    (error): ExecutionsFetchOutcome => ({ ok: false, error }),
+                ),
+            ]);
+            if (pollTimerRef.current) {
+                clearTimeout(pollTimerRef.current);
+                pollTimerRef.current = null;
+            }
             setProject(loaded);
             activeProjectIdRef.current = loaded.id;
             const draft = parseDetailProjectDraft(loaded);
@@ -410,16 +431,22 @@ export default function ShopDetailPage() {
             }
             const plan = parseDetailProjectPlan(loaded);
             const baseScreens = (plan?.images || []).map(planImageToScreenItem);
-            const merged = execResult ? mergeExecutionsIntoScreens(baseScreens, execResult.executions) : { screens: baseScreens, changed: false, hasInFlight: false, needsPreviewHydration: false };
+            const merged = reconcileExecutionsFetch(baseScreens, execOutcome);
             setScreens(merged.screens);
-            setHasPendingExecutions(merged.hasInFlight);
+            setHasPendingExecutions(merged.hasPendingExecutions);
+            setExecutionsSyncError(merged.executionsSyncError);
+            setPollTick(0);
             setOutlineDirty(false);
             setPresetNotice(null);
             await hydrateScreensPreviews(merged.screens, loaded.id);
             setHistoryOpen(false);
             const hasInFlight = merged.hasInFlight || merged.screens.some((s) => isInFlightExecutionStatus(s.execution?.status));
             setStep(hasInFlight ? 3 : merged.screens.some((s) => Boolean(s.resourceId)) ? 4 : merged.screens.length > 0 ? 2 : 1);
-            message.success(`已打开项目「${loaded.name}」`);
+            if (merged.executionsSyncError) {
+                message.warning(`已打开项目「${loaded.name}」，但暂未同步任务状态，系统将自动重试`);
+            } else {
+                message.success(`已打开项目「${loaded.name}」`);
+            }
         } catch (error) {
             message.error(error instanceof Error ? error.message : "加载历史项目失败");
         }
@@ -669,23 +696,34 @@ export default function ShopDetailPage() {
     const pollActiveTasks = useCallback(async () => {
         const targetProjectId = activeProjectIdRef.current;
         if (!targetProjectId) return;
+        if (pollTimerRef.current) {
+            clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
 
         setPollingActive(true);
         try {
             const res = await getShopDetailExecutions(targetProjectId);
             if (activeProjectIdRef.current !== targetProjectId) return;
-            const merged = mergeExecutionsIntoScreens(screensRef.current, res.executions || []);
-            setHasPendingExecutions(merged.hasInFlight);
-            if (merged.changed) {
-                setScreens(merged.screens);
+            const reconciled = reconcileExecutionsFetch(screensRef.current, { ok: true, executions: res.executions || [] });
+            setHasPendingExecutions(reconciled.hasPendingExecutions);
+            setExecutionsSyncError(reconciled.executionsSyncError);
+            if (reconciled.changed) {
+                setScreens(reconciled.screens);
             }
-            if (merged.needsPreviewHydration) {
-                await hydrateScreensPreviews(merged.screens, targetProjectId);
+            if (reconciled.needsPreviewHydration) {
+                await hydrateScreensPreviews(reconciled.screens, targetProjectId);
             }
-        } catch {
-            // 单次轮询偶发失败时不中断后续轮询
+        } catch (error) {
+            if (activeProjectIdRef.current !== targetProjectId) return;
+            const reconciled = reconcileExecutionsFetch(screensRef.current, { ok: false, error });
+            setHasPendingExecutions(reconciled.hasPendingExecutions);
+            setExecutionsSyncError(reconciled.executionsSyncError);
         } finally {
-            setPollingActive(false);
+            if (activeProjectIdRef.current === targetProjectId) {
+                setPollingActive(false);
+                setPollTick((tick) => tick + 1);
+            }
         }
     }, [hydrateScreensPreviews]);
 
@@ -708,7 +746,7 @@ export default function ShopDetailPage() {
                 pollTimerRef.current = null;
             }
         };
-    }, [hasInFlightTasks, screens, pollActiveTasks]);
+    }, [hasInFlightTasks, project?.id, pollTick, pollActiveTasks]);
 
     const handleGoToStep3 = async () => {
         if (outlineDirty && project && !readOnly) {
@@ -933,6 +971,15 @@ export default function ShopDetailPage() {
                         <span>{presetNotice}</span>
                         <Button size="small" onClick={() => setPresetNotice(null)}>
                             关闭
+                        </Button>
+                    </div>
+                ) : null}
+
+                {executionsSyncError ? (
+                    <div className="shop-detail-readonly-banner" role="alert" style={{ background: "var(--sd-warn-bg)", borderColor: "var(--sd-warn-border)" }} data-testid="shop-detail-executions-sync-notice">
+                        <span>{executionsSyncError}</span>
+                        <Button size="small" loading={pollingActive} onClick={() => void pollActiveTasks()}>
+                            立即重试
                         </Button>
                     </div>
                 ) : null}
