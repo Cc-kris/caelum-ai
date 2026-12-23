@@ -61,6 +61,41 @@ func shopClipBgmInput(resourceID *string, clear bool) string {
 	return strings.TrimSpace(*resourceID)
 }
 
+func shopClipBgmWasCleared(resourceID *string, clear bool) bool {
+	return clear || (resourceID != nil && strings.TrimSpace(*resourceID) == "")
+}
+
+func clearShopClipConfigBgm(raw string) string {
+	var config map[string]json.RawMessage
+	if json.Unmarshal([]byte(strings.TrimSpace(raw)), &config) != nil || config == nil {
+		return strings.TrimSpace(raw)
+	}
+	delete(config, "bgmResourceId")
+	cleaned, err := json.Marshal(config)
+	if err != nil {
+		return strings.TrimSpace(raw)
+	}
+	return string(cleaned)
+}
+
+func isWhisperNoAudioStreamError(err error) bool {
+	if err == nil {
+		return false
+	}
+	detail := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"does not contain any stream",
+		"matches no streams",
+		"does not contain an audio stream",
+		"no audio stream",
+	} {
+		if strings.Contains(detail, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 type ShopClipProjectDetail struct {
 	Project       model.ShopClipProject    `json:"project"`
 	Resources     []model.ShopClipResource `json:"resources"`
@@ -322,11 +357,25 @@ func (s *Service) UpdateShopClipProject(userID, projectID string, input ShopClip
 	}
 	if input.ClearBgm || input.BgmResourceID != nil {
 		updates["bgm_resource_id"] = shopClipBgmInput(input.BgmResourceID, input.ClearBgm)
+		if shopClipBgmWasCleared(input.BgmResourceID, input.ClearBgm) {
+			configJSON := input.ConfigJSON
+			if strings.TrimSpace(configJSON) == "" {
+				project, err := s.repo.ShopClipProjectForUser(userID, projectID)
+				if err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						return nil, NotFound("成片工程不存在")
+					}
+					return nil, err
+				}
+				configJSON = project.ConfigJSON
+			}
+			updates["config_json"] = clearShopClipConfigBgm(configJSON)
+		}
 	}
 	if input.SubtitlesJSON != "" {
 		updates["subtitles_json"] = strings.TrimSpace(input.SubtitlesJSON)
 	}
-	if input.ConfigJSON != "" {
+	if input.ConfigJSON != "" && !shopClipBgmWasCleared(input.BgmResourceID, input.ClearBgm) {
 		updates["config_json"] = strings.TrimSpace(input.ConfigJSON)
 	}
 	replaceResources := input.Resources != nil
@@ -450,7 +499,7 @@ func (s *Service) TranscribeShopClip(ctx context.Context, userID, projectID stri
 	var allSegments []timelineTranscriptionSegment
 	var language string
 	var offsetMs int64
-	for _, resourceID := range resourceIDs {
+	for resourceIndex, resourceID := range resourceIDs {
 		resource, reader, err := s.OpenResource(userID, resourceID)
 		if err != nil || reader == nil || resource == nil {
 			return nil, NotFound("无法读取待转写媒体资源")
@@ -494,8 +543,11 @@ func (s *Service) TranscribeShopClip(ctx context.Context, userID, projectID stri
 			wavPath, cleanup, err = prepareWhisperWav(txCtx, reader, resource.MimeType)
 			_ = reader.Close()
 			if err != nil {
-				offsetMs += durationMs
-				continue // This segment may have no audio stream; keep other segments.
+				if isWhisperNoAudioStreamError(err) {
+					offsetMs += durationMs
+					continue
+				}
+				return nil, fmt.Errorf("第 %d 段素材音频预处理失败: %w", resourceIndex+1, err)
 			}
 		}
 		segments, segmentLanguage, txErr := client.transcribe(txCtx, wavPath, req.Language)
@@ -558,6 +610,9 @@ func buildShopClipAttemptSnapshot(project *model.ShopClipProject, resources []mo
 			applyShopClipRenderConfig(&snap, saved)
 		}
 	}
+	if strings.TrimSpace(project.BgmResourceID) == "" {
+		snap.BgmResourceID = ""
+	}
 	if raw := strings.TrimSpace(project.SubtitlesJSON); raw != "" && len(snap.Subtitles) == 0 {
 		var cues []cliprender.SubtitleCue
 		if err := json.Unmarshal([]byte(raw), &cues); err == nil {
@@ -616,6 +671,16 @@ func (s *Service) RenderShopClip(userID, projectID string, req ShopClipRenderCon
 			return nil, NotFound("成片工程不存在")
 		}
 		return nil, err
+	}
+	if shopClipBgmWasCleared(req.BgmResourceID, req.ClearBgm) {
+		project, err = s.repo.UpdateShopClipProjectForUser(userID, project.ID, map[string]any{
+			"bgm_resource_id": "",
+			"config_json":     clearShopClipConfigBgm(project.ConfigJSON),
+			"updated_at":      time.Now().UTC(),
+		}, false, nil)
+		if err != nil {
+			return nil, err
+		}
 	}
 	resources, err := s.repo.ShopClipResources(project.ID)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,11 +167,12 @@ func TestShopClipTranscribeMissingWhisperReturns503(t *testing.T) {
 }
 
 func TestShopClipExplicitlyClearBGM(t *testing.T) {
-	svc, _, owner, _ := newShopClipTestService(t)
+	svc, db, owner, _ := newShopClipTestService(t)
 	bgm := "bgm-resource"
 	detail, err := svc.CreateShopClipProject(owner.ID, ShopClipProjectInput{
 		Title:         "可清除背景音",
 		BgmResourceID: &bgm,
+		ConfigJSON:    `{"bgmResourceId":"bgm-config-resource","aspectMode":"crop"}`,
 		Resources:     []ShopClipResourceInput{{ResourceID: "video-resource", DurationMs: 5000}},
 	})
 	if err != nil {
@@ -184,11 +186,11 @@ func TestShopClipExplicitlyClearBGM(t *testing.T) {
 	if updated.Project.BgmResourceID != "" {
 		t.Fatalf("project BGM remains %q after explicit clear", updated.Project.BgmResourceID)
 	}
-	_, err = svc.UpdateShopClipProject(owner.ID, detail.Project.ID, ShopClipProjectInput{BgmResourceID: &bgm})
-	if err != nil {
-		t.Fatal(err)
+	if strings.Contains(updated.Project.ConfigJSON, "bgmResourceId") {
+		t.Fatalf("project config retained stale BGM after update clear: %s", updated.Project.ConfigJSON)
 	}
-	attempt, err := svc.RenderShopClip(owner.ID, detail.Project.ID, ShopClipRenderConfig{BgmResourceID: &empty})
+
+	attempt, err := svc.RenderShopClip(owner.ID, detail.Project.ID, ShopClipRenderConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +199,59 @@ func TestShopClipExplicitlyClearBGM(t *testing.T) {
 		t.Fatal(err)
 	}
 	if snapshot.BgmResourceID != "" {
-		t.Fatalf("render snapshot BGM remains %q after explicit clear", snapshot.BgmResourceID)
+		t.Fatalf("render snapshot revived BGM after update clear: %q", snapshot.BgmResourceID)
+	}
+	var persisted model.ShopClipProject
+	if err := db.First(&persisted, "id = ?", detail.Project.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if persisted.BgmResourceID != "" {
+		t.Fatalf("database BGM remains %q after update clear", persisted.BgmResourceID)
+	}
+	if strings.Contains(persisted.ConfigJSON, "bgmResourceId") {
+		t.Fatalf("database config retained stale BGM after update clear: %s", persisted.ConfigJSON)
+	}
+
+	renderProject, err := svc.CreateShopClipProject(owner.ID, ShopClipProjectInput{
+		Title:         "渲染清除背景音",
+		BgmResourceID: &bgm,
+		ConfigJSON:    `{"bgmResourceId":"bgm-config-resource","aspectMode":"crop"}`,
+		Resources:     []ShopClipResourceInput{{ResourceID: "video-resource-2", DurationMs: 5000}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, err = svc.RenderShopClip(owner.ID, renderProject.Project.ID, ShopClipRenderConfig{ClearBgm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(attempt.ConfigSnapshotJSON), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.BgmResourceID != "" {
+		t.Fatalf("render snapshot BGM remains %q after clearBgm", snapshot.BgmResourceID)
+	}
+	persisted = model.ShopClipProject{}
+	if err := db.First(&persisted, "id = ?", renderProject.Project.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if persisted.BgmResourceID != "" {
+		t.Fatalf("database BGM remains %q after render clearBgm", persisted.BgmResourceID)
+	}
+	if strings.Contains(persisted.ConfigJSON, "bgmResourceId") {
+		t.Fatalf("project config retained stale BGM after render clear: %s", persisted.ConfigJSON)
+	}
+}
+
+func TestShopClipWhisperNoAudioStreamErrorClassification(t *testing.T) {
+	if !isWhisperNoAudioStreamError(errors.New("Output file does not contain any stream")) {
+		t.Fatal("expected no-audio-stream ffmpeg error to be classified as skippable")
+	}
+	if isWhisperNoAudioStreamError(errors.New("音频预处理依赖未安装（需要 ffmpeg）")) {
+		t.Fatal("expected missing ffmpeg to remain a fatal preprocessing error")
+	}
+	if isWhisperNoAudioStreamError(errors.New("音频预处理失败（ffmpeg）: No such file or directory")) {
+		t.Fatal("expected missing input file to remain a fatal preprocessing error")
 	}
 }
 
