@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -164,6 +165,144 @@ func TestShopClipTranscribeMissingWhisperReturns503(t *testing.T) {
 	}
 }
 
+func TestShopClipExplicitlyClearBGM(t *testing.T) {
+	svc, _, owner, _ := newShopClipTestService(t)
+	bgm := "bgm-resource"
+	detail, err := svc.CreateShopClipProject(owner.ID, ShopClipProjectInput{
+		Title:         "可清除背景音",
+		BgmResourceID: &bgm,
+		Resources:     []ShopClipResourceInput{{ResourceID: "video-resource", DurationMs: 5000}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	updated, err := svc.UpdateShopClipProject(owner.ID, detail.Project.ID, ShopClipProjectInput{BgmResourceID: &empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Project.BgmResourceID != "" {
+		t.Fatalf("project BGM remains %q after explicit clear", updated.Project.BgmResourceID)
+	}
+	_, err = svc.UpdateShopClipProject(owner.ID, detail.Project.ID, ShopClipProjectInput{BgmResourceID: &bgm})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := svc.RenderShopClip(owner.ID, detail.Project.ID, ShopClipRenderConfig{BgmResourceID: &empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot shopClipAttemptSnapshot
+	if err := json.Unmarshal([]byte(attempt.ConfigSnapshotJSON), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.BgmResourceID != "" {
+		t.Fatalf("render snapshot BGM remains %q after explicit clear", snapshot.BgmResourceID)
+	}
+}
+
+func TestShopClipWorkerWaitsForSlotBeforeClaimingAttempt(t *testing.T) {
+	svc, db, owner, _ := newShopClipTestService(t)
+	project, err := svc.CreateShopClipProject(owner.ID, ShopClipProjectInput{Title: "排队等待槽位", Resources: []ShopClipResourceInput{{ResourceID: "video-resource", DurationMs: 5000}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := svc.RenderShopClip(owner.ID, project.Project.ID, ShopClipRenderConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.initCommerceServices()
+	for len(svc.commerce.clipRenderSem) < cap(svc.commerce.clipRenderSem) {
+		svc.commerce.clipRenderSem <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		svc.dispatchNextShopClipAttempts(ctx)
+	}()
+	time.Sleep(25 * time.Millisecond)
+	var queued model.ShopClipAttempt
+	if err := db.First(&queued, "id = ?", attempt.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if queued.Status != model.ShopClipAttemptStatusQueued {
+		t.Fatalf("attempt claimed before render slot became available: status=%s", queued.Status)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not stop after slot wait was canceled")
+	}
+}
+
+func TestShopClipExpiredLeaseFailsAttemptAndProject(t *testing.T) {
+	_, db, owner, _ := newShopClipTestService(t)
+	now := time.Now().UTC()
+	if err := db.Create(&model.ShopClipProject{ID: "expired-project", UserID: owner.ID, Title: "失效租约", Status: "rendering"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	expires := now.Add(-time.Second)
+	if err := db.Create(&model.ShopClipAttempt{ID: "expired-attempt", ProjectID: "expired-project", UserID: owner.ID, Status: model.ShopClipAttemptStatusRunning, LeaseOwner: "dead-worker", LeaseExpiresAt: &expires}).Error; err != nil {
+		t.Fatal(err)
+	}
+	count, err := repository.New(db).FailExpiredShopClipAttempts(now)
+	if err != nil || count != 1 {
+		t.Fatalf("recovered expired attempts = %d, err=%v; want 1", count, err)
+	}
+	var attempt model.ShopClipAttempt
+	var project model.ShopClipProject
+	if err := db.First(&attempt, "id = ?", "expired-attempt").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&project, "id = ?", "expired-project").Error; err != nil {
+		t.Fatal(err)
+	}
+	if attempt.Status != model.ShopClipAttemptStatusFailed || project.Status != "failed" {
+		t.Fatalf("expired lease state attempt=%s project=%s; want failed/failed", attempt.Status, project.Status)
+	}
+}
+
+func TestShopClipTranscribeAllProjectResourcesWithOffsets(t *testing.T) {
+	svc, _, owner, _ := newShopClipTestService(t)
+	wav := minimalWavBytes()
+	first, err := svc.UploadResourceFile(owner.ID, "first.wav", int64(len(wav)), "audio", 0, 0, 5000, bytes.NewReader(wav))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.UploadResourceFile(owner.ID, "second.wav", int64(len(wav)), "audio", 0, 0, 7000, bytes.NewReader(wav))
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := svc.CreateShopClipProject(owner.ID, ShopClipProjectInput{Title: "多段转写", Resources: []ShopClipResourceInput{
+		{ResourceID: first.ID, Kind: "audio", DurationMs: 5000},
+		{ResourceID: second.ID, Kind: "audio", DurationMs: 7000},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		if calls == 1 {
+			_, _ = w.Write([]byte(`{"language":"zh","segments":[{"start":0.5,"end":1.0,"text":"第一段"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"language":"zh","segments":[{"start":1.0,"end":1.5,"text":"第二段"}]}`))
+	}))
+	defer server.Close()
+	t.Setenv(whisperLangEnv, server.URL)
+	result, err := svc.TranscribeShopClip(context.Background(), owner.ID, project.Project.ID, ShopClipTranscribeRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || len(result.Segments) != 2 || result.Segments[1].StartMs != 6000 {
+		t.Fatalf("transcription calls=%d segments=%+v; want second segment offset to 6000ms", calls, result.Segments)
+	}
+}
+
 func TestShopClipSingleActiveAttemptLockAndCancel(t *testing.T) {
 	svc, db, owner, other := newShopClipTestService(t)
 
@@ -270,7 +409,7 @@ func TestShopWorksAggregationGranularityAndDeleteProtection(t *testing.T) {
 
 	// Seed resources owned by owner.
 	resClip := &model.Resource{ID: "res-clip-out", UserID: owner.ID, Kind: "video", MimeType: "video/mp4", Size: 1024, ObjectKey: "k/clip.mp4", Provider: "local", CreatedAt: base}
-	resMerged := &model.Resource{ID: "res-vr-merged", UserID: owner.ID, Kind: "video", MimeType: "video/mp4", Size: 2048, ObjectKey: "k/merged.mp4", Provider: "local", CreatedAt: base}
+	resMerged := &model.Resource{ID: "res-vr-merged", UserID: owner.ID, Kind: "video", MimeType: "video/mp4", Size: 2048, ObjectKey: "k/merged.mp4", Provider: "local", DurationMs: 30_000, CreatedAt: base}
 	resComp := &model.Resource{ID: "res-vr-comp", UserID: owner.ID, Kind: "video", MimeType: "video/mp4", Size: 2048, ObjectKey: "k/comp.mp4", Provider: "local", CreatedAt: base}
 	resSeg := &model.Resource{ID: "res-vr-seg", UserID: owner.ID, Kind: "video", MimeType: "video/mp4", Size: 512, ObjectKey: "k/seg.mp4", Provider: "local", CreatedAt: base}
 	resImg := &model.Resource{ID: "res-shop-img", UserID: owner.ID, Kind: "image", MimeType: "image/png", Size: 512, ObjectKey: "k/img.png", Provider: "local", CreatedAt: base}
@@ -315,6 +454,9 @@ func TestShopWorksAggregationGranularityAndDeleteProtection(t *testing.T) {
 	if err := db.Create(&model.VideoReplicationSegment{ID: "vr-seg-1", RunID: "wk-vr", ProjectID: "vr-p1", UserID: owner.ID, SegmentIndex: 0, Version: 1, IsActive: true, OutputResourceID: resSeg.ID, Status: "succeeded"}).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Create(&model.VideoReplicationRun{ID: "wk-vr-empty", ProjectID: "vr-p1", UserID: owner.ID, IdempotencyKey: "vr-idem-empty", Version: 2, IsActive: false, Status: "failed", CreatedAt: base.Add(8 * time.Minute), UpdatedAt: base.Add(8 * time.Minute)}).Error; err != nil {
+		t.Fatal(err)
+	}
 	// 7. shop_clip (newest)
 	if err := db.Create(&model.ShopClipProject{ID: "wk-clip", UserID: owner.ID, Title: "抖音成片E", OutputResourceID: resClip.ID, TotalDurationMs: 15_000, Status: "completed", CreatedAt: base.Add(7 * time.Minute), UpdatedAt: base.Add(7 * time.Minute)}).Error; err != nil {
 		t.Fatal(err)
@@ -344,6 +486,14 @@ func TestShopWorksAggregationGranularityAndDeleteProtection(t *testing.T) {
 	}
 	if page.Items[1].MergedResourceID != resMerged.ID || page.Items[1].ComparisonResourceID != resComp.ID {
 		t.Fatalf("video replication card unexpected: %+v", page.Items[1])
+	}
+	if page.Items[1].DurationMs != resMerged.DurationMs {
+		t.Fatalf("replication durationMs = %d, want merged resource duration %d", page.Items[1].DurationMs, resMerged.DurationMs)
+	}
+	for _, item := range page.Items {
+		if item.ID == "wk-vr-empty" {
+			t.Fatal("replication run without merged/comparison output must not enter works")
+		}
 	}
 
 	// Limit=6 works for /shop home.

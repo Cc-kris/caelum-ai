@@ -46,14 +46,16 @@ type SubtitleCue struct {
 
 // FlowerTextOverlay represents one timed drawtext overlay backed by a UTF-8 textfile.
 type FlowerTextOverlay struct {
-	Text      string `json:"text"`
-	StartMs   int64  `json:"startMs"`
-	EndMs     int64  `json:"endMs"`
-	Position  string `json:"position,omitempty"`  // "top" | "center" | "bottom" | "title" | "subtitle"
-	FontSize  int    `json:"fontSize,omitempty"`  // defaults to 64
-	FontColor string `json:"fontColor,omitempty"` // defaults to "white"
-	BoxColor  string `json:"boxColor,omitempty"`  // optional safe color (e.g. "black@0.45")
-	MarginY   int    `json:"marginY,omitempty"`   // optional pixel margin override
+	Text        string `json:"text"`
+	StartMs     int64  `json:"startMs"`
+	EndMs       int64  `json:"endMs"`
+	Position    string `json:"position,omitempty"`    // "top" | "center" | "bottom" | "title" | "subtitle"
+	FontSize    int    `json:"fontSize,omitempty"`    // defaults to 64
+	FontColor   string `json:"fontColor,omitempty"`   // defaults to "white"
+	BoxColor    string `json:"boxColor,omitempty"`    // optional safe color (e.g. "black@0.45")
+	StrokeWidth *int   `json:"strokeWidth,omitempty"` // defaults to 4; zero disables the outline
+	StrokeColor string `json:"strokeColor,omitempty"` // defaults to "black@0.85"
+	MarginY     int    `json:"marginY,omitempty"`     // optional pixel margin override
 }
 
 // ClipRenderSpec defines the Douyin 9:16 packaging render contract.
@@ -191,6 +193,12 @@ func ValidateDouyinSpec(spec ClipRenderSpec) (int64, error) {
 		}
 		if ft.BoxColor != "" && !safeColorPattern.MatchString(ft.BoxColor) {
 			return 0, validationErr("第 %d 条花字背景色格式无效", i+1)
+		}
+		if ft.StrokeWidth != nil && (*ft.StrokeWidth < 0 || *ft.StrokeWidth > 12) {
+			return 0, validationErr("第 %d 条花字描边宽度无效", i+1)
+		}
+		if ft.StrokeColor != "" && !safeColorPattern.MatchString(ft.StrokeColor) {
+			return 0, validationErr("第 %d 条花字描边颜色格式无效", i+1)
 		}
 	}
 	if strings.TrimSpace(spec.OutputPath) == "" {
@@ -407,6 +415,14 @@ func buildDouyinPlan(spec ClipRenderSpec, stagedFontName, partialOut string) (do
 		if fontColor == "" {
 			fontColor = "white"
 		}
+		strokeWidth := 4
+		if ft.StrokeWidth != nil {
+			strokeWidth = *ft.StrokeWidth
+		}
+		strokeColor := ft.StrokeColor
+		if strokeColor == "" {
+			strokeColor = "black@0.85"
+		}
 		xExpr, yExpr := flowerPositionExpr(ft)
 		var opts []string
 		if stagedFontName != "" {
@@ -418,12 +434,13 @@ func buildDouyinPlan(spec ClipRenderSpec, stagedFontName, partialOut string) (do
 			"expansion=none",
 			"fontsize="+strconv.Itoa(fontSize),
 			"fontcolor="+fontColor,
-			"borderw=4",
-			"bordercolor=black@0.85",
 			"x="+xExpr,
 			"y="+yExpr,
 			fmt.Sprintf("enable='between(t,%s,%s)'", seconds(ft.StartMs), seconds(ft.EndMs)),
 		)
+		if strokeWidth > 0 {
+			opts = append(opts, "borderw="+strconv.Itoa(strokeWidth), "bordercolor="+strokeColor)
+		}
 		if ft.BoxColor != "" {
 			opts = append(opts, "box=1", "boxcolor="+ft.BoxColor, "boxborderw=14")
 		}

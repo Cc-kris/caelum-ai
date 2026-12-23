@@ -47,10 +47,18 @@ type ShopClipResourceInput struct {
 
 type ShopClipProjectInput struct {
 	Title         string                  `json:"title"`
-	BgmResourceID string                  `json:"bgmResourceId,omitempty"`
+	BgmResourceID *string                 `json:"bgmResourceId,omitempty"`
+	ClearBgm      bool                    `json:"clearBgm,omitempty"`
 	SubtitlesJSON string                  `json:"subtitlesJson,omitempty"`
 	ConfigJSON    string                  `json:"configJson,omitempty"`
 	Resources     []ShopClipResourceInput `json:"resources"`
+}
+
+func shopClipBgmInput(resourceID *string, clear bool) string {
+	if clear || resourceID == nil {
+		return ""
+	}
+	return strings.TrimSpace(*resourceID)
 }
 
 type ShopClipProjectDetail struct {
@@ -85,7 +93,8 @@ type ShopClipRenderConfig struct {
 	BGMVolume           *float64                       `json:"bgmVolume,omitempty"`
 	AIComplianceEnabled *bool                          `json:"aiComplianceEnabled,omitempty"`
 	AIComplianceText    string                         `json:"aiComplianceText,omitempty"`
-	BgmResourceID       string                         `json:"bgmResourceId,omitempty"`
+	BgmResourceID       *string                        `json:"bgmResourceId,omitempty"`
+	ClearBgm            bool                           `json:"clearBgm,omitempty"`
 }
 
 type shopClipAttemptSnapshot struct {
@@ -274,7 +283,7 @@ func (s *Service) CreateShopClipProject(userID string, input ShopClipProjectInpu
 		ID:              projectID,
 		UserID:          userID,
 		Title:           title,
-		BgmResourceID:   strings.TrimSpace(input.BgmResourceID),
+		BgmResourceID:   shopClipBgmInput(input.BgmResourceID, input.ClearBgm),
 		SubtitlesJSON:   strings.TrimSpace(input.SubtitlesJSON),
 		ConfigJSON:      strings.TrimSpace(input.ConfigJSON),
 		TotalDurationMs: totalMs,
@@ -311,8 +320,8 @@ func (s *Service) UpdateShopClipProject(userID, projectID string, input ShopClip
 		}
 		updates["title"] = title
 	}
-	if input.BgmResourceID != "" {
-		updates["bgm_resource_id"] = strings.TrimSpace(input.BgmResourceID)
+	if input.ClearBgm || input.BgmResourceID != nil {
+		updates["bgm_resource_id"] = shopClipBgmInput(input.BgmResourceID, input.ClearBgm)
 	}
 	if input.SubtitlesJSON != "" {
 		updates["subtitles_json"] = strings.TrimSpace(input.SubtitlesJSON)
@@ -402,25 +411,30 @@ func (s *Service) TranscribeShopClip(ctx context.Context, userID, projectID stri
 		}
 	}
 
-	targetResID := strings.TrimSpace(req.ResourceID)
-	if targetResID == "" {
+	resourceIDs := make([]string, 0, 1)
+	resourceDurations := make(map[string]int64)
+	if targetResID := strings.TrimSpace(req.ResourceID); targetResID != "" {
+		resourceIDs = append(resourceIDs, targetResID)
+	} else {
 		resources, err := s.repo.ShopClipResources(project.ID)
 		if err != nil {
 			return nil, err
 		}
-		if len(resources) == 0 {
+		for _, clipResource := range resources {
+			kind := strings.ToLower(strings.TrimSpace(clipResource.Kind))
+			if kind == "video" || kind == "audio" {
+				resourceID := strings.TrimSpace(clipResource.ResourceID)
+				resourceIDs = append(resourceIDs, resourceID)
+				durationMs := clipResource.DurationMs
+				if durationMs <= 0 && clipResource.TrimEndMs > clipResource.TrimStartMs {
+					durationMs = clipResource.TrimEndMs - clipResource.TrimStartMs
+				}
+				resourceDurations[resourceID] = durationMs
+			}
+		}
+		if len(resourceIDs) == 0 {
 			return nil, BadAuthRequest("请先添加至少一段视频或音频素材")
 		}
-		targetResID = strings.TrimSpace(resources[0].ResourceID)
-	}
-
-	resource, reader, err := s.OpenResource(userID, targetResID)
-	if err != nil || reader == nil {
-		return nil, NotFound("无法读取待转写媒体资源")
-	}
-	defer reader.Close()
-	if resource == nil || !isTranscribableMime(resource.MimeType) {
-		return nil, BadAuthRequest("仅支持音视频文件转写")
 	}
 
 	if ctx == nil {
@@ -429,57 +443,101 @@ func (s *Service) TranscribeShopClip(ctx context.Context, userID, projectID stri
 	txCtx, cancel := context.WithTimeout(ctx, shopClipWhisperTimeout)
 	defer cancel()
 
-	var wavPath string
-	var cleanup func()
-	if _, lookErr := exec.LookPath("ffmpeg"); lookErr != nil && strings.HasPrefix(strings.ToLower(resource.MimeType), "audio/wav") {
-		tmpDir, mkErr := os.MkdirTemp("", "caelum-clip-wav-*")
-		if mkErr != nil {
-			return nil, mkErr
-		}
-		cleanup = func() { _ = os.RemoveAll(tmpDir) }
-		wavPath = filepath.Join(tmpDir, "audio.wav")
-		f, crErr := os.Create(wavPath)
-		if crErr != nil {
-			cleanup()
-			return nil, crErr
-		}
-		if _, cpErr := io.Copy(f, reader); cpErr != nil {
-			_ = f.Close()
-			cleanup()
-			return nil, cpErr
-		}
-		if clErr := f.Close(); clErr != nil {
-			cleanup()
-			return nil, clErr
-		}
-	} else {
-		wavPath, cleanup, err = prepareWhisperWav(txCtx, reader, resource.MimeType)
-	}
-	if cleanup != nil {
-		defer cleanup()
-	}
-	if err != nil {
-		return nil, BadAuthRequest(err.Error())
-	}
-
 	client := &whisperClient{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		http:    &http.Client{Timeout: shopClipWhisperTimeout},
 	}
-	segments, language, err := client.transcribe(txCtx, wavPath, req.Language)
-	if err != nil {
-		return nil, &AppError{
-			Status:  http.StatusBadGateway,
-			Code:    CodeBadGateway,
-			Reason:  ReasonWhisperUpstreamError,
-			Message: "语音转写服务暂不可用，请手动粘贴字幕继续渲染",
-			Cause:   err,
+	var allSegments []timelineTranscriptionSegment
+	var language string
+	var offsetMs int64
+	for _, resourceID := range resourceIDs {
+		resource, reader, err := s.OpenResource(userID, resourceID)
+		if err != nil || reader == nil || resource == nil {
+			return nil, NotFound("无法读取待转写媒体资源")
 		}
+		durationMs := resourceDurations[resourceID]
+		if durationMs <= 0 {
+			durationMs = resource.DurationMs
+		}
+		if !isTranscribableMime(resource.MimeType) {
+			_ = reader.Close()
+			if strings.TrimSpace(req.ResourceID) != "" {
+				return nil, BadAuthRequest("仅支持音视频文件转写")
+			}
+			offsetMs += durationMs
+			continue
+		}
+
+		var wavPath string
+		var cleanup func()
+		if _, lookErr := exec.LookPath("ffmpeg"); lookErr != nil && strings.HasPrefix(strings.ToLower(resource.MimeType), "audio/wav") {
+			tmpDir, mkErr := os.MkdirTemp("", "caelum-clip-wav-*")
+			if mkErr != nil {
+				_ = reader.Close()
+				return nil, mkErr
+			}
+			cleanup = func() { _ = os.RemoveAll(tmpDir) }
+			wavPath = filepath.Join(tmpDir, "audio.wav")
+			f, crErr := os.Create(wavPath)
+			if crErr == nil {
+				_, crErr = io.Copy(f, reader)
+				if closeErr := f.Close(); crErr == nil {
+					crErr = closeErr
+				}
+			}
+			_ = reader.Close()
+			if crErr != nil {
+				cleanup()
+				return nil, crErr
+			}
+		} else {
+			wavPath, cleanup, err = prepareWhisperWav(txCtx, reader, resource.MimeType)
+			_ = reader.Close()
+			if err != nil {
+				offsetMs += durationMs
+				continue // This segment may have no audio stream; keep other segments.
+			}
+		}
+		segments, segmentLanguage, txErr := client.transcribe(txCtx, wavPath, req.Language)
+		if cleanup != nil {
+			cleanup()
+		}
+		if txErr != nil {
+			if strings.Contains(txErr.Error(), "未识别出语音内容") {
+				offsetMs += durationMs
+				continue
+			}
+			return nil, &AppError{
+				Status: http.StatusBadGateway, Code: CodeBadGateway, Reason: ReasonWhisperUpstreamError,
+				Message: "语音转写服务暂不可用，请手动粘贴字幕继续渲染", Cause: txErr,
+			}
+		}
+		if language == "" {
+			language = segmentLanguage
+		}
+		for i := range segments {
+			segments[i].StartMs += offsetMs
+			segments[i].EndMs += offsetMs
+		}
+		allSegments = append(allSegments, segments...)
+		if durationMs <= 0 {
+			for _, segment := range segments {
+				if segment.EndMs-offsetMs > durationMs {
+					durationMs = segment.EndMs - offsetMs
+				}
+			}
+		}
+		if durationMs > 0 {
+			offsetMs += durationMs
+		}
+	}
+	if len(allSegments) == 0 {
+		return nil, BadAuthRequest("所选素材未识别出语音内容")
 	}
 
 	return &ShopClipTranscribeResult{
-		Segments: segments,
-		SRT:      buildTimelineSRT(segments),
+		Segments: allSegments,
+		SRT:      buildTimelineSRT(allSegments),
 		Language: language,
 	}, nil
 }
@@ -532,8 +590,10 @@ func applyShopClipRenderConfig(snap *shopClipAttemptSnapshot, cfg ShopClipRender
 	if strings.TrimSpace(cfg.AIComplianceText) != "" {
 		snap.AIComplianceText = strings.TrimSpace(cfg.AIComplianceText)
 	}
-	if strings.TrimSpace(cfg.BgmResourceID) != "" {
-		snap.BgmResourceID = strings.TrimSpace(cfg.BgmResourceID)
+	if cfg.ClearBgm {
+		snap.BgmResourceID = ""
+	} else if cfg.BgmResourceID != nil {
+		snap.BgmResourceID = strings.TrimSpace(*cfg.BgmResourceID)
 	}
 }
 
@@ -692,6 +752,29 @@ func (s *Service) startShopClipWorker(ctx context.Context) {
 	s.runWorkerLoop(func(loopCtx context.Context) {
 		ticker := time.NewTicker(shopClipWorkerPollInterval)
 		defer ticker.Stop()
+		recoveryStop := make(chan struct{})
+		recoveryDone := make(chan struct{})
+		go func() {
+			defer close(recoveryDone)
+			recoveryTicker := time.NewTicker(shopClipLeaseRenewInterval)
+			defer recoveryTicker.Stop()
+			for {
+				select {
+				case <-loopCtx.Done():
+					return
+				case <-recoveryStop:
+					return
+				case <-recoveryTicker.C:
+					if _, err := s.repo.FailExpiredShopClipAttempts(time.Now().UTC()); err != nil {
+						slog.Warn("shop clip expired lease recovery failed", "error", err)
+					}
+				}
+			}
+		}()
+		defer func() {
+			close(recoveryStop)
+			<-recoveryDone
+		}()
 		for {
 			if s.commerce.draining.Load() || s.IsDraining() {
 				return
@@ -716,16 +799,23 @@ func (s *Service) dispatchNextShopClipAttempts(loopCtx context.Context) {
 		if loopCtx.Err() != nil || s.commerce.draining.Load() || s.IsDraining() {
 			return
 		}
+		releaseSlot, err := s.acquireClipRenderSlot(loopCtx)
+		if err != nil {
+			return
+		}
 		attempt, err := s.repo.ClaimNextQueuedShopClipAttempt(owner, time.Now().UTC().Add(shopClipLeaseDuration))
 		if err != nil {
+			releaseSlot()
 			slog.Warn("shop clip claim failed", "error", err)
 			return
 		}
 		if attempt == nil {
+			releaseSlot()
 			return
 		}
 		att := *attempt
 		go func() {
+			defer releaseSlot()
 			if runErr := s.runTrackedCommerceProcess(loopCtx, shopClipJobKey(att.ID), func(jobCtx context.Context) error {
 				return s.executeShopClipAttempt(jobCtx, owner, &att)
 			}); runErr != nil && !errors.Is(runErr, context.Canceled) {
@@ -744,15 +834,6 @@ func (s *Service) workerLeaseOwner(prefix string) string {
 }
 
 func (s *Service) executeShopClipAttempt(parentCtx context.Context, owner string, attempt *model.ShopClipAttempt) error {
-	releaseSlot, err := s.acquireClipRenderSlot(parentCtx)
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			_, _ = s.repo.FinishShopClipAttempt(attempt.ID, owner, model.ShopClipAttemptStatusCanceled, "", "", "", time.Now().UTC())
-		}
-		return err
-	}
-	defer releaseSlot()
-
 	renderCtx, cancelRender := context.WithCancel(parentCtx)
 	defer cancelRender()
 
@@ -829,7 +910,10 @@ func (s *Service) executeShopClipAttempt(parentCtx context.Context, owner string
 		bgmPath = localBGM
 	}
 
-	ffmpegBin, err := exec.LookPath("ffmpeg")
+	ffmpegBin := strings.TrimSpace(os.Getenv("CANVAS_FFMPEG_PATH"))
+	if ffmpegBin == "" {
+		ffmpegBin, err = exec.LookPath("ffmpeg")
+	}
 	if err != nil {
 		_, _ = s.repo.FinishShopClipAttempt(attempt.ID, owner, model.ShopClipAttemptStatusFailed, "", "ffmpeg_unavailable", "未安装 ffmpeg，无法执行成片渲染", time.Now().UTC())
 		return err
