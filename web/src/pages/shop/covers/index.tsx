@@ -23,6 +23,7 @@ import {
     COVER_BACKGROUND_SWATCHES,
     FALLBACK_SAFE_AREAS,
     createDefaultCoverLayers,
+    isDefaultCoverLayout,
     layersFromTemplate,
     parseCoverDraftJson,
     preloadCommerceCoverFonts,
@@ -429,6 +430,8 @@ export default function ShopCoversPage() {
         setDraftRevision(project.revision || 1);
         setDraftName(project.name || "未命名封面草稿");
         if (parsed) {
+            const nextSafeAreaId = typeof parsed.safeAreaId === "string" ? parsed.safeAreaId : safeAreaId;
+            const nextSafeArea = safeAreas.find((item) => item.id === nextSafeAreaId) || activeSafeArea;
             if (typeof parsed.safeAreaId === "string") setSafeAreaId(parsed.safeAreaId);
             if (typeof parsed.templateId === "string") setTemplateId(parsed.templateId);
             if (typeof parsed.backgroundColor === "string") setBackgroundColor(parsed.backgroundColor);
@@ -436,13 +439,12 @@ export default function ShopCoversPage() {
             setBackgroundUrl(parsed.backgroundResourceId ? resourceFileUrl(parsed.backgroundResourceId) : parsed.backgroundUrl);
             if (typeof parsed.showSafeArea === "boolean") setShowSafeArea(parsed.showSafeArea);
             if (Array.isArray(parsed.layers) && parsed.layers.length > 0) {
-                hasCustomLayoutRef.current = true;
-                setLayers(
-                    parsed.layers.map((layer) => ({
-                        ...layer,
-                        imageUrl: layer.resourceId ? resourceFileUrl(layer.resourceId) : layer.imageUrl,
-                    })),
-                );
+                const loadedLayers = parsed.layers.map((layer) => ({
+                    ...layer,
+                    imageUrl: layer.resourceId ? resourceFileUrl(layer.resourceId) : layer.imageUrl,
+                }));
+                hasCustomLayoutRef.current = !isDefaultCoverLayout(loadedLayers, nextSafeArea);
+                setLayers(loadedLayers);
             }
         }
         setSelectedLayerId(null);

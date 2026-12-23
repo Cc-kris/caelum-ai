@@ -288,6 +288,30 @@ export function clampLayerToSafeArea(layer: CoverCanvasLayer, safeArea: ShopCove
     return { ...layer, x, y, width, height };
 }
 
+const DEFAULT_GEOMETRY_TOLERANCE = 0.002;
+
+export function isDefaultCoverLayout(layers: CoverCanvasLayer[], safeArea: ShopCoverSafeArea): boolean {
+    const defaults = createDefaultCoverLayers(safeArea);
+    if (layers.length !== defaults.length) return false;
+    const defaultsById = new Map(defaults.map((layer) => [layer.id, layer]));
+    const seenIds = new Set<string>();
+    for (const layer of layers) {
+        if (seenIds.has(layer.id)) return false;
+        const template = defaultsById.get(layer.id);
+        if (!template) return false;
+        seenIds.add(layer.id);
+        if (
+            Math.abs(layer.x - template.x) > DEFAULT_GEOMETRY_TOLERANCE ||
+            Math.abs(layer.y - template.y) > DEFAULT_GEOMETRY_TOLERANCE ||
+            Math.abs(layer.width - template.width) > DEFAULT_GEOMETRY_TOLERANCE ||
+            Math.abs(layer.height - template.height) > DEFAULT_GEOMETRY_TOLERANCE
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
 export function reflowLayersToSafeArea(layers: CoverCanvasLayer[], safeArea: ShopCoverSafeArea, useDefaultGeometry: boolean): CoverCanvasLayer[] {
     if (!useDefaultGeometry) {
         return layers.map((layer) => clampLayerToSafeArea(layer, safeArea));

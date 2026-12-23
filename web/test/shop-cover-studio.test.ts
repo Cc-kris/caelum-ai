@@ -3,8 +3,8 @@ import { describe, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { computeCoverCropRect, renderCoverToCanvas, resolveCoverFontFamily, wrapCoverTextLines, type CoverCanvas2DContext } from "../src/pages/shop/covers/cover-export";
-import { FALLBACK_SAFE_AREAS, createDefaultCoverLayers, getSafeAreaBounds, reflowLayersToSafeArea, type CoverCanvasLayer } from "../src/pages/shop/covers/cover-studio-types";
+import { computeCoverCropRect, exportCoverToBlob, renderCoverToCanvas, resolveCoverFontFamily, wrapCoverTextLines, type CoverCanvas2DContext } from "../src/pages/shop/covers/cover-export";
+import { FALLBACK_SAFE_AREAS, createDefaultCoverLayers, getSafeAreaBounds, isDefaultCoverLayout, parseCoverDraftJson, reflowLayersToSafeArea, type CoverCanvasLayer } from "../src/pages/shop/covers/cover-studio-types";
 
 function assertLayersInsideSafeArea(layers: CoverCanvasLayer[], safeArea: (typeof FALLBACK_SAFE_AREAS)[number]) {
     const bounds = getSafeAreaBounds(safeArea);
@@ -246,5 +246,192 @@ describe("UI-FIX-1 Round 2: Shop cover studio safe-area layout & offscreen expor
         assert.match(source, /lineHeight:\s*\{\s*type:\s*"percent",\s*value:\s*1\.2\s*\}/);
         assert.match(source, /strokeAlign:\s*"outside"/);
         assert.match(source, /exportCoverToBlob\(/);
+    });
+
+    test("renderCoverToCanvas rejects missing background or visible image layers while skipping hidden/empty slots", () => {
+        const douyin3x4 = FALLBACK_SAFE_AREAS[0];
+        const { ctx } = createRecordingCanvasContext();
+
+        assert.throws(
+            () =>
+                renderCoverToCanvas(ctx, {
+                    safeArea: douyin3x4,
+                    backgroundColor: "#ffffff",
+                    backgroundUrl: "https://example.com/missing-bg.png",
+                    width: douyin3x4.width,
+                    height: douyin3x4.height,
+                    layers: createDefaultCoverLayers(douyin3x4),
+                }),
+            /背景图片加载失败/,
+        );
+
+        const layersWithMissingHero = createDefaultCoverLayers(douyin3x4).map((layer) => (layer.id === "hero" ? { ...layer, visible: true, imageUrl: "https://example.com/missing-hero.png" } : layer));
+        assert.throws(
+            () =>
+                renderCoverToCanvas(ctx, {
+                    safeArea: douyin3x4,
+                    backgroundColor: "#ffffff",
+                    width: douyin3x4.width,
+                    height: douyin3x4.height,
+                    layers: layersWithMissingHero,
+                    layerImages: new Map(),
+                }),
+            /商品主体图.*图片加载失败/,
+        );
+
+        const layersWithHiddenOrEmpty = createDefaultCoverLayers(douyin3x4).map((layer) => (layer.id === "hero" ? { ...layer, visible: false, imageUrl: "https://example.com/broken-hidden.png" } : layer));
+        assert.doesNotThrow(() =>
+            renderCoverToCanvas(ctx, {
+                safeArea: douyin3x4,
+                backgroundColor: "#ffffff",
+                width: douyin3x4.width,
+                height: douyin3x4.height,
+                layers: [...layersWithHiddenOrEmpty, { id: "empty-slot", kind: "image", label: "空槽位", visible: true, x: 0.2, y: 0.4, width: 0.3, height: 0.2, imageUrl: "   " }],
+                layerImages: new Map(),
+            }),
+        );
+    });
+
+    test("exportCoverToBlob rejects on background failure, visible layer failure, and null toBlob output", async () => {
+        const douyin3x4 = FALLBACK_SAFE_AREAS[0];
+        const prevDocument = globalThis.document;
+        const prevImage = globalThis.Image;
+
+        let toBlobResult: Blob | null = new Blob(["ok"], { type: "image/png" });
+        const failingUrls = new Set<string>();
+
+        class MockImage {
+            crossOrigin = "";
+            naturalWidth = 800;
+            naturalHeight = 800;
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            set src(url: string) {
+                queueMicrotask(() => {
+                    if (failingUrls.has(url)) {
+                        this.onerror?.();
+                    } else {
+                        this.onload?.();
+                    }
+                });
+            }
+        }
+
+        const mockDoc = {
+            createElement: (tag: string) => {
+                assert.equal(tag, "canvas");
+                const { ctx } = createRecordingCanvasContext();
+                return {
+                    width: 0,
+                    height: 0,
+                    getContext: () => ctx,
+                    toBlob: (cb: (blob: Blob | null) => void) => cb(toBlobResult),
+                };
+            },
+        };
+
+        Object.defineProperty(globalThis, "document", { value: mockDoc, configurable: true, writable: true });
+        Object.defineProperty(globalThis, "Image", { value: MockImage, configurable: true, writable: true });
+
+        try {
+            // 1. Background image failure -> reject
+            failingUrls.clear();
+            failingUrls.add("https://example.com/bad-bg.png");
+            await assert.rejects(
+                () =>
+                    exportCoverToBlob(
+                        {
+                            safeArea: douyin3x4,
+                            backgroundColor: "#ffffff",
+                            backgroundUrl: "https://example.com/bad-bg.png",
+                            layers: createDefaultCoverLayers(douyin3x4),
+                        },
+                        "png",
+                    ),
+                /背景图片加载失败/,
+            );
+
+            // 2. Visible image layer failure -> reject
+            failingUrls.clear();
+            failingUrls.add("https://example.com/bad-hero.png");
+            await assert.rejects(
+                () =>
+                    exportCoverToBlob(
+                        {
+                            safeArea: douyin3x4,
+                            backgroundColor: "#ffffff",
+                            layers: createDefaultCoverLayers(douyin3x4).map((layer) => (layer.id === "hero" ? { ...layer, visible: true, imageUrl: "https://example.com/bad-hero.png" } : layer)),
+                        },
+                        "png",
+                    ),
+                /商品主体图.*图片加载失败/,
+            );
+
+            // Hidden broken image layer & empty src slot -> succeed
+            toBlobResult = new Blob(["ok"], { type: "image/png" });
+            const okBlob = await exportCoverToBlob(
+                {
+                    safeArea: douyin3x4,
+                    backgroundColor: "#ffffff",
+                    layers: createDefaultCoverLayers(douyin3x4).map((layer) => (layer.id === "hero" ? { ...layer, visible: false, imageUrl: "https://example.com/bad-hero.png" } : layer)),
+                },
+                "png",
+            );
+            assert.ok(okBlob.size > 0);
+
+            // 3. canvas.toBlob returning null -> reject
+            failingUrls.clear();
+            toBlobResult = null;
+            await assert.rejects(
+                () =>
+                    exportCoverToBlob(
+                        {
+                            safeArea: douyin3x4,
+                            backgroundColor: "#ffffff",
+                            layers: createDefaultCoverLayers(douyin3x4),
+                        },
+                        "png",
+                    ),
+                /导出图像数据为空/,
+            );
+        } finally {
+            Object.defineProperty(globalThis, "document", { value: prevDocument, configurable: true, writable: true });
+            Object.defineProperty(globalThis, "Image", { value: prevImage, configurable: true, writable: true });
+        }
+    });
+
+    test("restoring a default 3:4 draft preserves default layout detection and reflows cleanly to 9:16 without overlap", () => {
+        const douyin3x4 = FALLBACK_SAFE_AREAS.find((item) => item.id === "douyin-3x4");
+        const douyin9x16 = FALLBACK_SAFE_AREAS.find((item) => item.id === "douyin-9x16");
+        assert.ok(douyin3x4 && douyin9x16);
+
+        const rawDraft = JSON.stringify({
+            version: 1,
+            safeAreaId: douyin3x4.id,
+            backgroundColor: "#f5f0e8",
+            showSafeArea: true,
+            layers: createDefaultCoverLayers(douyin3x4).map((layer) => (layer.id === "title" ? { ...layer, text: "草稿标题" } : layer)),
+        });
+        const parsed = parseCoverDraftJson(rawDraft);
+        assert.ok(parsed && Array.isArray(parsed.layers));
+
+        const restoredLayers = parsed.layers;
+        assert.equal(isDefaultCoverLayout(restoredLayers, douyin3x4), true);
+
+        const hasCustomLayout = !isDefaultCoverLayout(restoredLayers, douyin3x4);
+        assert.equal(hasCustomLayout, false);
+
+        const reflowed = reflowLayersToSafeArea(restoredLayers, douyin9x16, !hasCustomLayout);
+        assert.equal(reflowed.find((layer) => layer.id === "title")?.text, "草稿标题");
+        assertLayersInsideSafeArea(reflowed, douyin9x16);
+        assertNoVerticalOverlap(reflowed, "restored-draft-reflowed-9x16");
+
+        // Negative cases for isDefaultCoverLayout
+        const slightlyWithinTolerance = restoredLayers.map((layer) => (layer.id === "title" ? { ...layer, x: layer.x + 0.0019 } : layer));
+        assert.equal(isDefaultCoverLayout(slightlyWithinTolerance, douyin3x4), true);
+
+        const movedBeyondTolerance = restoredLayers.map((layer) => (layer.id === "title" ? { ...layer, x: layer.x + 0.01 } : layer));
+        assert.equal(isDefaultCoverLayout(movedBeyondTolerance, douyin3x4), false);
+        assert.equal(isDefaultCoverLayout(restoredLayers.slice(0, 3), douyin3x4), false);
     });
 });

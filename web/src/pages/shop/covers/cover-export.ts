@@ -114,6 +114,11 @@ function getImageDimensions(image: SizedImageSource): { width: number; height: n
     return { width, height };
 }
 
+function hasValidImageDimensions(image: SizedImageSource): boolean {
+    const dims = getImageDimensions(image);
+    return dims.width > 0 && dims.height > 0;
+}
+
 function traceRoundedRect(ctx: CoverCanvas2DContext, x: number, y: number, w: number, h: number, radius: number) {
     const r = Math.max(0, Math.min(radius, w / 2, h / 2));
     ctx.beginPath();
@@ -151,10 +156,16 @@ export function renderCoverToCanvas(ctx: CoverCanvas2DContext, options: CoverCan
     ctx.restore();
 
     // 2. 背景底图（cover 裁剪）
+    const hasBgUrl = Boolean(options.backgroundUrl?.trim());
     if (backgroundImage) {
+        if (hasBgUrl && !hasValidImageDimensions(backgroundImage)) {
+            throw new Error("背景图片加载失败，无法导出封面");
+        }
         ctx.save();
         drawCoverImage(ctx, backgroundImage, 0, 0, width, height);
         ctx.restore();
+    } else if (hasBgUrl) {
+        throw new Error("背景图片加载失败，无法导出封面");
     }
 
     // 3. 可见业务图层
@@ -167,7 +178,16 @@ export function renderCoverToCanvas(ctx: CoverCanvas2DContext, options: CoverCan
 
         if (layer.kind === "image") {
             const img = layerImages?.get(layer.id);
-            if (!img) continue;
+            const hasLayerUrl = Boolean(layer.imageUrl?.trim());
+            if (!img) {
+                if (hasLayerUrl) {
+                    throw new Error(`图层「${layer.label || layer.id}」图片加载失败，无法导出封面`);
+                }
+                continue;
+            }
+            if (hasLayerUrl && !hasValidImageDimensions(img)) {
+                throw new Error(`图层「${layer.label || layer.id}」图片加载失败，无法导出封面`);
+            }
             const radius = Math.round(Math.max(0, layer.cornerRadius ?? 8) * Math.max(1, fontScale));
             ctx.save();
             traceRoundedRect(ctx, lx, ly, lw, lh, radius);
@@ -269,17 +289,27 @@ export async function exportCoverToBlob(options: CoverExportOptions, format: "pn
 
     const layerImageEntries = await Promise.all(
         options.layers
-            .filter((layer) => layer.visible && layer.kind === "image" && Boolean(layer.imageUrl))
+            .filter((layer) => layer.visible && layer.kind === "image" && Boolean(layer.imageUrl?.trim()))
             .map(async (layer) => {
-                const loaded = await loadImageWithCors(layer.imageUrl || "");
-                return loaded ? ([layer.id, loaded] as const) : null;
+                const loaded = await loadImageWithCors(layer.imageUrl?.trim() || "");
+                if (!loaded || !hasValidImageDimensions(loaded)) {
+                    throw new Error(`图层「${layer.label || layer.id}」图片加载失败，无法导出封面`);
+                }
+                return [layer.id, loaded] as const;
             }),
     );
 
-    const backgroundImage = options.backgroundUrl ? await loadImageWithCors(options.backgroundUrl) : null;
+    const bgUrl = options.backgroundUrl?.trim() || "";
+    let backgroundImage: HTMLImageElement | null = null;
+    if (bgUrl) {
+        backgroundImage = await loadImageWithCors(bgUrl);
+        if (!backgroundImage || !hasValidImageDimensions(backgroundImage)) {
+            throw new Error("背景图片加载失败，无法导出封面");
+        }
+    }
     const layerImages = new Map<string, HTMLImageElement>();
     for (const entry of layerImageEntries) {
-        if (entry) layerImages.set(entry[0], entry[1]);
+        layerImages.set(entry[0], entry[1]);
     }
 
     const canvas = document.createElement("canvas");
