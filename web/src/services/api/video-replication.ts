@@ -19,6 +19,7 @@ export interface VideoReplicationProject {
     productResourcesJson?: string;
     packageText?: string;
     briefJson?: string;
+    packageVerified?: boolean;
     status: VideoReplicationStatus;
     createdAt: string;
     updatedAt: string;
@@ -143,6 +144,14 @@ export interface UpdateVideoReplicationProjectRequest {
     productResourceIds?: string[];
     packageText?: string;
     briefJson?: string;
+    sourceResourceId?: string;
+    sourceUrl?: string;
+    sourceType?: string;
+    durationMs?: number;
+    fileSize?: number;
+    sourceDurationMs?: number;
+    sourceSizeBytes?: number;
+    packageVerified?: boolean;
 }
 
 export interface VideoReplicationProjectListResult {
@@ -218,11 +227,53 @@ export interface MergeVideoReplicationRunRequest {
     rightLabel?: string;
 }
 
+export interface VideoReplicationModelOption {
+    id: string;
+    name: string;
+    recommended: boolean;
+    tag: string;
+    maxDurationSec: number;
+    maxSegmentMicrocredits: number;
+    available: boolean;
+}
+
+export interface VideoReplicationModelCatalog {
+    models: VideoReplicationModelOption[];
+    defaultVideoModelId: string;
+}
+
+export interface VideoReplicationCapabilities {
+    maxDurationSec: number;
+    maxSegments: number;
+    comparisonLayout: "side_by_side" | "top_bottom" | string;
+    linkParsingEnabled: boolean;
+    ocrEnabled: boolean;
+    voiceCloningEnabled: boolean;
+    comparisonExportEnabled: boolean;
+    maxConcurrentRunsPerUser: number;
+    chromiumReady: boolean;
+    whisperReady: boolean;
+}
+
+export interface VideoReplicationSegmentQuote {
+    segmentIndex: number;
+    videoModelId: string;
+    durationMs: number;
+    unitMicrocredits: number;
+}
+
+export interface VideoReplicationQuoteResult extends CommerceQuoteResult {
+    segmentQuotes?: VideoReplicationSegmentQuote[];
+}
+
 export interface VideoReplicationRunDetail {
     run: VideoReplicationRun;
     segments: VideoReplicationSegment[];
-    quote?: CommerceQuoteResult;
+    quote?: VideoReplicationQuoteResult;
     reused?: boolean;
+    mergeStatus?: "succeeded" | "failed" | string;
+    comparisonStatus?: "succeeded" | "failed" | "skipped" | string;
+    comparisonError?: string;
 }
 
 export interface VideoReplicationCancelResult {
@@ -273,9 +324,30 @@ export interface SubscribeRunEventsOptions {
     follow?: boolean;
     signal?: AbortSignal;
     maxRetries?: number;
+    getRunStatus?: () => VideoReplicationStatus | null | undefined;
     onEvent: (event: VideoReplicationRunEvent) => void;
     onConnectionChange?: (state: VideoReplicationStreamState) => void;
     onError?: (error: Error) => void;
+}
+
+export interface StreamCloseDecisionInput {
+    aborted: boolean;
+    follow: boolean;
+    sawTerminalEvent: boolean;
+    runStatus?: VideoReplicationStatus | null;
+}
+
+/**
+ * 判断 SSE 流断开或自然结束后是否需要继续重连。
+ * 仅回放到历史终态事件但 Run 实时状态仍为活跃（例如单段重绘后）时必须继续跟进。
+ */
+export function shouldReconnectVideoReplicationStream({ aborted, follow, sawTerminalEvent, runStatus }: StreamCloseDecisionInput): boolean {
+    if (aborted) return false;
+    if (runStatus !== undefined && runStatus !== null && String(runStatus).trim() !== "") {
+        return !isVideoReplicationTerminalStatus(runStatus);
+    }
+    if (!follow) return false;
+    return !sawTerminalEvent;
 }
 
 export function isVideoReplicationTerminalStatus(status?: string | null): boolean {
@@ -375,8 +447,16 @@ export function ocrVideoReplicationPackage(projectId: string, payload: OCRVideoR
     return http.post<VideoReplicationOCRResult>(`/video-replication/projects/${encodeURIComponent(projectId)}/ocr-package`, payload, { signal });
 }
 
+export function getVideoReplicationModels(signal?: AbortSignal) {
+    return http.get<VideoReplicationModelCatalog>("/video-replication/models", { signal });
+}
+
+export function getVideoReplicationCapabilities(signal?: AbortSignal) {
+    return http.get<VideoReplicationCapabilities>("/video-replication/capabilities", { signal });
+}
+
 export function quoteVideoReplicationRun(projectId: string, payload: VideoReplicationRunQuoteRequest, signal?: AbortSignal) {
-    return http.post<CommerceQuoteResult>(`/video-replication/projects/${encodeURIComponent(projectId)}/runs/quote`, payload, { signal });
+    return http.post<VideoReplicationQuoteResult>(`/video-replication/projects/${encodeURIComponent(projectId)}/runs/quote`, payload, { signal });
 }
 
 export function createVideoReplicationRun(projectId: string, payload: CreateVideoReplicationRunRequest, signal?: AbortSignal) {
@@ -499,7 +579,7 @@ export function subscribeVideoReplicationRunEvents(runId: string, options: Subsc
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 const parser = createTaskTextStreamParser();
-                let shouldStop = false;
+                let sawTerminalEvent = false;
 
                 try {
                     while (!controller.signal.aborted) {
@@ -527,25 +607,29 @@ export function subscribeVideoReplicationRunEvents(runId: string, options: Subsc
                                 payload: raw.payload,
                                 createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
                             };
-                            options.onEvent(event);
-                            if (!options.follow && (eventType === "run.succeeded" || eventType === "run.completed" || eventType === "run.failed" || eventType === "run.canceled")) {
-                                shouldStop = true;
+                            if (eventType === "run.succeeded" || eventType === "run.completed" || eventType === "run.failed" || eventType === "run.canceled") {
+                                sawTerminalEvent = true;
                             }
+                            options.onEvent(event);
                         });
-                        if (shouldStop) {
-                            options.onConnectionChange?.("disconnected");
-                            return;
-                        }
                     }
                 } finally {
                     void reader.cancel().catch(() => undefined);
                 }
+                const liveStatus = options.getRunStatus?.();
+                const shouldReconnect = shouldReconnectVideoReplicationStream({
+                    aborted: controller.signal.aborted,
+                    follow: Boolean(options.follow),
+                    sawTerminalEvent,
+                    runStatus: liveStatus,
+                });
                 if (controller.signal.aborted) return;
-                // 非 follow 模式下服务端正常关闭即代表终态，不再无限重连。
-                if (!options.follow) {
+                if (!shouldReconnect) {
                     options.onConnectionChange?.("disconnected");
                     return;
                 }
+                options.onConnectionChange?.("reconnecting");
+                await sleep(1000);
             } catch (error) {
                 if (controller.signal.aborted) return;
                 failures += 1;

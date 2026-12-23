@@ -1,7 +1,7 @@
 import { Maximize2, Minimize2, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { formatDurationSec } from "./video-helpers";
+import { computeCompareSeekTargets, computeCompareSyncPlan, formatDurationSec, type CompareSyncMode } from "./video-helpers";
 
 export type CompareAudioSource = "result" | "source" | "mute";
 
@@ -10,19 +10,23 @@ export interface ReplicationComparePlayerProps {
     resultSrc: string;
     leftLabel?: string;
     rightLabel?: string;
+    defaultSyncMode?: CompareSyncMode;
 }
+
+const SYNC_DRIFT_THRESHOLD_SEC = 0.25;
 
 /**
  * 原片与复刻成片左右同步并排对比播放器。
- * 共用播放/暂停/重播/进度条控制两个 <video> 的 currentTime 严格对齐，并保证同一时刻最多只有一路出声。
+ * 默认按严格 currentTime 秒数同步（漂移 > 0.25s 即时纠正），并支持切换至节奏比例对比模式。
  */
-export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "参考原片", rightLabel = "复刻成片" }: ReplicationComparePlayerProps) {
+export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "参考原片", rightLabel = "复刻成片", defaultSyncMode = "seconds" }: ReplicationComparePlayerProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const sourceRef = useRef<HTMLVideoElement>(null);
     const resultRef = useRef<HTMLVideoElement>(null);
 
     const [playing, setPlaying] = useState(false);
     const [fraction, setFraction] = useState(0);
+    const [syncMode, setSyncMode] = useState<CompareSyncMode>(defaultSyncMode);
     const [audioSource, setAudioSource] = useState<CompareAudioSource>("result");
     const [sourceDuration, setSourceDuration] = useState(0);
     const [resultDuration, setResultDuration] = useState(0);
@@ -54,18 +58,24 @@ export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "�
         };
     }, []);
 
-    const seekFraction = useCallback((next: number) => {
-        const clamped = Math.max(0, Math.min(1, next));
-        const srcEl = sourceRef.current;
-        const resEl = resultRef.current;
-        if (srcEl && Number.isFinite(srcEl.duration) && srcEl.duration > 0) {
-            srcEl.currentTime = srcEl.duration * clamped;
-        }
-        if (resEl && Number.isFinite(resEl.duration) && resEl.duration > 0) {
-            resEl.currentTime = resEl.duration * clamped;
-        }
-        setFraction(clamped);
-    }, []);
+    const seekFraction = useCallback(
+        (next: number, modeOverride?: CompareSyncMode) => {
+            const activeMode = modeOverride ?? syncMode;
+            const srcEl = sourceRef.current;
+            const resEl = resultRef.current;
+            const srcDur = srcEl && Number.isFinite(srcEl.duration) && srcEl.duration > 0 ? srcEl.duration : sourceDuration;
+            const resDur = resEl && Number.isFinite(resEl.duration) && resEl.duration > 0 ? resEl.duration : resultDuration;
+            const targets = computeCompareSeekTargets(activeMode, next, srcDur, resDur);
+            if (srcEl && srcDur > 0) {
+                srcEl.currentTime = targets.targetSourceTime;
+            }
+            if (resEl && resDur > 0) {
+                resEl.currentTime = targets.targetResultTime;
+            }
+            setFraction(targets.fraction);
+        },
+        [resultDuration, sourceDuration, syncMode],
+    );
 
     const pauseBoth = useCallback(() => {
         sourceRef.current?.pause();
@@ -110,8 +120,31 @@ export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "�
         }
     }, []);
 
-    const effectiveDuration = resultDuration || sourceDuration || 0;
+    const commonDuration = sourceDuration > 0 && resultDuration > 0 ? Math.min(sourceDuration, resultDuration) : resultDuration || sourceDuration || 0;
+    const effectiveDuration = syncMode === "seconds" ? commonDuration : resultDuration || sourceDuration || 0;
     const currentSeconds = effectiveDuration * fraction;
+    const durationDiffers = sourceDuration > 0 && resultDuration > 0 && Math.abs(sourceDuration - resultDuration) >= 0.5;
+
+    const handleChangeSyncMode = useCallback(
+        (nextMode: CompareSyncMode) => {
+            if (nextMode === syncMode) return;
+            pauseBoth();
+            setSyncMode(nextMode);
+            const resEl = resultRef.current;
+            const srcEl = sourceRef.current;
+            const anchorSec = resEl && Number.isFinite(resEl.currentTime) && resEl.duration > 0 ? resEl.currentTime : srcEl && Number.isFinite(srcEl.currentTime) ? srcEl.currentTime : 0;
+            if (nextMode === "seconds") {
+                const nextCommon = sourceDuration > 0 && resultDuration > 0 ? Math.min(sourceDuration, resultDuration) : resultDuration || sourceDuration || 0;
+                const nextRatio = nextCommon > 0 ? Math.max(0, Math.min(1, anchorSec / nextCommon)) : 0;
+                seekFraction(nextRatio, nextMode);
+            } else {
+                const anchorDur = resultDuration || sourceDuration || 0;
+                const nextRatio = anchorDur > 0 ? Math.max(0, Math.min(1, anchorSec / anchorDur)) : fraction;
+                seekFraction(nextRatio, nextMode);
+            }
+        },
+        [fraction, pauseBoth, resultDuration, seekFraction, sourceDuration, syncMode],
+    );
 
     return (
         <div ref={containerRef} className="sv-compare-player" aria-label="原片与复刻成片同步对比播放器">
@@ -131,9 +164,20 @@ export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "�
                                 setSourceDuration(dur);
                             }}
                             onTimeUpdate={(event) => {
-                                if (!resultDuration && sourceDuration > 0) {
-                                    setFraction(Math.max(0, Math.min(1, event.currentTarget.currentTime / sourceDuration)));
-                                }
+                                if (resultDuration > 0) return;
+                                const srcEl = event.currentTarget;
+                                const dur = Number.isFinite(srcEl.duration) ? srcEl.duration : 0;
+                                if (dur <= 0) return;
+                                const plan = computeCompareSyncPlan({
+                                    mode: syncMode,
+                                    sourceDuration: dur,
+                                    resultDuration: 0,
+                                    sourceTime: srcEl.currentTime,
+                                    resultTime: 0,
+                                    anchor: "source",
+                                    driftThresholdSec: SYNC_DRIFT_THRESHOLD_SEC,
+                                });
+                                setFraction(plan.fraction);
                             }}
                             onEnded={() => {
                                 if (!resultDuration) pauseBoth();
@@ -159,16 +203,32 @@ export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "�
                                 setResultDuration(dur);
                             }}
                             onTimeUpdate={(event) => {
-                                const dur = event.currentTarget.duration;
-                                if (!Number.isFinite(dur) || dur <= 0) return;
-                                const next = Math.max(0, Math.min(1, event.currentTarget.currentTime / dur));
-                                setFraction(next);
+                                const resEl = event.currentTarget;
+                                const resDur = Number.isFinite(resEl.duration) ? resEl.duration : 0;
+                                if (resDur <= 0) return;
                                 const srcEl = sourceRef.current;
-                                if (srcEl && !event.currentTarget.paused && Number.isFinite(srcEl.duration) && srcEl.duration > 0) {
-                                    const targetSrcTime = srcEl.duration * next;
-                                    if (Math.abs(srcEl.currentTime - targetSrcTime) > 0.35 && targetSrcTime < srcEl.duration) {
-                                        srcEl.currentTime = targetSrcTime;
+                                const srcDur = srcEl && Number.isFinite(srcEl.duration) && srcEl.duration > 0 ? srcEl.duration : 0;
+                                const plan = computeCompareSyncPlan({
+                                    mode: syncMode,
+                                    sourceDuration: srcDur,
+                                    resultDuration: resDur,
+                                    sourceTime: srcEl?.currentTime ?? 0,
+                                    resultTime: resEl.currentTime,
+                                    anchor: "result",
+                                    driftThresholdSec: SYNC_DRIFT_THRESHOLD_SEC,
+                                });
+                                setFraction(plan.fraction);
+                                if (srcEl && !resEl.paused && srcDur > 0 && plan.shouldCorrectSource) {
+                                    srcEl.currentTime = plan.targetSourceTime;
+                                }
+                                if (syncMode === "seconds" && srcDur > 0 && resDur > 0 && plan.reachedEnd && !resEl.paused) {
+                                    if (Math.abs(resEl.currentTime - plan.targetResultTime) > 0.1) {
+                                        resEl.currentTime = plan.targetResultTime;
                                     }
+                                    if (srcEl && Math.abs(srcEl.currentTime - plan.targetSourceTime) > 0.1) {
+                                        srcEl.currentTime = plan.targetSourceTime;
+                                    }
+                                    pauseBoth();
                                 }
                             }}
                             onEnded={() => {
@@ -203,9 +263,26 @@ export function ReplicationComparePlayer({ sourceSrc, resultSrc, leftLabel = "�
                     }}
                 />
 
-                <span className="sv-compare-time">
+                <span className="sv-compare-time" title={durationDiffers ? `原片 ${formatDurationSec(sourceDuration)} / 成片 ${formatDurationSec(resultDuration)}` : undefined}>
                     {formatDurationSec(currentSeconds)} / {formatDurationSec(effectiveDuration)}
+                    {durationDiffers && syncMode === "seconds" ? "（共同轴）" : ""}
                 </span>
+
+                <div className="sv-compare-audio-switch" role="radiogroup" aria-label="时间同步模式">
+                    {(
+                        [
+                            ["seconds", "秒级对齐"],
+                            ["ratio", "比例对比"],
+                        ] as const
+                    ).map(([key, label]) => {
+                        const active = syncMode === key;
+                        return (
+                            <button key={key} type="button" role="radio" aria-checked={active} className={active ? "sv-compare-audio-btn is-active" : "sv-compare-audio-btn"} onClick={() => handleChangeSyncMode(key)}>
+                                <span>{label}</span>
+                            </button>
+                        );
+                    })}
+                </div>
 
                 <div className="sv-compare-audio-switch" role="radiogroup" aria-label="对比音频来源">
                     {(

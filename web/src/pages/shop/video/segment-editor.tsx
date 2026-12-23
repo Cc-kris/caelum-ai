@@ -1,17 +1,27 @@
-import { Button, Input, Select, Switch } from "antd";
+import { Button, Input, Select, Switch, Tag } from "antd";
 import { ArrowDown, ArrowUp, Mic, Plus, Trash2 } from "lucide-react";
 
 import type { VideoReplicationVoice } from "@/services/api/video-replication";
 
 import { MAX_SEGMENTS, MIN_SEGMENTS, SHOT_TYPE_OPTIONS, type SegmentDraft, type UploadedMediaItem } from "./video-helpers";
 
+export interface VideoModelSelectOption {
+    value: string;
+    label: string;
+    recommended?: boolean;
+    tag?: string;
+    disabled?: boolean;
+}
+
 export interface SegmentEditorProps {
     segments: SegmentDraft[];
     productImages: UploadedMediaItem[];
-    videoModels: Array<{ value: string; label: string }>;
+    videoModels: VideoModelSelectOption[];
     voices: VideoReplicationVoice[];
     defaultVideoModelId: string;
     voiceId: string;
+    maxSegments?: number;
+    voiceCloningEnabled?: boolean;
     disabled?: boolean;
     onChangeDefaultModel: (modelId: string) => void;
     onChangeVoiceId: (voiceId: string) => void;
@@ -20,7 +30,39 @@ export interface SegmentEditorProps {
     onChangeSegments: (next: SegmentDraft[]) => void;
 }
 
-export function SegmentEditor({ segments, productImages, videoModels, voices, defaultVideoModelId, voiceId, disabled = false, onChangeDefaultModel, onChangeVoiceId, onOpenVoiceClone, onDeleteVoice, onChangeSegments }: SegmentEditorProps) {
+function renderVideoModelOption(option: { data?: VideoModelSelectOption; label?: unknown }) {
+    const data = option.data;
+    const labelText = data?.label || String(option.label ?? "");
+    return (
+        <span className="sv-model-option">
+            <span className="sv-model-option-name">{labelText}</span>
+            {data?.recommended ? (
+                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                    推荐
+                </Tag>
+            ) : null}
+            {data?.tag ? <Tag style={{ marginInlineEnd: 0 }}>{data.tag}</Tag> : null}
+        </span>
+    );
+}
+
+export function SegmentEditor({
+    segments,
+    productImages,
+    videoModels,
+    voices,
+    defaultVideoModelId,
+    voiceId,
+    maxSegments = MAX_SEGMENTS,
+    voiceCloningEnabled = true,
+    disabled = false,
+    onChangeDefaultModel,
+    onChangeVoiceId,
+    onOpenVoiceClone,
+    onDeleteVoice,
+    onChangeSegments,
+}: SegmentEditorProps) {
+    const effectiveMaxSegments = Math.max(MIN_SEGMENTS, Math.min(MAX_SEGMENTS, maxSegments || MAX_SEGMENTS));
     const updateSegment = (index: number, patch: Partial<SegmentDraft>) => {
         onChangeSegments(
             segments.map((seg, i) => {
@@ -46,7 +88,7 @@ export function SegmentEditor({ segments, productImages, videoModels, voices, de
     };
 
     const addSegment = () => {
-        if (segments.length >= MAX_SEGMENTS) return;
+        if (segments.length >= effectiveMaxSegments) return;
         const last = segments[segments.length - 1];
         const startSec = last ? last.endSec : 0;
         const next: SegmentDraft = {
@@ -81,6 +123,7 @@ export function SegmentEditor({ segments, productImages, videoModels, voices, de
                         placeholder={videoModels.length ? "选择视频模型" : "暂无可用视频模型"}
                         value={defaultVideoModelId || undefined}
                         options={videoModels}
+                        optionRender={(option) => renderVideoModelOption({ data: option.data as VideoModelSelectOption, label: option.label })}
                         disabled={disabled || !videoModels.length}
                         onChange={(value) => onChangeDefaultModel(value)}
                     />
@@ -97,14 +140,14 @@ export function SegmentEditor({ segments, productImages, videoModels, voices, de
                         disabled={disabled}
                         onChange={(value) => onChangeVoiceId(value || "")}
                     />
-                    <Button icon={<Mic className="size-3.5" />} disabled={disabled} onClick={onOpenVoiceClone}>
-                        克隆音色
+                    <Button icon={<Mic className="size-3.5" />} disabled={disabled || !voiceCloningEnabled} title={!voiceCloningEnabled ? "站点已关闭音色克隆" : undefined} onClick={onOpenVoiceClone}>
+                        {voiceCloningEnabled ? "克隆音色" : "音色克隆已关闭"}
                     </Button>
                     {selectedVoice ? <Button type="text" danger icon={<Trash2 className="size-3.5" />} aria-label="删除所选音色" disabled={disabled} onClick={() => onDeleteVoice(selectedVoice.id)} /> : null}
                 </div>
 
-                <Button icon={<Plus className="size-3.5" />} disabled={disabled || segments.length >= MAX_SEGMENTS} onClick={addSegment}>
-                    添加分段（{segments.length}/{MAX_SEGMENTS}）
+                <Button icon={<Plus className="size-3.5" />} disabled={disabled || segments.length >= effectiveMaxSegments} onClick={addSegment}>
+                    添加分段（{segments.length}/{effectiveMaxSegments}）
                 </Button>
             </div>
 
@@ -194,6 +237,7 @@ export function SegmentEditor({ segments, productImages, videoModels, voices, de
                                                 placeholder="跟随默认模型"
                                                 value={seg.videoModelId || undefined}
                                                 options={videoModels}
+                                                optionRender={(option) => renderVideoModelOption({ data: option.data as VideoModelSelectOption, label: option.label })}
                                                 disabled={disabled || !videoModels.length}
                                                 onChange={(value) => updateSegment(idx, { videoModelId: value || "" })}
                                             />
