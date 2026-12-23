@@ -83,4 +83,23 @@
 - [x] `feat/caelum-commerce` 工作区干净，所有临时工作树与临时分支已清理
 - [x] 主工作区（`main @ ea55d171f`）未受任何修改或污染
 - [x] 全部 5 份专题文档与本验收报告已同步入库
+- [x] 完成一轮「研发模式」跨模型独立验尸、先后端后前端 8 张细粒度补齐卡（`GAP-B1`~`B4` + `GAP-F1`~`F4`）与 `Deepseek轮回组 high` 全量自动化 + 真实隔离后端 E2E 冒烟验收
 - [ ] 待用户审查确认后：先 `git fetch` 并将 `feat/caelum-commerce` rebase 到最新 `origin/main`，重跑 `bun scripts/verify-before-push.mjs` 后再由用户授权推送与触发 CI
+
+---
+
+## 7. 研发模式跨模型独立审计、缺口闭环与 QA 实测增补（`@ e425c4e70`）
+
+为防止“单测全绿但半成品/前后端脱节”，在初始 54 卡合并后严格按「研发模式」追加执行了跨模型三权分立闭环：
+
+1. **4 路只读深度验尸（Claude Code `gpt-6.3-astra high`）**：对照全部 54 张任务卡静态反查出 8 项 P0、27 项 P1 与若干 P2 真实缺口（含视频分析收费却跑模板、3:1 补白图覆写 `referenceVideos`、混合模型报价与时长参数错配、调度绑定/取消竞态、周期分析租约回收缺失、剧本先结算后落盘、`purge=true` 漏保活跃 Run 已成功分段、普通 `EcommerceExecution` 缺终态同步、`ecommerce_agent.go` 残留 `FeatureImageWorkbench`、作品库发营销台参数错配、剧本发成片返回结构错配、视频 Agent 后台 6 子区持久化与三键冲突、自动 i18n 明显误译等）。
+2. **先后端补齐 + 独立 Review（Claude Code `gpt-6.3-astra high`）**：拆为 4 张零文件重叠后端卡 `GAP-B1`~`GAP-B4`，逐卡独立 Review 打回修正后合并冻结后端契约并挂接绑定后同步补偿（合并后 `internal/app -race` 307s 全绿）。
+3. **后前端补齐（Antigravity `Gemini Helium (High)`）+ 独立 Review（`gpt-6.3-astra high`）**：基于已冻结后端源码拆为 4 张前端卡 `GAP-F1`~`GAP-F4`，全部经独立 Review 打回修正后合并（含 `glossary.json` 73 项误译覆写与 6 语 `i18n` 收口至 `13400/13400, missing=0, stale=0`）。
+4. **独立 QA 全量验收（Claude Code `group/deepseek[1m]` / `Deepseek轮回组 high`）**：
+   - **QA-A（自动化门禁，`QA_A_VERDICT: PASS`）**：
+     - `backend/internal/production/` 改动 `0` 行；品牌词 `meiye|美业` `0` 命中；电商后端 `FeatureImageWorkbench|FeatureVideoWorkbench` `0` 命中；`待补齐|未持久化|electrician|Elektriker|électricien|Check and lock the file` `0` 命中；扩展 ZIP `files=27, zipBytes=46637, violations=0`；
+     - 前端：`i18n:check` 6 语 `13400/13400`、`check-changed-formatting.mjs`（vs `main`）、`tsc --noEmit`、`eslint src test`、全量 `bun run test`（**`4016 pass / 0 fail`** across 606 files）、`vite build`（9.94s）全部 PASS；
+     - 后端：`gofmt -l .` 空、`golangci-lint` `0 issues`、15 个非 `app` 核心/域包全部 PASS、`internal/handler` 电商套测 PASS（10.98s）、`internal/app -race -timeout 40m` 电商/计费/资源/复刻全集 **`180 PASS / 0 FAIL / 1 SKIP`**（607.47s，零数据竞争）。
+   - **QA-B（隔离真实后端全链路 HTTP + 落库冒烟，`QA_B_VERDICT: PASS`）**：
+     - 在隔离数据目录与端口 `18089` 真实编译启动 `cmd/server`，执行 **90 项实时 HTTP + SQLite 落库校验，`hardFailures=0`**：覆盖 `GET /api/health`（`127/5/7, ready=true`）、`commerce-health` CLI、首位管理员注册与登录、7 项开关默认全关→热切全开且原生工具箱保持关闭解耦、`agent-readiness`、视频 Agent 后台 6 子区读写与 `/capabilities` 实时联动、3 知识库键（`model` 10 / `replication` 9 / `script` 49）覆写隔离与还原、120 工作流克隆、抖音爆款无 Key 静默降级、详情页规划与 execution 查询、剧本目录（33 技能 + 16 导演法）与角色落库、统一作品库与顶栏活跃作业、成片 `clearBgm: true` 持久化清空、营销活动/设备配对码/扩展 ZIP（魔数 `PK`）与扩展 CORS 禁 `ACAC` / 主站拒扩展 Origin、紧急关闭 5 开关实时 403 拦截与历史只读存活；结束时已彻底停机并清理全部临时目录。
+   - **透明披露边界**：`ttsLogicalModelId` 与 `voiceCloneChannelModelId` 已完成后台读写持久化，因当前尚无独立外部 TTS/声音克隆供应商接入，执行链暂不消费该两字段；真机 Chrome 浏览器交互视觉抽检与 Linux 容器内 `libass`/`drawtext` + Noto Sans CJK SC 字幕抽帧仍保留在 `pending-test.mdx` 供预发环境复核。
