@@ -51,8 +51,8 @@ html.dark .shop-image-page {
 .shop-image-eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1-half);
-    padding: 3px var(--space-2-half);
+    gap: var(--space-2);
+    padding: 3px var(--space-3);
     border: 1px solid var(--si-border);
     border-radius: 999px;
     background: var(--si-chip-bg);
@@ -71,7 +71,7 @@ html.dark .shop-image-page {
 }
 
 .shop-image-subtitle {
-    margin: var(--space-1-half) 0 0;
+    margin: var(--space-2) 0 0;
     color: var(--si-ink-secondary);
     font-size: var(--fs-body);
     line-height: 1.55;
@@ -116,15 +116,17 @@ html.dark .shop-image-page {
 .shop-image-modes {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-2-half);
+    gap: var(--space-4);
 }
 
 .shop-image-mode-tab {
     display: flex;
+    min-width: 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
-    padding: var(--space-3) var(--space-3-half);
+    gap: var(--space-2);
+    overflow: hidden;
+    padding: var(--space-4) var(--space-4);
     border: 1px solid var(--si-border);
     border-radius: var(--r-2xl);
     background: var(--si-card);
@@ -161,23 +163,44 @@ html.dark .shop-image-page {
 .shop-image-mode-tab-head {
     display: flex;
     width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
+    gap: var(--space-1) var(--space-2);
     font-size: var(--fs-body);
     font-weight: 600;
 }
 
 .shop-image-mode-tab-title {
     display: inline-flex;
+    min-width: 0;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
+    white-space: nowrap;
+}
+
+.shop-image-mode-tab-title svg {
+    flex-shrink: 0;
+}
+
+.shop-image-mode-tab .shop-image-hint {
+    flex-shrink: 0;
+    padding: 1px var(--space-2);
+    border-radius: 999px;
+    background: var(--si-chip-bg);
+    color: var(--si-ink-secondary);
+    font-size: var(--fs-tiny);
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: nowrap;
 }
 
 .shop-image-mode-tab-desc {
+    width: 100%;
     color: var(--si-ink-muted);
     font-size: var(--fs-label);
-    line-height: 1.4;
+    line-height: 1.45;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -212,7 +235,7 @@ html.dark .shop-image-page {
 .shop-image-label {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
     font-size: var(--fs-caption);
     font-weight: 600;
     color: var(--si-ink);
@@ -360,7 +383,7 @@ html.dark .shop-image-page {
 .shop-image-quick-sources {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
 }
 
 .shop-image-source-pill {
@@ -390,13 +413,13 @@ html.dark .shop-image-page {
 .shop-image-field {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
 }
 
 .shop-image-chip-row {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
 }
 
 .shop-image-chip {
@@ -441,7 +464,7 @@ html.dark .shop-image-page {
 .shop-image-three-view-badges {
     display: flex;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
     flex-wrap: wrap;
 }
 
@@ -460,7 +483,7 @@ html.dark .shop-image-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-3-half);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--si-border);
     border-radius: var(--r-2xl);
     background: var(--si-surface);
@@ -522,7 +545,7 @@ html.dark .shop-image-page {
 .shop-image-records-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: var(--space-3-half);
+    gap: var(--space-4);
 }
 
 .shop-image-record-card {
@@ -753,7 +776,7 @@ html.dark .shop-image-page {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2-half) var(--space-5);
+    padding: var(--space-3) var(--space-5);
     border-bottom: 1px solid var(--border);
     background: var(--surface);
 }
@@ -818,7 +841,7 @@ html.dark .shop-image-page {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    margin-bottom: var(--space-3-half);
+    margin-bottom: var(--space-4);
 }
 
 .shop-picker-grid {
@@ -962,7 +985,7 @@ html.dark .shop-image-page {
 }
 
 /* Responsive */
-@media (max-width: 1180px) {
+@media (max-width: 1280px) {
     .shop-image-modes {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }

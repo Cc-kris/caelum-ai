@@ -1,8 +1,9 @@
 import { Box, DragEvent, Group, Image as LeaferImage, Leafer, PointerEvent, Rect, Text } from "leafer-ui";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import type { ShopCoverSafeArea } from "@/services/api/shop-covers";
 
+import { exportCoverToBlob, resolveCoverFontFamily } from "./cover-export";
 import type { CoverCanvasLayer } from "./cover-studio-types";
 
 export interface CoverLeaferStageHandle {
@@ -49,11 +50,22 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
     const contentGroupRef = useRef<Group | null>(null);
     const guideGroupRef = useRef<Group | null>(null);
     const selectionGroupRef = useRef<Group | null>(null);
+    const [fontLoadVersion, setFontLoadVersion] = useState(0);
+
+    // 商用中文字体体积较大，下载完成后触发一次重绘，避免首帧停留在缺字或回退度量上。
+    useEffect(() => {
+        if (typeof document === "undefined" || !("fonts" in document)) return;
+        const handleFontLoaded = () => setFontLoadVersion((v) => v + 1);
+        document.fonts.addEventListener("loadingdone", handleFontLoaded);
+        return () => {
+            document.fonts.removeEventListener("loadingdone", handleFontLoaded);
+        };
+    }, []);
 
     const callbacksRef = useRef({ onSelectLayer, onMoveLayer, readOnly });
     callbacksRef.current = { onSelectLayer, onMoveLayer, readOnly };
-    const showSafeAreaRef = useRef(showSafeArea);
-    showSafeAreaRef.current = showSafeArea;
+    const exportStateRef = useRef({ safeArea, backgroundColor, backgroundUrl, layers });
+    exportStateRef.current = { safeArea, backgroundColor, backgroundUrl, layers };
 
     const stageSize = computeStageSize(safeArea.width, safeArea.height);
     const stageSizeRef = useRef(stageSize);
@@ -248,7 +260,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                         height: lh,
                         text: layer.text || "新品推荐",
                         fill: layer.color || "#ffffff",
-                        fontFamily: layer.fontFamily || "LXGWWenKai",
+                        fontFamily: resolveCoverFontFamily(layer.fontFamily, "badge"),
                         fontSize: badgeFontSize,
                         fontWeight: layer.fontWeight === "normal" ? "normal" : "bold",
                         textAlign: "center",
@@ -290,13 +302,16 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 width: lw,
                 text: layer.text || "",
                 fill: layer.color || "#111827",
-                fontFamily: layer.fontFamily || (layer.kind === "title" ? "SourceHanSerifSC" : "LXGWWenKai"),
+                fontFamily: resolveCoverFontFamily(layer.fontFamily, layer.kind === "title" ? "title" : "subtitle"),
                 fontSize: computedFontSize,
                 fontWeight: layer.fontWeight === "normal" ? "normal" : "bold",
                 stroke: layer.strokeWidth && layer.strokeWidth > 0 && layer.strokeColor ? layer.strokeColor : undefined,
                 strokeWidth: layer.strokeWidth && layer.strokeWidth > 0 ? Math.max(0.5, layer.strokeWidth * fontScale) : 0,
+                // Leafer 在 strokeAlign="outside" 且填充非透明时自动启用 __fillAfterStroke，
+                // 避免白色描边覆盖深色细衬线填充，无需传入非公开属性。
+                strokeAlign: "outside",
                 textAlign: "center",
-                lineHeight: { type: "percent", value: 120 },
+                lineHeight: { type: "percent", value: 1.2 },
                 draggable: !readOnly,
                 cursor: readOnly ? "default" : "move",
             });
@@ -354,7 +369,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
         guideGroup.add(
             new Text({
                 x: insetLeft + 6,
-                y: Math.max(4, insetTop + 4),
+                y: insetTop >= 20 ? insetTop - 18 : Math.max(4, insetTop + 4),
                 text: `${safeArea.label} 安全区（导出自动隐藏）`,
                 fill: "#dc2626",
                 fontSize: 11,
@@ -364,44 +379,28 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
 
         guideGroup.visible = showSafeArea;
         selectionGroup.visible = Boolean(selectedLayerId);
-    }, [stageSize, safeArea, backgroundColor, backgroundUrl, showSafeArea, readOnly, layers, selectedLayerId]);
+    }, [stageSize, safeArea, backgroundColor, backgroundUrl, showSafeArea, readOnly, layers, selectedLayerId, fontLoadVersion]);
 
     useImperativeHandle(
         ref,
         () => ({
             async exportImage(format: "png" | "jpeg"): Promise<Blob> {
-                const leafer = leaferRef.current;
-                const guideGroup = guideGroupRef.current;
-                const selectionGroup = selectionGroupRef.current;
-                if (!leafer) {
+                if (!leaferRef.current) {
                     throw new Error("画布尚未就绪，请稍后重试");
                 }
-                const prevGuideVisible = guideGroup?.visible ?? showSafeAreaRef.current;
-                const prevSelectionVisible = selectionGroup?.visible ?? false;
-                if (guideGroup) guideGroup.visible = false;
-                if (selectionGroup) selectionGroup.visible = false;
-                try {
-                    const pixelRatio = Math.max(1, safeArea.width / stageSizeRef.current.width);
-                    const result = await leafer.export(format, {
-                        blob: true,
-                        quality: format === "jpeg" ? 0.92 : 1,
-                        pixelRatio,
-                    });
-                    if (result.data instanceof Blob) {
-                        return result.data;
-                    }
-                    if (typeof result.data === "string") {
-                        const res = await fetch(result.data);
-                        return await res.blob();
-                    }
-                    throw new Error("导出图像数据为空");
-                } finally {
-                    if (guideGroup) guideGroup.visible = prevGuideVisible;
-                    if (selectionGroup) selectionGroup.visible = prevSelectionVisible;
-                }
+                const current = exportStateRef.current;
+                return exportCoverToBlob(
+                    {
+                        safeArea: current.safeArea,
+                        backgroundColor: current.backgroundColor,
+                        backgroundUrl: current.backgroundUrl,
+                        layers: current.layers,
+                    },
+                    format,
+                );
             },
         }),
-        [safeArea.width],
+        [],
     );
 
     return (

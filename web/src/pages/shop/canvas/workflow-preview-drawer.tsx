@@ -16,7 +16,7 @@ export function WorkflowPreviewDrawer({ item, cloning, onClose, onUse }: Workflo
     const outputCount = item ? Math.max(1, item.nodeCount - 1) : 0;
 
     return (
-        <AppDrawer open={Boolean(item)} onClose={onClose} title={item?.title ?? "工作流预览"} width={520} flush maskClosable={!cloning} closable={!cloning} keyboard={!cloning}>
+        <AppDrawer open={Boolean(item)} onClose={onClose} title={item?.title ?? "工作流预览"} size={520} flush mask={{ closable: !cloning }} closable={!cloning} keyboard={!cloning}>
             {item ? (
                 <div className="shop-canvas-drawer-shell">
                     <div className="shop-canvas-drawer-body">

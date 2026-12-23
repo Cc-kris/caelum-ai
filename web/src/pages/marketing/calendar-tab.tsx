@@ -415,7 +415,7 @@ export function CalendarTab({ schedules, schedulesLoading, campaigns, platforms,
             </section>
 
             {/* 排期详情与改期侧栏 */}
-            <AppDrawer open={Boolean(activeSchedule)} title="排期详情与操作" width={460} onClose={() => setActiveSchedule(null)}>
+            <AppDrawer open={Boolean(activeSchedule)} title="排期详情与操作" size={460} onClose={() => setActiveSchedule(null)}>
                 {activeSchedule ? (
                     <div className="flex flex-col gap-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">

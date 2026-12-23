@@ -53,8 +53,8 @@ html.dark .shop-video-page {
 .sv-eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1-half);
-    padding: 3px var(--space-2-half);
+    gap: var(--space-2);
+    padding: 3px var(--space-3);
     border: 1px solid var(--sv-border);
     border-radius: 999px;
     background: var(--sv-chip-bg);
@@ -73,7 +73,7 @@ html.dark .shop-video-page {
 }
 
 .sv-subtitle {
-    margin: var(--space-1-half) 0 0;
+    margin: var(--space-2) 0 0;
     color: var(--sv-ink-secondary);
     font-size: var(--fs-ui);
     line-height: 1.5;
@@ -90,7 +90,7 @@ html.dark .shop-video-page {
 .sv-banner {
     display: flex;
     align-items: center;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--sv-warn-border);
     border-radius: var(--r-xl);
@@ -131,7 +131,7 @@ html.dark .shop-video-page {
 .sv-history-panel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
     padding: var(--space-4);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-2xl);
@@ -165,7 +165,7 @@ html.dark .shop-video-page {
 .sv-history-list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
     overflow-y: auto;
     padding-right: 2px;
 }
@@ -176,7 +176,7 @@ html.dark .shop-video-page {
     justify-content: space-between;
     gap: var(--space-2);
     width: 100%;
-    padding: var(--space-2-half) var(--space-3);
+    padding: var(--space-3) var(--space-3);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -216,7 +216,7 @@ html.dark .shop-video-page {
 .sv-history-item-meta {
     display: flex;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
     font-size: var(--fs-label);
     color: var(--sv-ink-muted);
 }
@@ -244,8 +244,8 @@ html.dark .shop-video-page {
 .sv-step-btn {
     display: flex;
     align-items: center;
-    gap: var(--space-2-half);
-    padding: var(--space-3) var(--space-3-half);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-card);
@@ -328,8 +328,10 @@ html.dark .shop-video-page {
 /* Tabs */
 .sv-tab-row {
     display: inline-flex;
-    gap: 4px;
-    padding: 4px;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: var(--space-2);
+    padding: var(--space-2);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -339,18 +341,24 @@ html.dark .shop-video-page {
 .sv-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1-half);
-    padding: 6px var(--space-3-half);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
     border: 0;
     border-radius: var(--r-lg);
     background: transparent;
     color: var(--sv-ink-secondary);
     font-size: var(--fs-ui);
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition:
         background 150ms ease,
         color 150ms ease;
+}
+
+.sv-tab-btn:hover:not(:disabled):not(.is-active) {
+    background: color-mix(in srgb, var(--sv-ink) 6%, transparent);
+    color: var(--sv-ink);
 }
 
 .sv-tab-btn.is-active {
@@ -410,7 +418,7 @@ html.dark .shop-video-page {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);
     gap: var(--space-4);
-    padding: var(--space-3-half);
+    padding: var(--space-4);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -433,7 +441,7 @@ html.dark .shop-video-page {
 .sv-meta-grid {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
     justify-content: center;
 }
 
@@ -553,7 +561,7 @@ html.dark .shop-video-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-2-half);
+    padding: var(--space-3);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -592,14 +600,14 @@ html.dark .shop-video-page {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
 }
 
 /* Segment Editor */
 .sv-editor-wrap {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3-half);
+    gap: var(--space-4);
 }
 
 .sv-editor-toolbar {
@@ -639,7 +647,7 @@ html.dark .shop-video-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-3-half);
+    padding: var(--space-4);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -695,7 +703,7 @@ html.dark .shop-video-page {
 .sv-segment-body {
     display: grid;
     grid-template-columns: 196px minmax(0, 1fr);
-    gap: var(--space-3-half);
+    gap: var(--space-4);
 }
 
 @media (max-width: 720px) {
@@ -741,13 +749,13 @@ html.dark .shop-video-page {
 .sv-segment-fields {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
 }
 
 .sv-segment-subrow {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 210px;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
 }
 
 @media (max-width: 720px) {
@@ -769,7 +777,7 @@ html.dark .shop-video-page {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3-half) var(--space-4);
+    padding: var(--space-4) var(--space-4);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -779,7 +787,7 @@ html.dark .shop-video-page {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
 }
 
 .sv-quote-title {
@@ -858,7 +866,7 @@ html.dark .shop-video-page {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
 }
 
 .sv-run-header-left,
@@ -919,8 +927,8 @@ html.dark .shop-video-page {
 
 .sv-compare-badge {
     position: absolute;
-    left: var(--space-2-half);
-    top: var(--space-2-half);
+    left: var(--space-3);
+    top: var(--space-3);
     z-index: 2;
     padding: 3px 10px;
     border-radius: 999px;
@@ -946,8 +954,8 @@ html.dark .shop-video-page {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2-half);
-    padding: var(--space-2-half) var(--space-3-half);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     background: #14171d;
     color: #f4f5f7;
 }
@@ -1029,7 +1037,7 @@ html.dark .shop-video-page {
 .sv-run-seg-card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
     padding: var(--space-3);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
@@ -1047,7 +1055,7 @@ html.dark .shop-video-page {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
 }
 
 .sv-version-select {
@@ -1102,7 +1110,7 @@ html.dark .shop-video-page {
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: var(--space-2-half) var(--space-3-half);
+    padding: var(--space-3) var(--space-4);
     border: 0;
     background: transparent;
     color: var(--sv-ink-secondary);
@@ -1117,7 +1125,7 @@ html.dark .shop-video-page {
     gap: 4px;
     max-height: 180px;
     overflow-y: auto;
-    padding: 0 var(--space-3-half) var(--space-3);
+    padding: 0 var(--space-4) var(--space-3);
 }
 
 .sv-event-row {
@@ -1178,7 +1186,7 @@ html.dark .shop-video-page {
 .sv-modal-title-row {
     display: flex;
     align-items: center;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
 }
 
 .sv-modal-icon {
@@ -1208,7 +1216,7 @@ html.dark .shop-video-page {
 .sv-modal-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3-half);
+    gap: var(--space-4);
     padding: var(--space-4) var(--space-5);
 }
 
@@ -1217,7 +1225,7 @@ html.dark .shop-video-page {
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding: var(--space-3-half) var(--space-5);
+    padding: var(--space-4) var(--space-5);
     border-top: 1px solid var(--sv-border);
 }
 

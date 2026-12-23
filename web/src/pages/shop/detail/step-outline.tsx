@@ -1,4 +1,4 @@
-import { Button, Input, Switch, Tag } from "antd";
+import { Button, Input, Switch } from "antd";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -45,7 +45,7 @@ export function StepOutline(props: StepOutlineProps) {
                     <p className="shop-detail-panel-hint">支持 5~15 屏增删、上移/下移或拖拽卡片排序，可编辑标题、卖点、构图与画面文字开关。</p>
                 </div>
                 <div className="shop-detail-hero-actions">
-                    <Tag>{`范围 ${DETAIL_MIN_SCREENS}~${DETAIL_MAX_SCREENS} 屏`}</Tag>
+                    <span className="shop-detail-count-badge">{`范围 ${DETAIL_MIN_SCREENS}~${DETAIL_MAX_SCREENS} 屏`}</span>
                     <Button icon={<Plus size={15} />} disabled={!canAdd} onClick={props.onAddScreen}>
                         新增一屏
                     </Button>
@@ -93,7 +93,7 @@ export function StepOutline(props: StepOutlineProps) {
                                 <span className="shop-detail-screen-index">
                                     <GripVertical size={14} aria-hidden />
                                     {`第 ${formatScreenIndex(index + 1)} 屏`}
-                                    <Tag>{screen.imageType || "screen"}</Tag>
+                                    <span className="shop-detail-count-badge">{screen.imageType || "screen"}</span>
                                 </span>
                                 <div className="shop-detail-screen-actions">
                                     <Button size="small" type="text" aria-label={`上移第 ${index + 1} 屏`} icon={<ArrowUp size={14} />} disabled={props.readOnly || index === 0} onClick={() => props.onMoveScreen(index, index - 1)} />

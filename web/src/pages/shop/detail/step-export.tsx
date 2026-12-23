@@ -1,4 +1,4 @@
-import { Button, Progress, Segmented, Switch, Tag } from "antd";
+import { Button, Progress, Segmented, Switch } from "antd";
 import { Download, FileArchive, ImageDown, Layers } from "lucide-react";
 import { useState } from "react";
 
@@ -37,7 +37,7 @@ export function StepExport(props: StepExportProps) {
                     <h2 className="shop-detail-panel-title">三格式成品交付</h2>
                     <p className="shop-detail-panel-hint">所有导出均不消耗积分；即使电商创作功能处于只读状态，仍可导出历史详情页的成品。</p>
                 </div>
-                <Tag color={readyScreens.length > 0 ? "success" : "default"}>{`可导出 ${readyScreens.length}/${props.screens.length} 屏`}</Tag>
+                <span className={`shop-detail-count-badge${readyScreens.length > 0 ? " is-ok" : ""}`}>{`可导出 ${readyScreens.length}/${props.screens.length} 屏`}</span>
             </div>
 
             {readyScreens.length === 0 ? (

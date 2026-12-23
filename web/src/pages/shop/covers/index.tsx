@@ -18,7 +18,19 @@ import { modelDisplayName, modelOptionName, resolveModelChannel, selectableModel
 import { useUserStore } from "@/stores/use-user-store";
 
 import { CoverLeaferStage, type CoverLeaferStageHandle } from "./cover-leafer-stage";
-import { COMMERCE_COVER_FONTS, COVER_BACKGROUND_SWATCHES, FALLBACK_SAFE_AREAS, createDefaultCoverLayers, layersFromTemplate, parseCoverDraftJson, preloadCommerceCoverFonts, type CoverCanvasLayer, type CoverDraftDocument } from "./cover-studio-types";
+import {
+    COMMERCE_COVER_FONTS,
+    COVER_BACKGROUND_SWATCHES,
+    FALLBACK_SAFE_AREAS,
+    createDefaultCoverLayers,
+    isDefaultCoverLayout,
+    layersFromTemplate,
+    parseCoverDraftJson,
+    preloadCommerceCoverFonts,
+    reflowLayersToSafeArea,
+    type CoverCanvasLayer,
+    type CoverDraftDocument,
+} from "./cover-studio-types";
 import "./shop-covers.css";
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -84,8 +96,9 @@ export default function ShopCoversPage() {
     const [backgroundResourceId, setBackgroundResourceId] = useState<string | undefined>(undefined);
     const [backgroundUrl, setBackgroundUrl] = useState<string | undefined>(undefined);
     const [showSafeArea, setShowSafeArea] = useState(true);
-    const [layers, setLayers] = useState<CoverCanvasLayer[]>(() => createDefaultCoverLayers());
+    const [layers, setLayers] = useState<CoverCanvasLayer[]>(() => createDefaultCoverLayers(FALLBACK_SAFE_AREAS[0]));
     const [selectedLayerId, setSelectedLayerId] = useState<string | null>("title");
+    const hasCustomLayoutRef = useRef(false);
 
     // AI 背景图生成状态
     const imageModels = useMemo(() => selectableModelsByCapability(config, "image"), [config]);
@@ -160,11 +173,15 @@ export default function ShopCoversPage() {
 
     const updateLayer = (layerId: string, patch: Partial<CoverCanvasLayer>) => {
         if (readOnly) return;
+        if ("x" in patch || "y" in patch || "width" in patch || "height" in patch) {
+            hasCustomLayoutRef.current = true;
+        }
         setLayers((prev) => prev.map((layer) => (layer.id === layerId ? { ...layer, ...patch } : layer)));
     };
 
     const handleMoveLayer = (layerId: string, nextX: number, nextY: number) => {
         if (readOnly) return;
+        hasCustomLayoutRef.current = true;
         updateLayer(layerId, { x: Number(nextX.toFixed(4)), y: Number(nextY.toFixed(4)) });
     };
 
@@ -172,9 +189,11 @@ export default function ShopCoversPage() {
         if (readOnly) return;
         const tpl = templates.find((item) => item.id === tplId);
         if (!tpl) return;
+        const nextSafeArea = safeAreas.find((item) => item.id === tpl.safeAreaId) || activeSafeArea;
         setTemplateId(tpl.id);
-        setSafeAreaId(tpl.safeAreaId || safeAreaId);
-        setLayers(layersFromTemplate(tpl, { resourceId: heroLayer?.resourceId, imageUrl: heroLayer?.imageUrl }));
+        setSafeAreaId(nextSafeArea.id);
+        hasCustomLayoutRef.current = true;
+        setLayers(layersFromTemplate(tpl, { resourceId: heroLayer?.resourceId, imageUrl: heroLayer?.imageUrl }, nextSafeArea));
         setSelectedLayerId(null);
         message.success(`已套用模板「${tpl.name}」`);
     };
@@ -191,16 +210,17 @@ export default function ShopCoversPage() {
                 if (existing) {
                     return prev.map((layer) => (layer.id === existing.id ? { ...layer, resourceId: res.id, imageUrl: url, visible: true } : layer));
                 }
+                const defaultHero = createDefaultCoverLayers(activeSafeArea).find((layer) => layer.kind === "image");
                 return [
                     {
                         id: `hero-${nanoid(6)}`,
                         kind: "image",
                         label: "商品主体图",
                         visible: true,
-                        x: 0.14,
-                        y: 0.24,
-                        width: 0.72,
-                        height: 0.54,
+                        x: defaultHero?.x ?? 0.14,
+                        y: defaultHero?.y ?? 0.24,
+                        width: defaultHero?.width ?? 0.72,
+                        height: defaultHero?.height ?? 0.44,
                         resourceId: res.id,
                         imageUrl: url,
                     },
@@ -410,6 +430,8 @@ export default function ShopCoversPage() {
         setDraftRevision(project.revision || 1);
         setDraftName(project.name || "未命名封面草稿");
         if (parsed) {
+            const nextSafeAreaId = typeof parsed.safeAreaId === "string" ? parsed.safeAreaId : safeAreaId;
+            const nextSafeArea = safeAreas.find((item) => item.id === nextSafeAreaId) || activeSafeArea;
             if (typeof parsed.safeAreaId === "string") setSafeAreaId(parsed.safeAreaId);
             if (typeof parsed.templateId === "string") setTemplateId(parsed.templateId);
             if (typeof parsed.backgroundColor === "string") setBackgroundColor(parsed.backgroundColor);
@@ -417,12 +439,12 @@ export default function ShopCoversPage() {
             setBackgroundUrl(parsed.backgroundResourceId ? resourceFileUrl(parsed.backgroundResourceId) : parsed.backgroundUrl);
             if (typeof parsed.showSafeArea === "boolean") setShowSafeArea(parsed.showSafeArea);
             if (Array.isArray(parsed.layers) && parsed.layers.length > 0) {
-                setLayers(
-                    parsed.layers.map((layer) => ({
-                        ...layer,
-                        imageUrl: layer.resourceId ? resourceFileUrl(layer.resourceId) : layer.imageUrl,
-                    })),
-                );
+                const loadedLayers = parsed.layers.map((layer) => ({
+                    ...layer,
+                    imageUrl: layer.resourceId ? resourceFileUrl(layer.resourceId) : layer.imageUrl,
+                }));
+                hasCustomLayoutRef.current = !isDefaultCoverLayout(loadedLayers, nextSafeArea);
+                setLayers(loadedLayers);
             }
         }
         setSelectedLayerId(null);
@@ -500,7 +522,7 @@ export default function ShopCoversPage() {
                             {draftId ? "更新草稿" : "保存草稿"}
                         </Button>
                         <Button type="primary" icon={<Send className="size-4" aria-hidden />} loading={sendingMarketing} disabled={readOnly} onClick={() => void handleSendToMarketing()}>
-                            一键发送至 /marketing
+                            一键发送至营销发布
                         </Button>
                         <Link to="/shop/batch">
                             <Button>去批量生图</Button>
@@ -532,7 +554,12 @@ export default function ShopCoversPage() {
                                 disabled={readOnly}
                                 options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.width}×${item.height})` }))}
                                 onChange={(val) => {
-                                    if (!readOnly) setSafeAreaId(val);
+                                    if (readOnly) return;
+                                    const nextSafeArea = safeAreas.find((item) => item.id === val);
+                                    setSafeAreaId(val);
+                                    if (nextSafeArea) {
+                                        setLayers((prev) => reflowLayersToSafeArea(prev, nextSafeArea, !hasCustomLayoutRef.current));
+                                    }
                                 }}
                             />
                             <p className="shop-covers-hint">{activeSafeArea.warningNotes}</p>
@@ -741,7 +768,7 @@ export default function ShopCoversPage() {
                                             <Input.TextArea rows={2} disabled={readOnly} value={selectedLayer.text || ""} onChange={(event) => updateLayer(selectedLayer.id, { text: event.target.value })} />
                                         </div>
                                         <div className="shop-covers-field">
-                                            <span className="shop-covers-label">商用中文字体（/commerce-fonts/）</span>
+                                            <span className="shop-covers-label">商用中文字体（内置商用字体）</span>
                                             <Select
                                                 disabled={readOnly}
                                                 value={selectedLayer.fontFamily || "SourceHanSerifSC"}

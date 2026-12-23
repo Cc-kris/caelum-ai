@@ -1,5 +1,8 @@
 .clip-studio-shell {
     --cs-danger: #dc2626;
+    --cs-danger-badge-bg: #fef2f2;
+    --cs-danger-badge-border: rgb(185 28 28 / 38%);
+    --cs-danger-badge-fg: #b91c1c;
 
     display: flex;
     height: 100%;
@@ -10,6 +13,9 @@
 
 html.dark .clip-studio-shell {
     --cs-danger: #f87171;
+    --cs-danger-badge-bg: rgb(127 29 29 / 55%);
+    --cs-danger-badge-border: rgb(248 113 113 / 50%);
+    --cs-danger-badge-fg: #fecaca;
 }
 
 .clip-studio-header {
@@ -122,6 +128,28 @@ html.dark .clip-studio-shell {
     font-size: var(--fs-caption);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+}
+
+.clip-studio-count-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 1px var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface-hover);
+    color: var(--foreground);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.clip-studio-count-badge.is-error {
+    border-color: var(--cs-danger-badge-border, rgb(185 28 28 / 38%));
+    background: var(--cs-danger-badge-bg, #fef2f2);
+    color: var(--cs-danger-badge-fg, #b91c1c);
 }
 
 .clip-studio-duration-pill.is-over {

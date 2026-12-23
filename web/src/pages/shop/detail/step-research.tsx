@@ -1,4 +1,4 @@
-import { Button, Input, InputNumber, Select, Tag } from "antd";
+import { Button, Input, InputNumber, Select } from "antd";
 import { Globe, ImagePlus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useRef } from "react";
 
@@ -64,7 +64,7 @@ export function StepResearch(props: StepResearchProps) {
                         <h2 className="shop-detail-panel-title">商品资料与参考素材</h2>
                         <p className="shop-detail-panel-hint">上传 1~5 张商品实拍图，可选上传 1 张参考竞品长图用于拆屏。</p>
                     </div>
-                    <Tag>{`${props.productImages.length}/${DETAIL_MAX_PRODUCT_IMAGES} 张商品图`}</Tag>
+                    <span className="shop-detail-count-badge">{`${props.productImages.length}/${DETAIL_MAX_PRODUCT_IMAGES} 张商品图`}</span>
                 </div>
 
                 {/* 商品图槽位 */}
@@ -290,7 +290,9 @@ export function StepResearch(props: StepResearchProps) {
                                 <span className="shop-detail-label">引用知识库条目</span>
                                 <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1-half)" }}>
                                     {props.researchResult.knowledgeRefs.map((ref) => (
-                                        <Tag key={ref}>{ref}</Tag>
+                                        <span key={ref} className="shop-detail-count-badge" title={ref}>
+                                            {ref}
+                                        </span>
                                     ))}
                                 </div>
                             </div>

@@ -73,7 +73,7 @@ export function BatchDetailDrawer({ batchId, onClose, onMutated }: BatchDetailDr
     const batchMeta = batch ? STATUS_TAG_MAP[batch.status] || { color: "default", label: batch.status } : null;
 
     return (
-        <AppDrawer open={Boolean(batchId)} onClose={onClose} width="min(760px, 100vw)" flush title={null} closable={false} aria-label="批量生图批次详情">
+        <AppDrawer open={Boolean(batchId)} onClose={onClose} size="min(760px, 100vw)" flush title={null} closable={false} aria-label="批量生图批次详情">
             <div className="sw-drawer-shell">
                 <header className="sw-drawer-header">
                     <div className="sw-drawer-title-group">

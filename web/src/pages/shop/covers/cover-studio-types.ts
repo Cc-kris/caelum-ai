@@ -175,27 +175,65 @@ export const FALLBACK_SAFE_AREAS: readonly ShopCoverSafeArea[] = [
 
 export const COVER_BACKGROUND_SWATCHES = ["#f5f0e8", "#18181b", "#0f172a", "#fff7ed", "#f0f9ff", "#fdf2f8", "#ecfdf5", "#ffffff"];
 
-export function createDefaultCoverLayers(): CoverCanvasLayer[] {
+function clamp(value: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, value));
+}
+
+function round4(value: number): number {
+    return Math.round(value * 10000) / 10000;
+}
+
+export function getSafeAreaBounds(safeArea: ShopCoverSafeArea): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
+    const left = clamp(safeArea.leftInset, 0, 0.45);
+    const right = clamp(1 - safeArea.rightInset, left + 0.1, 1);
+    const top = clamp(safeArea.topInset, 0, 0.45);
+    const bottom = clamp(1 - safeArea.bottomInset, top + 0.1, 1);
+    return {
+        left: round4(left),
+        top: round4(top),
+        right: round4(right),
+        bottom: round4(bottom),
+        width: round4(right - left),
+        height: round4(bottom - top),
+    };
+}
+
+export function createDefaultCoverLayers(safeArea: ShopCoverSafeArea = FALLBACK_SAFE_AREAS[0]): CoverCanvasLayer[] {
+    const bounds = getSafeAreaBounds(safeArea);
+    const padTop = Math.min(0.02, bounds.height * 0.04);
+    const padBottom = Math.min(0.015, bounds.height * 0.03);
+    const gap = Math.min(0.015, bounds.height * 0.03);
+
+    const titleHeight = round4(Math.min(0.11, Math.max(0.06, bounds.height * 0.14)));
+    const subtitleHeight = round4(Math.min(0.065, Math.max(0.04, bounds.height * 0.08)));
+    const badgeHeight = round4(Math.min(0.07, Math.max(0.045, bounds.height * 0.09)));
+
+    const titleY = round4(bounds.top + padTop);
+    const subtitleY = round4(titleY + titleHeight + gap);
+    const heroY = round4(subtitleY + subtitleHeight + gap);
+    const badgeY = round4(bounds.bottom - padBottom - badgeHeight);
+    const heroHeight = round4(Math.max(0.08, badgeY - gap - heroY));
+
     return [
         {
             id: "hero",
             kind: "image",
             label: "商品主体图",
             visible: true,
-            x: 0.12,
-            y: 0.24,
-            width: 0.76,
-            height: 0.56,
+            x: round4(bounds.left + bounds.width * 0.08),
+            y: heroY,
+            width: round4(bounds.width * 0.84),
+            height: heroHeight,
         },
         {
             id: "title",
             kind: "title",
             label: "主标题",
             visible: true,
-            x: 0.08,
-            y: 0.09,
-            width: 0.84,
-            height: 0.11,
+            x: round4(bounds.left + bounds.width * 0.03),
+            y: titleY,
+            width: round4(bounds.width * 0.94),
+            height: titleHeight,
             text: "秋冬质感新品 · 限时直降",
             fontFamily: "SourceHanSerifSC",
             fontSize: 54,
@@ -209,10 +247,10 @@ export function createDefaultCoverLayers(): CoverCanvasLayer[] {
             kind: "subtitle",
             label: "副标题",
             visible: true,
-            x: 0.1,
-            y: 0.18,
-            width: 0.8,
-            height: 0.06,
+            x: round4(bounds.left + bounds.width * 0.05),
+            y: subtitleY,
+            width: round4(bounds.width * 0.9),
+            height: subtitleHeight,
             text: "高级商业棚拍 · 细节肉眼可见",
             fontFamily: "LXGWWenKai",
             fontSize: 28,
@@ -226,10 +264,10 @@ export function createDefaultCoverLayers(): CoverCanvasLayer[] {
             kind: "badge",
             label: "角标贴纸",
             visible: true,
-            x: 0.08,
-            y: 0.76,
-            width: 0.28,
-            height: 0.065,
+            x: round4(bounds.left + bounds.width * 0.04),
+            y: badgeY,
+            width: round4(Math.min(0.32, bounds.width * 0.36)),
+            height: badgeHeight,
             text: "新品推荐",
             fontFamily: "LXGWWenKai",
             fontSize: 24,
@@ -241,14 +279,67 @@ export function createDefaultCoverLayers(): CoverCanvasLayer[] {
     ];
 }
 
-export function layersFromTemplate(template: ShopCoverTemplate, existingHero?: { resourceId?: string; imageUrl?: string }): CoverCanvasLayer[] {
+export function clampLayerToSafeArea(layer: CoverCanvasLayer, safeArea: ShopCoverSafeArea): CoverCanvasLayer {
+    const bounds = getSafeAreaBounds(safeArea);
+    const width = round4(clamp(layer.width, Math.min(0.05, bounds.width), bounds.width));
+    const height = round4(clamp(layer.height, Math.min(0.03, bounds.height), bounds.height));
+    const x = round4(clamp(layer.x, bounds.left, bounds.right - width));
+    const y = round4(clamp(layer.y, bounds.top, bounds.bottom - height));
+    return { ...layer, x, y, width, height };
+}
+
+const DEFAULT_GEOMETRY_TOLERANCE = 0.002;
+
+export function isDefaultCoverLayout(layers: CoverCanvasLayer[], safeArea: ShopCoverSafeArea): boolean {
+    const defaults = createDefaultCoverLayers(safeArea);
+    if (layers.length !== defaults.length) return false;
+    const defaultsById = new Map(defaults.map((layer) => [layer.id, layer]));
+    const seenIds = new Set<string>();
+    for (const layer of layers) {
+        if (seenIds.has(layer.id)) return false;
+        const template = defaultsById.get(layer.id);
+        if (!template) return false;
+        seenIds.add(layer.id);
+        if (
+            Math.abs(layer.x - template.x) > DEFAULT_GEOMETRY_TOLERANCE ||
+            Math.abs(layer.y - template.y) > DEFAULT_GEOMETRY_TOLERANCE ||
+            Math.abs(layer.width - template.width) > DEFAULT_GEOMETRY_TOLERANCE ||
+            Math.abs(layer.height - template.height) > DEFAULT_GEOMETRY_TOLERANCE
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+export function reflowLayersToSafeArea(layers: CoverCanvasLayer[], safeArea: ShopCoverSafeArea, useDefaultGeometry: boolean): CoverCanvasLayer[] {
+    if (!useDefaultGeometry) {
+        return layers.map((layer) => clampLayerToSafeArea(layer, safeArea));
+    }
+    const defaultsById = new Map(createDefaultCoverLayers(safeArea).map((layer) => [layer.id, layer]));
+    return layers.map((layer) => {
+        const template = defaultsById.get(layer.id);
+        if (!template) {
+            return clampLayerToSafeArea(layer, safeArea);
+        }
+        return {
+            ...layer,
+            x: template.x,
+            y: template.y,
+            width: template.width,
+            height: template.height,
+        };
+    });
+}
+
+export function layersFromTemplate(template: ShopCoverTemplate, existingHero?: { resourceId?: string; imageUrl?: string }, safeArea?: ShopCoverSafeArea): CoverCanvasLayer[] {
     const sorted = [...template.layers].sort((a, b) => a.zIndex - b.zIndex);
     const layers: CoverCanvasLayer[] = [];
     for (const preset of sorted) {
         if (preset.type === "background") continue;
         layers.push(presetToCanvasLayer(preset, existingHero));
     }
-    return layers.length > 0 ? layers : createDefaultCoverLayers();
+    return layers.length > 0 ? layers : createDefaultCoverLayers(safeArea);
 }
 
 function presetToCanvasLayer(preset: ShopCoverLayerPreset, existingHero?: { resourceId?: string; imageUrl?: string }): CoverCanvasLayer {

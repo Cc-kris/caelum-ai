@@ -235,7 +235,7 @@ export function CharacterModal({ open, disabled = false, characters, voiceOption
                             />
                         </label>
 
-                        <label className="ss-field">
+                        <label className="ss-field ss-field-with-count">
                             <span className="ss-field-label">人设背景与说话习惯</span>
                             <Input.TextArea rows={5} maxLength={4000} showCount placeholder="描述主播职业身份、擅长品类、常用开场习惯及禁用表达..." value={persona} onChange={(e) => setPersona(e.target.value)} disabled={disabled || submitting} />
                         </label>

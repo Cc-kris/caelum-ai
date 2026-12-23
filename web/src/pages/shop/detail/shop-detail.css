@@ -151,9 +151,13 @@
 }
 
 .shop-detail-step-title {
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--fs-body);
     font-weight: 600;
     line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .shop-detail-step-sub {
@@ -192,7 +196,7 @@
 
 .shop-detail-panel-hint {
     margin: 4px 0 0;
-    color: var(--sd-ink-muted);
+    color: var(--sd-ink-muted, color-mix(in srgb, var(--foreground) 54%, transparent));
     font-size: var(--fs-caption);
 }
 
@@ -318,6 +322,31 @@
     font-weight: 500;
 }
 
+.shop-detail-count-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--sd-border, var(--border));
+    border-radius: var(--r-sm);
+    background: var(--sd-chip-bg, var(--surface-hover));
+    color: var(--sd-ink, var(--foreground));
+    font-size: var(--fs-label);
+    font-weight: 500;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.shop-detail-count-badge.is-ok {
+    border-color: var(--sd-ok-border, color-mix(in srgb, #16a34a 34%, var(--border)));
+    background: var(--sd-ok-bg, color-mix(in srgb, #16a34a 11%, var(--surface-card)));
+    color: var(--sd-ink, var(--foreground));
+}
+
 .shop-detail-live-badge {
     display: inline-flex;
     align-items: center;
@@ -362,11 +391,12 @@
 .shop-detail-screen-card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2-half);
-    padding: var(--space-3-half);
-    border: 1px solid var(--sd-border);
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--sd-border, var(--border));
     border-radius: var(--r-2xl);
-    background: var(--sd-surface);
+    background: var(--sd-surface, var(--surface));
+    color: var(--sd-ink, var(--foreground));
     transition:
         border-color 0.16s ease,
         box-shadow 0.16s ease;

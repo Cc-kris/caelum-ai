@@ -1191,7 +1191,7 @@ export default function ShopScriptPage() {
                 />
 
                 {/* 历史剧本抽屉 */}
-                <AppDrawer open={historyDrawerOpen} title={`历史带货剧本（${historyTotal}）`} width={440} onClose={() => setHistoryDrawerOpen(false)}>
+                <AppDrawer open={historyDrawerOpen} title={`历史带货剧本（${historyTotal}）`} size={440} onClose={() => setHistoryDrawerOpen(false)}>
                     {projectsQuery.isLoading ? (
                         <div className="ss-board-empty">正在加载历史剧本...</div>
                     ) : historyItems.length === 0 ? (
