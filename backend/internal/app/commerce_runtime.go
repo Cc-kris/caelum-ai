@@ -615,6 +615,11 @@ func (s *Service) dispatchCommerceUserRound(ctx context.Context, userID string, 
 			}
 			continue
 		}
+		if item.Kind == repository.CommercePendingEcommerceExec {
+			if syncErr := s.syncCommerceExecutionByTaskID(task.ID); syncErr != nil {
+				slog.Warn("commerce execution post-bind sync failed", "itemId", item.ID, "taskId", task.ID, "error", syncErr)
+			}
+		}
 		dispatched++
 	}
 	return dispatched
