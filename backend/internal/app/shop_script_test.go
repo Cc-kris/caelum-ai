@@ -188,6 +188,53 @@ func TestShopScriptCatalogLoads33SkillsAnd16Methods(t *testing.T) {
 	}
 }
 
+func TestShopScriptCatalogReadsLegacyKnowledgeOverrideKey(t *testing.T) {
+	s, _ := setupShopScriptTestService(t)
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       CommerceVideoKnowledgeOverridesKey,
+		ValueJSON: `{"disabledSkills":["hook-lab"]}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	catalog, err := s.GetShopScriptCatalog()
+	if err != nil {
+		t.Fatalf("GetShopScriptCatalog() with legacy key error = %v", err)
+	}
+	if len(catalog.Skills) != 32 || catalog.TotalSkills != 33 {
+		t.Fatalf("legacy override was not applied: skills=%d total=%d", len(catalog.Skills), catalog.TotalSkills)
+	}
+	for _, skill := range catalog.Skills {
+		if skill.ID == "hook-lab" {
+			t.Fatal("legacy override should disable hook-lab")
+		}
+	}
+}
+
+func TestShopScriptBillingFailureUncertainClassificationMatrix(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "gateway timeout 504", err: providerHTTPError{StatusCode: http.StatusGatewayTimeout}, want: true},
+		{name: "timeout 524", err: providerHTTPError{StatusCode: 524}, want: true},
+		{name: "bad gateway 502", err: providerHTTPError{StatusCode: http.StatusBadGateway}, want: false},
+		{name: "service unavailable 503", err: providerHTTPError{StatusCode: http.StatusServiceUnavailable}, want: false},
+		{name: "bad request 400", err: providerHTTPError{StatusCode: http.StatusBadRequest}, want: false},
+		{name: "rate limited 429", err: providerHTTPError{StatusCode: http.StatusTooManyRequests}, want: false},
+		{name: "EOF", err: io.EOF, want: true},
+		{name: "deadline exceeded", err: context.DeadlineExceeded, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := shopScriptBillingFailureUncertain(tt.err); got != tt.want {
+				t.Fatalf("shopScriptBillingFailureUncertain(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestShopScriptUsesVideoAgentScriptLogicalModel(t *testing.T) {
 	s, db := setupShopScriptTestService(t)
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
@@ -242,6 +289,28 @@ func TestShopScriptUsesVideoAgentScriptLogicalModel(t *testing.T) {
 	}
 	if plan.logicalModelID != "logical-video-script" || plan.channelModelID != "cm-video-script" {
 		t.Fatalf("video Agent script model was not selected: logical=%q channel=%q", plan.logicalModelID, plan.channelModelID)
+	}
+
+	// An unavailable video Agent logical model safely falls back to the
+	// administrator's ecommerce planning model.
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       commerceVideoAgentSettingsKey,
+		ValueJSON: `{"scriptLogicalModelId":"logical-unavailable"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       ecommerceAgentSettingKey,
+		ValueJSON: `{"logicalModelId":"","channelModelId":"cm-video-script","channelId":"channel","modelKey":"gpt-video-script"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fallbackPlan := &shopScriptResolvedGeneration{}
+	if err := s.resolveShopScriptModel("user", ShopScriptGenerateRequest{}, fallbackPlan); err != nil {
+		t.Fatalf("resolveShopScriptModel() with unavailable video model error = %v", err)
+	}
+	if fallbackPlan.channelModelID != "cm-video-script" || fallbackPlan.modelKey != "gpt-video-script" {
+		t.Fatalf("expected ecommerce planning model fallback, got channel=%q model=%q logical=%q", fallbackPlan.channelModelID, fallbackPlan.modelKey, fallbackPlan.logicalModelID)
 	}
 }
 
@@ -600,6 +669,30 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 	}
 	if acctAfterGen.ReservedMicrocredits != 0 || acctAfterGen.AvailableMicrocredits != initialBalance-order.ActualAmountMicrocredits {
 		t.Fatalf("account after settle = avail:%d reserved:%d, want avail:%d reserved:0", acctAfterGen.AvailableMicrocredits, acctAfterGen.ReservedMicrocredits, initialBalance-order.ActualAmountMicrocredits)
+	}
+
+	// Subtest B2: full generate mode honors explicit empty skill and character
+	// selections when updating an existing project.
+	emptySkillsForGenerate := []string{}
+	emptyCharacterForGenerate := ""
+	clearedGenerate, err := s.GenerateShopScript(context.Background(), "user", ShopScriptGenerateRequest{
+		ProjectID:        genRes.Project.ID,
+		Mode:             ShopScriptModeGenerate,
+		SelectedSkillIDs: &emptySkillsForGenerate,
+		CharacterID:      &emptyCharacterForGenerate,
+		ClearCharacter:   true,
+		ChannelModelID:   "cm-text-script",
+		MaxOutputTokens:  1024,
+	})
+	if err != nil {
+		t.Fatalf("GenerateShopScript() explicit clear error = %v", err)
+	}
+	if clearedGenerate.Project.CharacterID != "" || clearedGenerate.Project.CharacterSnapshotJSON != "" {
+		t.Fatalf("generate mode did not clear character snapshot: %+v", clearedGenerate.Project)
+	}
+	var generateClearedSkills []string
+	if err := json.Unmarshal([]byte(clearedGenerate.Project.SelectedSkillsJSON), &generateClearedSkills); err != nil || len(generateClearedSkills) != 0 {
+		t.Fatalf("generate mode did not clear skill snapshot: json=%q skills=%v err=%v", clearedGenerate.Project.SelectedSkillsJSON, generateClearedSkills, err)
 	}
 
 	// Subtest C: SSE Stream single-shot polish (passes ONLY target shot + adjacent context).
