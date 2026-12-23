@@ -32,13 +32,16 @@ export default function AdminVideoAgentPage() {
                 await queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.overview });
             } else if (activeSection === "features") {
                 await Promise.all([queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.overview }), queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.settings })]);
-            } else if (activeSection === "analysis-voice" || activeSection === "video-models") {
-                await queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.settings });
-                if (activeSection === "video-models") {
-                    await Promise.all([queryClient.invalidateQueries({ queryKey: ["admin-logical-models"] }), queryClient.invalidateQueries({ queryKey: ["admin-channel-models-all"] })]);
-                }
+            } else if (activeSection === "analysis-voice") {
+                await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.settings }),
+                    queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.logicalModels }),
+                    queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.channelModelsAll }),
+                ]);
+            } else if (activeSection === "video-models") {
+                await Promise.all([queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.settings }), queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.logicalModels })]);
             } else if (activeSection === "knowledge") {
-                await Promise.all([queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.knowledge }), queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.scriptCatalog })]);
+                await queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.knowledgeAll });
             } else if (activeSection === "tasks") {
                 await Promise.all([queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.tasks }), queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.billingOrders })]);
             }

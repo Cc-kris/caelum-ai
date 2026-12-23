@@ -13,6 +13,20 @@
         "ja-JP": "/ 枚",
         "ko-KR": "/ 장"
     },
+    "/2 搜索源就绪": {
+        "en-US": "/2 search providers ready",
+        "fr-FR": "/2 sources de recherche prêtes",
+        "de-DE": "/2 Suchquellen bereit",
+        "ja-JP": "/2 検索ソース準備完了",
+        "ko-KR": "/2 검색 소스 준비됨"
+    },
+    "0 表示不限制": {
+        "en-US": "0 for unlimited",
+        "fr-FR": "0 pour illimité",
+        "de-DE": "0 für unbegrenzt",
+        "ja-JP": "0 は無制限",
+        "ko-KR": "0은 무제한"
+    },
     "1 张 ·": {
         "de-DE": "1 Bild ·",
         "en-US": "1 image ·",
@@ -40,6 +54,13 @@
         "de-DE": "720° Immersiv",
         "ja-JP": "720° イマーシブ",
         "ko-KR": "720° 몰입형"
+    },
+    "9:16 抖音直发包装": {
+        "en-US": "9:16 Douyin Publish Package",
+        "fr-FR": "Package Douyin 9:16",
+        "de-DE": "9:16 Douyin-Veröffentlichungspaket",
+        "ja-JP": "9:16 Douyin投稿用パッケージ",
+        "ko-KR": "9:16 도우인 발행 패키지"
     },
     "9宫格 (3×3)": {
         "en-US": "9-Grid (3×3)",
@@ -139,12 +160,40 @@
         "ja-JP": "CNY（人民元）",
         "ko-KR": "CNY (위안화)"
     },
+    "Chromium 就绪": {
+        "en-US": "Chromium Ready",
+        "fr-FR": "Chromium prêt",
+        "de-DE": "Chromium bereit",
+        "ja-JP": "Chromium 準備完了",
+        "ko-KR": "Chromium 준비됨"
+    },
+    "Chromium 缺失": {
+        "en-US": "Chromium Missing",
+        "fr-FR": "Chromium manquant",
+        "de-DE": "Chromium fehlt",
+        "ja-JP": "Chromium 未検出",
+        "ko-KR": "Chromium 없음"
+    },
     "Enter 发送 · Shift + Enter 换行": {
         "de-DE": "Enter zum Senden · Umschalt + Enter für Zeilenumbruch",
         "en-US": "Enter to send · Shift + Enter for new line",
         "fr-FR": "Entrée pour envoyer · Maj + Entrée pour sauter une ligne",
         "ja-JP": "Enterで送信 · Shift + Enterで改行",
         "ko-KR": "Enter로 전송 · Shift + Enter로 줄바꿈"
+    },
+    "FFmpeg 就绪": {
+        "en-US": "FFmpeg Ready",
+        "fr-FR": "FFmpeg prêt",
+        "de-DE": "FFmpeg bereit",
+        "ja-JP": "FFmpeg 準備完了",
+        "ko-KR": "FFmpeg 준비됨"
+    },
+    "FFmpeg 缺失": {
+        "en-US": "FFmpeg Missing",
+        "fr-FR": "FFmpeg manquant",
+        "de-DE": "FFmpeg fehlt",
+        "ja-JP": "FFmpeg 未検出",
+        "ko-KR": "FFmpeg 없음"
     },
     "HTTP / HTTPS 地址，例如 https://你的域名/v1": {
         "de-DE": "HTTP-/HTTPS-URL, z. B. https://your-domain/v1",
@@ -160,12 +209,47 @@
         "ja-JP": "SHEIN",
         "ko-KR": "SHEIN"
     },
+    "TTS 逻辑模型（ttsLogicalModelId）": {
+        "en-US": "TTS Logical Model (ttsLogicalModelId)",
+        "fr-FR": "Modèle logique TTS (ttsLogicalModelId)",
+        "de-DE": "Logisches TTS-Modell (ttsLogicalModelId)",
+        "ja-JP": "TTS 論理モデル（ttsLogicalModelId）",
+        "ko-KR": "TTS 논리 모델 (ttsLogicalModelId)"
+    },
+    "Tesseract 就绪": {
+        "en-US": "Tesseract Ready",
+        "fr-FR": "Tesseract prêt",
+        "de-DE": "Tesseract bereit",
+        "ja-JP": "Tesseract 準備完了",
+        "ko-KR": "Tesseract 준비됨"
+    },
+    "Tesseract 缺失": {
+        "en-US": "Tesseract Missing",
+        "fr-FR": "Tesseract manquant",
+        "de-DE": "Tesseract fehlt",
+        "ja-JP": "Tesseract 未検出",
+        "ko-KR": "Tesseract 없음"
+    },
     "USD 美元": {
         "en-US": "USD (US Dollar)",
         "fr-FR": "USD (Dollar américain)",
         "de-DE": "USD (US-Dollar)",
         "ja-JP": "USD（米ドル）",
         "ko-KR": "USD (미국 달러)"
+    },
+    "Whisper 就绪": {
+        "en-US": "Whisper Ready",
+        "fr-FR": "Whisper prêt",
+        "de-DE": "Whisper bereit",
+        "ja-JP": "Whisper 準備完了",
+        "ko-KR": "Whisper 준비됨"
+    },
+    "Whisper 未配置": {
+        "en-US": "Whisper Not Configured",
+        "fr-FR": "Whisper non configuré",
+        "de-DE": "Whisper nicht konfiguriert",
+        "ja-JP": "Whisper 未設定",
+        "ko-KR": "Whisper 미설정"
     },
     "https://你的域名/api/auth/wechat/callback": {
         "de-DE": "https://your-domain/api/auth/wechat/callback",
@@ -181,6 +265,20 @@
         "ja-JP": "https://your-domain/oauth/linuxdo/callback",
         "ko-KR": "https://your-domain/oauth/linuxdo/callback"
     },
+    "px（0 为无描边）": {
+        "en-US": "px (0 = no stroke)",
+        "fr-FR": "px (0 = sans contour)",
+        "de-DE": "px (0 = ohne Kontur)",
+        "ja-JP": "px（0で縁取りなし）",
+        "ko-KR": "px (0 = 테두리 없음)"
+    },
+    "video 逻辑模型": {
+        "en-US": "video logical models",
+        "fr-FR": "modèles logiques vidéo",
+        "de-DE": "logische Videomodelle",
+        "ja-JP": "video 論理モデル",
+        "ko-KR": "video 논리 모델"
+    },
     "· 不含提示词": {
         "en-US": "· No prompt",
         "fr-FR": "· Sans prompt",
@@ -188,12 +286,33 @@
         "ja-JP": "· プロンプトなし",
         "ko-KR": "· 프롬프트 없음"
     },
+    "· 分析": {
+        "en-US": "· Analysis",
+        "fr-FR": "· Analyse",
+        "de-DE": "· Analyse",
+        "ja-JP": "・分析",
+        "ko-KR": "· 분석"
+    },
     "· 含提示词": {
         "en-US": "· With prompt",
         "fr-FR": "· Avec prompt",
         "de-DE": "· Mit Prompt",
         "ja-JP": "· プロンプトあり",
         "ko-KR": "· 프롬프트 포함"
+    },
+    "· 实扣": {
+        "en-US": "· Charged",
+        "fr-FR": "· Débité",
+        "de-DE": "· Belastet",
+        "ja-JP": "・実請求",
+        "ko-KR": "· 실차감"
+    },
+    "· 成片": {
+        "en-US": "· Renders",
+        "fr-FR": "· Rendus",
+        "de-DE": "· Clips",
+        "ja-JP": "・完成動画",
+        "ko-KR": "· 완성본"
     },
     "· 拖动可调整位置，聚焦后可用方向键移动": {
         "de-DE": "· Zum Verschieben ziehen oder bei Fokus Pfeiltasten nutzen",
@@ -223,12 +342,26 @@
         "ja-JP": "· セグメントプロンプト",
         "ko-KR": "· 세그먼트 프롬프트"
     },
+    "· 电商创作工作台": {
+        "en-US": "· E-commerce Creative Studio",
+        "fr-FR": "· Studio créatif e-commerce",
+        "de-DE": "· E-Commerce-Kreativstudio",
+        "ja-JP": "・EC制作スタジオ",
+        "ko-KR": "· 이커머스 크리에이티브 스튜디오"
+    },
     "· 第": {
         "de-DE": "· Nr.",
         "en-US": "· No.",
         "fr-FR": "· N°",
         "ja-JP": "· 第",
         "ko-KR": "· 제"
+    },
+    "· 退款": {
+        "en-US": "· Refunded",
+        "fr-FR": "· Remboursé",
+        "de-DE": "· Erstattet",
+        "ja-JP": "・返金",
+        "ko-KR": "· 환불"
     },
     "· 项目总览": {
         "de-DE": "· Projektübersicht",
@@ -237,12 +370,40 @@
         "ja-JP": "· プロジェクト概要",
         "ko-KR": "· 프로젝트 개요"
     },
+    "。请取消勾选并改选有效逻辑模型后保存。": {
+        "en-US": ". Uncheck them and select valid logical models before saving.",
+        "fr-FR": ". Décochez-les et sélectionnez des modèles logiques valides avant d'enregistrer.",
+        "de-DE": ". Entfernen Sie die Auswahl und wählen Sie gültige logische Modelle vor dem Speichern.",
+        "ja-JP": "。チェックを外して有効な論理モデルを選択し保存してください。",
+        "ko-KR": ". 선택을 해제하고 유효한 논리 모델을 고른 뒤 저장하세요."
+    },
+    "」，但暂未同步任务状态，系统将自动重试": {
+        "en-US": "\", but task status has not synced yet; the system will retry automatically.",
+        "fr-FR": " », mais le statut de la tâche n'est pas encore synchronisé ; nouvelle tentative automatique.",
+        "de-DE": "“, der Aufgabenstatus wurde jedoch noch nicht synchronisiert; automatischer Wiederholungsversuch läuft.",
+        "ja-JP": "」と同期されていません。システムが自動的に再試行します。",
+        "ko-KR": "\" 작업 상태가 아직 동기화되지 않아 자동 재시도합니다."
+    },
     "一次生成电商主图、详情页和视觉方案": {
         "de-DE": "E-Commerce-Hauptbilder, Detailseiten und visuelle Pläne in einem Schritt generieren",
         "en-US": "Generate e-commerce hero images, detail pages, and visual plans in one go",
         "fr-FR": "Générez images principales, pages produit et plans visuels en une fois",
         "ja-JP": "ECメイン画像・詳細ページ・ビジュアルプランを一括生成",
         "ko-KR": "이커머스 대표 이미지, 상세페이지 및 비주얼 플랜 한 번에 생성"
+    },
+    "一键克隆官方精选与社区过审工作流到个人电商画布，替换商品原图即可高效出图；你也可以将沉淀的画布结构脱敏投稿至广场。": {
+        "en-US": "Clone official picks and approved community workflows to your e-commerce canvas in one click and swap product photos to generate fast; you can also submit sanitized canvas structures to the gallery.",
+        "fr-FR": "Clonez en un clic les workflows officiels et approuvés vers votre canevas e-commerce et remplacez les photos produit ; vous pouvez aussi publier vos structures anonymisées dans la galerie.",
+        "de-DE": "Klonen Sie offizielle Favoriten und geprüfte Community-Workflows per Klick in Ihre E-Commerce-Leinwand und tauschen Sie Produktfotos aus; bereinigte Strukturen können Sie auch einreichen.",
+        "ja-JP": "公式厳選や承認済みコミュニティのワークフローを個人ECキャンバスへワンクリックで複製し、商品画像を差し替えるだけで高速生成できます。匿名化した構成を広場へ投稿することも可能です。",
+        "ko-KR": "공식 추천 및 승인된 커뮤니티 워크플로를 개인 이커머스 캔버스에 원클릭 복제하고 상품 이미지를 교체해 빠르게 생성하세요. 비식별화한 구성을 광장에 제출할 수도 있습니다."
+    },
+    "一键克隆至电商画布，替换商品参考图即可开始制作。": {
+        "en-US": "Clone to your e-commerce canvas in one click and replace product reference images to start.",
+        "fr-FR": "Clonez vers votre canevas e-commerce en un clic et remplacez les images produit de référence pour commencer.",
+        "de-DE": "Per Klick in Ihre E-Commerce-Leinwand klonen und Produktreferenzbilder austauschen, um zu starten.",
+        "ja-JP": "ワンクリックでECキャンバスへ複製し、商品参考画像を差し替えるだけで制作を開始できます。",
+        "ko-KR": "원클릭으로 이커머스 캔버스에 복제하고 상품 참고 이미지를 교체해 바로 제작을 시작하세요."
     },
     "一键同款": {
         "en-US": "One-Click Match Style",
@@ -382,6 +543,13 @@
         "ja-JP": "完成動画をダウンロード",
         "ko-KR": "최종 영상 다운로드"
     },
+    "不在目录": {
+        "en-US": "Not in catalog",
+        "fr-FR": "Hors catalogue",
+        "de-DE": "Nicht im Katalog",
+        "ja-JP": "カタログ外",
+        "ko-KR": "목록에 없음"
+    },
     "不套用模板，直接描述想要的画面，适合已有成熟提示词": {
         "de-DE": "Szene direkt ohne Vorlage beschreiben – ideal bei bereits ausgearbeitetem Prompt",
         "en-US": "Describe the scene directly without a template; ideal when you already have a refined prompt",
@@ -395,6 +563,13 @@
         "fr-FR": "Illimité",
         "ja-JP": "無制限",
         "ko-KR": "제한 없음"
+    },
+    "与 /admin/ecommerce/features 保持单一真源；原生工具箱已独立隐藏，不影响电商生成": {
+        "en-US": "Shares a single source of truth with /admin/ecommerce/features; the legacy toolbox is hidden independently without affecting e-commerce generation.",
+        "fr-FR": "Partage une source unique avec /admin/ecommerce/features ; la boîte à outils native est masquée indépendamment sans affecter la génération e-commerce.",
+        "de-DE": "Teilt eine gemeinsame Datenquelle mit /admin/ecommerce/features; die native Toolbox ist unabhängig ausgeblendet und beeinträchtigt die E-Commerce-Generierung nicht.",
+        "ja-JP": "/admin/ecommerce/features と単一ソースを共有します。元のツールボックスは独立して非表示化されており、EC生成には影響しません。",
+        "ko-KR": "/admin/ecommerce/features와 단일 소스를 공유합니다. 기존 툴박스는 독립적으로 숨겨져 이커머스 생성에 영향을 주지 않습니다."
     },
     "与 AI 角色 {name} 对话": {
         "de-DE": "Mit KI-Charakter {name} chatten",
@@ -424,6 +599,13 @@
         "ja-JP": "個",
         "ko-KR": "개"
     },
+    "个 video 逻辑模型": {
+        "en-US": "video logical models",
+        "fr-FR": "modèles logiques vidéo",
+        "de-DE": "logische Videomodelle",
+        "ja-JP": "件の video 論理モデル",
+        "ko-KR": "개 video 논리 모델"
+    },
     "个任务": {
         "ko-KR": "개 작업"
     },
@@ -443,8 +625,29 @@
     "个已启用": {
         "ko-KR": "개 활성화됨"
     },
+    "个电商项目。": {
+        "en-US": "e-commerce projects.",
+        "fr-FR": "projets e-commerce.",
+        "de-DE": "E-Commerce-Projekte.",
+        "ja-JP": "件のECプロジェクト。",
+        "ko-KR": "개 이커머스 프로젝트."
+    },
+    "个电商项目，包括其他分页中的项目。": {
+        "en-US": "e-commerce projects, including items on other pages.",
+        "fr-FR": "projets e-commerce, y compris sur d'autres pages.",
+        "de-DE": "E-Commerce-Projekte, einschließlich weiterer Seiten.",
+        "ja-JP": "件のECプロジェクト（他ページの項目を含む）。",
+        "ko-KR": "개 이커머스 프로젝트(다른 페이지 포함)."
+    },
     "个配置项": {
         "ko-KR": "개 설정 항목"
+    },
+    "中文电商": {
+        "en-US": "Chinese E-commerce",
+        "fr-FR": "E-commerce chinois",
+        "de-DE": "Chinesischer E-Commerce",
+        "ja-JP": "中国EC",
+        "ko-KR": "중국 이커머스"
     },
     "主体抠图": {
         "de-DE": "Motiv freistellen",
@@ -554,6 +757,13 @@
         "ja-JP": "JD.com",
         "ko-KR": "징둥"
     },
+    "亮黄描边（85%）": {
+        "en-US": "Bright yellow stroke (85%)",
+        "fr-FR": "Contour jaune vif (85%)",
+        "de-DE": "Hellgelbe Kontur (85%)",
+        "ja-JP": "明黄縁取り（85%）",
+        "ko-KR": "밝은 노랑 테두리 (85%)"
+    },
     "人设参考": {
         "de-DE": "Charakterreferenz",
         "en-US": "Character Reference",
@@ -582,12 +792,26 @@
         "ja-JP": "このエピソードのみ",
         "ko-KR": "이 에피소드만"
     },
+    "仅绑定真实 capability=video 逻辑模型，不再混入渠道模型 ID 或自由输入字符串。": {
+        "en-US": "Binds strictly to real capability=video logical models; channel model IDs and free-text IDs are no longer mixed in.",
+        "fr-FR": "Lie strictement aux vrais modèles logiques capability=video sans mélanger d'ID de canal ni de saisie libre.",
+        "de-DE": "Bindet strikt an echte capability=video logische Modelle ohne Kanal-IDs oder Freitext.",
+        "ja-JP": "実在する capability=video 論理モデルのみに限定し、チャネルモデルIDや自由入力は混在させません。",
+        "ko-KR": "실제 capability=video 논리 모델만 바인딩하며 채널 모델 ID나 자유 입력을 섞지 않습니다."
+    },
     "仅重绘选中的局部区域": {
         "de-DE": "Nur den ausgewählten Bereich neu generieren",
         "en-US": "Inpaint only the selected region",
         "fr-FR": "Retoucher uniquement la zone sélectionnée",
         "ja-JP": "選択した部分領域のみ再描画",
         "ko-KR": "선택한 부분 영역만 다시 그리기"
+    },
+    "今日统计": {
+        "en-US": "Today",
+        "fr-FR": "Aujourd'hui",
+        "de-DE": "Heute",
+        "ja-JP": "本日の統計",
+        "ko-KR": "오늘 통계"
     },
     "从上一集继续": {
         "de-DE": "Ab vorheriger Folge fortfahren",
@@ -617,6 +841,20 @@
         "ja-JP": "プロジェクトアセットライブラリから選択",
         "ko-KR": "프로젝트 에셋 라이브러리에서 선택"
     },
+    "以下 5 项控制真实持久化至 commerce_video_agent_settings，保存后由服务端实时强制执行。": {
+        "en-US": "These 5 controls are persisted in commerce_video_agent_settings and enforced live by the server.",
+        "fr-FR": "Ces 5 contrôles sont enregistrés dans commerce_video_agent_settings et appliqués en temps réel.",
+        "de-DE": "Diese 5 Einstellungen werden in commerce_video_agent_settings gespeichert und live vom Server durchgesetzt.",
+        "ja-JP": "以下5項目は commerce_video_agent_settings に永続化され、保存後にサーバー側でリアルタイム適用されます。",
+        "ko-KR": "아래 5개 항목은 commerce_video_agent_settings에 저장되며 서버에서 실시간 적용됩니다."
+    },
+    "以下 ID 已不属于当前真实": {
+        "en-US": "The following IDs no longer belong to the active",
+        "fr-FR": "Les ID suivants n'appartiennent plus au catalogue",
+        "de-DE": "Die folgenden IDs gehören nicht mehr zum aktiven",
+        "ja-JP": "以下のIDは現在の有効な",
+        "ko-KR": "다음 ID는 현재 유효한"
+    },
     "件 · 编号与提示词对应": {
         "de-DE": "Elemente · Nummern entsprechen Prompts",
         "en-US": "items · Numbers match prompts",
@@ -631,6 +869,13 @@
         "ja-JP": "タスク",
         "ko-KR": "작업"
     },
+    "任务 ID / 项目": {
+        "en-US": "Task ID / Project",
+        "fr-FR": "ID tâche / Projet",
+        "de-DE": "Aufgaben-ID / Projekt",
+        "ja-JP": "タスクID / プロジェクト",
+        "ko-KR": "작업 ID / 프로젝트"
+    },
     "任务内容": {
         "de-DE": "Aufgabeninhalt",
         "en-US": "Task Details",
@@ -638,12 +883,40 @@
         "ja-JP": "タスク内容",
         "ko-KR": "작업 내용"
     },
+    "任务列表加载失败": {
+        "en-US": "Failed to load task list",
+        "fr-FR": "Échec du chargement des tâches",
+        "de-DE": "Aufgabenliste konnte nicht geladen werden",
+        "ja-JP": "タスク一覧の読み込みに失敗しました",
+        "ko-KR": "작업 목록 불러오기 실패"
+    },
+    "任务列表加载失败，点击重试": {
+        "en-US": "Failed to load task list; click to retry",
+        "fr-FR": "Échec du chargement des tâches ; cliquer pour réessayer",
+        "de-DE": "Aufgabenliste fehlgeschlagen, zum Wiederholen klicken",
+        "ja-JP": "タスク一覧の読み込みに失敗しました。クリックして再試行",
+        "ko-KR": "작업 목록 불러오기 실패, 클릭하여 재시도"
+    },
     "任务已提交，等待生成...": {
         "de-DE": "Aufgabe eingereicht, warte auf Generierung...",
         "en-US": "Task submitted, waiting for generation...",
         "fr-FR": "Tâche soumise, en attente de génération...",
         "ja-JP": "タスクを送信しました。生成を待っています...",
         "ko-KR": "작업이 제출되었습니다. 생성을 기다리는 중..."
+    },
+    "任务类型": {
+        "en-US": "Task Type",
+        "fr-FR": "Type de tâche",
+        "de-DE": "Aufgabentyp",
+        "ja-JP": "タスク種別",
+        "ko-KR": "작업 유형"
+    },
+    "任务：": {
+        "en-US": "Task: ",
+        "fr-FR": "Tâche : ",
+        "de-DE": "Aufgabe: ",
+        "ja-JP": "タスク：",
+        "ko-KR": "작업: "
     },
     "任意": {
         "ko-KR": "임의"
@@ -812,6 +1085,13 @@
     "供应商": {
         "ko-KR": "공급업체"
     },
+    "促销红边（85%）": {
+        "en-US": "Promo red stroke (85%)",
+        "fr-FR": "Contour rouge promo (85%)",
+        "de-DE": "Aktionsrot-Kontur (85%)",
+        "ja-JP": "セール赤縁取り（85%）",
+        "ko-KR": "프로모션 빨강 테두리 (85%)"
+    },
     "俄语": {
         "de-DE": "Russisch",
         "en-US": "Russian",
@@ -930,6 +1210,34 @@
         "ja-JP": "作成内容",
         "ko-KR": "제작 유형"
     },
+    "允许合成与下载原片/复刻成片对比视频；关闭后隐藏并拦截对比导出请求。": {
+        "en-US": "Allow composing and downloading source vs. replicated comparison videos; hides and blocks export requests when off.",
+        "fr-FR": "Autoriser la génération et le téléchargement de vidéos comparatives ; bloque l'export une fois désactivé.",
+        "de-DE": "Erlaubt das Erstellen und Herunterladen von Vergleichsvideos; blockiert Exporte beim Deaktivieren.",
+        "ja-JP": "元動画と再現動画の比較動画の合成・ダウンロードを許可します。オフ時は出力を非表示・遮断します。",
+        "ko-KR": "원본/복제 비교 영상 합성 및 다운로드를 허용합니다. 끄면 내보내기를 숨기고 차단합니다."
+    },
+    "允许用户创建授权声音克隆档案；关闭后禁止新增克隆音色。": {
+        "en-US": "Allow users to create authorized voice clone profiles; blocks new voice clones when off.",
+        "fr-FR": "Autoriser la création de profils de clonage vocal autorisés ; bloque les nouveaux ajouts si désactivé.",
+        "de-DE": "Erlaubt autorisierte Stimmklon-Profile; blockiert neue Klone beim Deaktivieren.",
+        "ja-JP": "同意済みの音声クローン作成を許可します。オフ時は新規追加を禁止します。",
+        "ko-KR": "동의된 음성 복제 프로필 생성을 허용합니다. 끄면 새 복제 음성 추가를 금지합니다."
+    },
+    "允许用户通过分享链接解析参考视频；关闭后仅接受本地上传。": {
+        "en-US": "Allow parsing reference videos from share links; only local uploads are accepted when off.",
+        "fr-FR": "Autoriser l'analyse de liens vidéo partagés ; seul l'envoi local est accepté si désactivé.",
+        "de-DE": "Erlaubt das Auswerten von Freigabelinks; bei Deaktivierung sind nur lokale Uploads möglich.",
+        "ja-JP": "共有リンクからの参考動画解析を許可します。オフ時はローカルアップロードのみ受け付けます。",
+        "ko-KR": "공유 링크로 참고 영상 분석을 허용합니다. 끄면 로컬 업로드만 허용합니다."
+    },
+    "允许自动提取商品包装图文字卖点；关闭后用户需手动录入卖点文案。": {
+        "en-US": "Allow automatic OCR extraction of selling points from packaging photos; users must enter them manually when off.",
+        "fr-FR": "Autoriser l'extraction OCR des arguments produit sur l'emballage ; saisie manuelle requise si désactivé.",
+        "de-DE": "Erlaubt automatische OCR-Texterkennung auf Verpackungsfotos; sonst manuelle Eingabe erforderlich.",
+        "ja-JP": "商品パッケージ画像のOCR自動抽出を許可します。オフ時は手動入力が必要です。",
+        "ko-KR": "상품 패키지 이미지 OCR 자동 추출을 허용합니다. 끄면 수동 입력이 필요합니다."
+    },
     "充值商品": {
         "de-DE": "Aufladepakete",
         "en-US": "Top-Up Packages",
@@ -1000,6 +1308,13 @@
         "ja-JP": "全画面プレビュー",
         "ko-KR": "전체 화면 미리보기"
     },
+    "全球电商行业": {
+        "en-US": "Global E-commerce Industry",
+        "fr-FR": "Secteur mondial du e-commerce",
+        "de-DE": "Globale E-Commerce-Branche",
+        "ja-JP": "グローバルEC業界",
+        "ko-KR": "글로벌 이커머스 산업"
+    },
     "全选": {
         "de-DE": "Alle auswählen",
         "en-US": "Select All",
@@ -1063,12 +1378,26 @@
         "ja-JP": "お知らせ本文",
         "ko-KR": "공지 본문"
     },
+    "公开示例封面图（选填）": {
+        "en-US": "Public sample cover image (optional)",
+        "fr-FR": "Image de couverture publique (facultatif)",
+        "de-DE": "Öffentliches Beispiel-Cover (optional)",
+        "ja-JP": "公開サンプルカバー画像（任意）",
+        "ko-KR": "공개 예시 커버 이미지 (선택)"
+    },
     "共": {
         "de-DE": "Gesamt",
         "en-US": "Total",
         "fr-FR": "Total",
         "ja-JP": "合計",
         "ko-KR": "총"
+    },
+    "关联账单（": {
+        "en-US": "Linked Billing Orders (",
+        "fr-FR": "Facturation liée (",
+        "de-DE": "Verknüpfte Buchungen (",
+        "ja-JP": "関連請求（",
+        "ko-KR": "연결된 결제 주문 ("
     },
     "关闭": {
         "de-DE": "Schließen",
@@ -1128,6 +1457,13 @@
         "fr-FR": "Inclut",
         "ja-JP": "含まれるもの",
         "ko-KR": "포함"
+    },
+    "内置默认原文 ·": {
+        "en-US": "Built-in Default ·",
+        "fr-FR": "Texte par défaut ·",
+        "de-DE": "Standardtext ·",
+        "ja-JP": "内蔵デフォルト原文・",
+        "ko-KR": "내장 기본 원문 ·"
     },
     "写好提示词并勾选下方参考图，即可生成画面": {
         "de-DE": "Geben Sie Ihren Prompt ein und wählen Sie unten Referenzbilder aus, um Bilder zu generieren",
@@ -1192,12 +1528,26 @@
         "ja-JP": "画像生成に失敗しました",
         "ko-KR": "이미지 생성 실패"
     },
+    "分析与剧本模型绑定": {
+        "en-US": "Analysis & Script Model Bindings",
+        "fr-FR": "Modèles d'analyse et de script",
+        "de-DE": "Analyse- & Skript-Modellbindung",
+        "ja-JP": "分析・スクリプトモデル設定",
+        "ko-KR": "분석 및 대본 모델 바인딩"
+    },
     "分析分镜并生成首尾帧": {
         "de-DE": "Storyboard analysieren und Start-/Endframes generieren",
         "en-US": "Analyze storyboard and generate first & last frames",
         "fr-FR": "Analyser le storyboard et générer les images de début et fin",
         "ja-JP": "絵コンテを解析して先頭・末尾フレームを生成",
         "ko-KR": "스토리보드 분석 및 시작/끝 프레임 생성"
+    },
+    "分段列表（": {
+        "en-US": "Segments (",
+        "fr-FR": "Segments (",
+        "de-DE": "Segmente (",
+        "ja-JP": "セグメント一覧（",
+        "ko-KR": "세그먼트 목록 ("
     },
     "分镜": {
         "de-DE": "Storyboard",
@@ -1388,6 +1738,13 @@
         "ja-JP": "「アニメーション」に切り替えてカメラワークを編集",
         "ko-KR": "\"애니메이션\"으로 전환하여 카메라워크 편집"
     },
+    "切换包装图 OCR": {
+        "en-US": "Toggle packaging OCR",
+        "fr-FR": "Basculer OCR emballage",
+        "de-DE": "Verpackungs-OCR umschalten",
+        "ja-JP": "パッケージOCRを切り替え",
+        "ko-KR": "패키지 OCR 전환"
+    },
     "切换后可在剧情段中重新撰写已写好的提示词": {
         "en-US": "After switching, you can rewrite existing prompts within story segments",
         "fr-FR": "Après changement, vous pourrez réécrire les prompts existants dans les segments",
@@ -1401,6 +1758,34 @@
         "fr-FR": "Enregistré immédiatement. Désactivé, /welcome ouvre le studio de création ; les visiteurs peuvent parcourir et doivent se connecter pour générer.",
         "ja-JP": "切り替え後すぐに保存されます。オフにすると /welcome は制作ワークスペースを開きます（ゲスト閲覧可・生成時はログイン必要）。",
         "ko-KR": "전환 시 즉시 저장됩니다. 끄면 /welcome 접속 시 크리에이션 스튜디오로 이동하며, 게스트는 둘러볼 수 있고 생성 시 로그인이 필요합니다."
+    },
+    "切换声音克隆": {
+        "en-US": "Toggle voice cloning",
+        "fr-FR": "Basculer clonage vocal",
+        "de-DE": "Stimmklonen umschalten",
+        "ja-JP": "音声クローンを切り替え",
+        "ko-KR": "음성 복제 전환"
+    },
+    "切换外链解析": {
+        "en-US": "Toggle link parsing",
+        "fr-FR": "Basculer analyse de liens",
+        "de-DE": "Link-Parsing umschalten",
+        "ja-JP": "外部リンク解析を切り替え",
+        "ko-KR": "외부 링크 분석 전환"
+    },
+    "切换对比视频导出": {
+        "en-US": "Toggle comparison export",
+        "fr-FR": "Basculer export comparatif",
+        "de-DE": "Vergleichsexport umschalten",
+        "ja-JP": "比較動画出力を切り替え",
+        "ko-KR": "비교 영상 내보내기 전환"
+    },
+    "切换模块入口、5 项细粒度子开关与并发限额": {
+        "en-US": "Module toggles, 5 fine-grained controls & concurrency cap",
+        "fr-FR": "Modules, 5 contrôles fins et limite de concurrence",
+        "de-DE": "Module, 5 Feinschalter & Parallelitätslimit",
+        "ja-JP": "モジュール・5項目詳細設定・同時実行上限",
+        "ko-KR": "모듈 진입, 5개 세부 스위치 및 동시 실행 한도"
     },
     "切换模式": {
         "de-DE": "Modus wechseln",
@@ -1513,6 +1898,20 @@
         "ja-JP": "作成して開く",
         "ko-KR": "생성 후 열기"
     },
+    "创建抖音直发包装": {
+        "en-US": "Create Douyin Publish Package",
+        "fr-FR": "Créer un package de publication Douyin",
+        "de-DE": "Douyin-Veröffentlichungspaket erstellen",
+        "ja-JP": "Douyin投稿用パッケージを作成",
+        "ko-KR": "도우인 발행 패키지 만들기"
+    },
+    "创建抖音直发包装草稿失败": {
+        "en-US": "Failed to create Douyin publish package draft",
+        "fr-FR": "Échec de création du brouillon de publication Douyin",
+        "de-DE": "Entwurf für Douyin-Veröffentlichungspaket konnte nicht erstellt werden",
+        "ja-JP": "Douyin投稿用パッケージの下書き作成に失敗しました",
+        "ko-KR": "도우인 발행 패키지 초안 생성 실패"
+    },
     "创建新项目": {
         "de-DE": "Neues Projekt erstellen",
         "en-US": "Create New Project",
@@ -1614,12 +2013,26 @@
         "ja-JP": "更新",
         "ko-KR": "새로고침"
     },
+    "前台侧栏显示电商 Agent，用户可以新建商品创作。关闭后入口隐藏，已有项目和作品保留。": {
+        "en-US": "Shows the E-commerce Agent in the sidebar so users can start new product projects. Hiding it keeps existing projects and works intact.",
+        "fr-FR": "Affiche l'Agent E-commerce dans la barre latérale pour créer de nouveaux projets produit. Les projets et œuvres existants sont conservés.",
+        "de-DE": "Zeigt den E-Commerce-Agenten in der Seitenleiste für neue Produktprojekte. Vorhandene Projekte und Werke bleiben erhalten.",
+        "ja-JP": "サイドバーにEC Agentを表示し、新規商品プロジェクトを作成できます。オフにしても既存のプロジェクトと作品は保持されます。",
+        "ko-KR": "사이드바에 이커머스 에이전트를 표시하여 새 상품 제작을 시작할 수 있습니다. 꺼도 기존 프로젝트와 작업물은 유지됩니다."
+    },
     "前往工作台": {
         "de-DE": "Zur Arbeitsfläche",
         "en-US": "Go to Workbench",
         "fr-FR": "Aller à l'atelier",
         "ja-JP": "ワークベンチへ",
         "ko-KR": "워크벤치로 이동"
+    },
+    "前往本地上传复刻": {
+        "en-US": "Go to local upload replication",
+        "fr-FR": "Aller à la réplication par téléversement local",
+        "de-DE": "Zur Replikation per lokalem Upload",
+        "ja-JP": "ローカルアップロード再現へ進む",
+        "ko-KR": "로컬 업로드 복제로 이동"
     },
     "前往项目": {
         "de-DE": "Zum Projekt",
@@ -1728,6 +2141,13 @@
         "ja-JP": "読み込みに失敗しました",
         "ko-KR": "불러오기 실패"
     },
+    "加载电商作品库失败": {
+        "en-US": "Failed to load e-commerce library",
+        "fr-FR": "Échec du chargement de la bibliothèque e-commerce",
+        "de-DE": "E-Commerce-Bibliothek konnte nicht geladen werden",
+        "ja-JP": "EC作品ライブラリの読み込みに失敗しました",
+        "ko-KR": "이커머스 라이브러리 불러오기 실패"
+    },
     "勾选": {
         "de-DE": "Auswählen",
         "en-US": "Select",
@@ -1742,6 +2162,20 @@
         "ja-JP": "「絵コンテ画像」にチェックすると各カットの画面をプレビューできます",
         "ko-KR": "'스토리보드 이미지'를 선택하면 각 샷의 화면을 미리 볼 수 있습니다"
     },
+    "包装图 OCR 识别（ocrEnabled）": {
+        "en-US": "Packaging OCR (ocrEnabled)",
+        "fr-FR": "OCR emballage (ocrEnabled)",
+        "de-DE": "Verpackungs-OCR (ocrEnabled)",
+        "ja-JP": "パッケージ画像 OCR（ocrEnabled）",
+        "ko-KR": "패키지 이미지 OCR (ocrEnabled)"
+    },
+    "半透黑边（55%）": {
+        "en-US": "Translucent black stroke (55%)",
+        "fr-FR": "Contour noir translucide (55%)",
+        "de-DE": "Halbtransparente schwarze Kontur (55%)",
+        "ja-JP": "半透明黒縁取り（55%）",
+        "ko-KR": "반투명 검정 테두리 (55%)"
+    },
     "单图": {
         "de-DE": "Einzelbild",
         "en-US": "Single Image",
@@ -1755,6 +2189,20 @@
         "fr-FR": "Images par génération",
         "ja-JP": "1回あたりの生成枚数",
         "ko-KR": "회당 생성 장수"
+    },
+    "单段限额（微积分）": {
+        "en-US": "Max per Segment (microcredits)",
+        "fr-FR": "Plafond par segment (microcrédits)",
+        "de-DE": "Limit pro Segment (Mikro-Credits)",
+        "ja-JP": "1セグメント上限（マイクロクレジット）",
+        "ko-KR": "세그먼트당 한도 (마이크로크레딧)"
+    },
+    "单用户最大并发复刻任务（maxConcurrentRunsPerUser）": {
+        "en-US": "Max Concurrent Replication Runs per User (maxConcurrentRunsPerUser)",
+        "fr-FR": "Exécutions concurrentes max par utilisateur (maxConcurrentRunsPerUser)",
+        "de-DE": "Max. gleichzeitige Läufe pro Nutzer (maxConcurrentRunsPerUser)",
+        "ja-JP": "ユーザーごとの最大同時再現数（maxConcurrentRunsPerUser）",
+        "ko-KR": "사용자당 최대 동시 복제 작업 (maxConcurrentRunsPerUser)"
     },
     "单选": {
         "de-DE": "Einzelauswahl",
@@ -1813,6 +2261,20 @@
     "原文": {
         "ko-KR": "원문"
     },
+    "原生工具箱已从导航隐藏且与电商能力完全解耦": {
+        "en-US": "The legacy toolbox is hidden from navigation and fully decoupled from e-commerce features",
+        "fr-FR": "La boîte à outils native est masquée de la navigation et totalement découplée du e-commerce",
+        "de-DE": "Die native Toolbox ist aus der Navigation ausgeblendet und vollständig vom E-Commerce entkoppelt",
+        "ja-JP": "従来のツールボックスはナビゲーションから非表示化され、EC機能から完全に分離されています",
+        "ko-KR": "기존 툴박스는 내비게이션에서 숨겨졌으며 이커머스 기능과 완전히 분리되었습니다"
+    },
+    "原生工具箱（遗留直达入口）": {
+        "en-US": "Legacy Toolbox (direct link)",
+        "fr-FR": "Boîte à outils native (accès direct)",
+        "de-DE": "Native Toolbox (Direktlink)",
+        "ja-JP": "従来のツールボックス（旧直通リンク）",
+        "ko-KR": "기존 툴박스 (레거시 바로가기)"
+    },
     "去创建": {
         "de-DE": "Erstellen",
         "en-US": "Go Create",
@@ -1840,6 +2302,13 @@
         "fr-FR": "Voir l’aperçu",
         "ja-JP": "プレビューを見る",
         "ko-KR": "샘플 영상 보기"
+    },
+    "参考分析": {
+        "en-US": "Reference Analysis",
+        "fr-FR": "Analyse de référence",
+        "de-DE": "Referenzanalyse",
+        "ja-JP": "参考分析",
+        "ko-KR": "참고 분석"
     },
     "参考图": {
         "de-DE": "Referenzbild",
@@ -1903,12 +2372,26 @@
     "发送": {
         "ko-KR": "전송"
     },
+    "发送至抖音直发包装": {
+        "en-US": "Send to Douyin Publish Package",
+        "fr-FR": "Envoyer vers le package Douyin",
+        "de-DE": "An Douyin-Veröffentlichungspaket senden",
+        "ja-JP": "Douyin投稿用パッケージへ送る",
+        "ko-KR": "도우인 발행 패키지로 보내기"
+    },
     "取消": {
         "de-DE": "Abbrechen",
         "en-US": "Cancel",
         "fr-FR": "Annuler",
         "ja-JP": "キャンセル",
         "ko-KR": "취소"
+    },
+    "取消推荐": {
+        "en-US": "Unrecommend",
+        "fr-FR": "Retirer recommandation",
+        "de-DE": "Empfehlung entfernen",
+        "ja-JP": "おすすめ解除",
+        "ko-KR": "추천 해제"
     },
     "取消收藏灵感": {
         "ko-KR": "영감 즐겨찾기 해제"
@@ -1944,12 +2427,33 @@
     "句": {
         "ko-KR": "문장"
     },
+    "另含导演方法": {
+        "en-US": "plus director methods",
+        "fr-FR": "plus méthodes de réalisation",
+        "de-DE": "plus Regiemethoden",
+        "ja-JP": "監督メソッド含む",
+        "ko-KR": "연출 방식 포함"
+    },
     "只改本段当前版本，成片会标记为需重新合成。不会重新生成，也不删除其它版本。": {
         "de-DE": "Ändert nur die aktive Version dieses Segments; das fertige Video wird zum Neu-Rendern markiert, ohne andere Versionen neu zu erzeugen oder zu löschen.",
         "en-US": "Only changes the active version of this segment; the final video will be marked for re-rendering without regenerating or deleting other versions.",
         "fr-FR": "Modifie uniquement la version active de ce segment ; la vidéo finale sera marquée à remonter sans régénérer ni supprimer les autres versions.",
         "ja-JP": "この区間の現在のバージョンのみ変更し、完成動画は再合成が必要とマークされます。再生成や他バージョンの削除は行いません。",
         "ko-KR": "이 구간의 현재 버전만 변경하며 최종 영상은 재합성 필요로 표시됩니다. 재생성하거나 다른 버전을 삭제하지 않습니다."
+    },
+    "只读模式已锁定拖拽与编辑 · 仍可导出无辅助线封面": {
+        "en-US": "Read-only mode locks drag and editing · clean cover export remains available",
+        "fr-FR": "Le mode lecture seule bloque le glisser-déposer et l'édition · l'export sans repères reste actif",
+        "de-DE": "Schreibschutz sperrt Ziehen und Bearbeiten · Cover-Export ohne Hilfslinien bleibt möglich",
+        "ja-JP": "読み取り専用のためドラッグと編集はロック中・ガイドなしカバー出力は可能",
+        "ko-KR": "읽기 전용 모드로 드래그/편집 잠김 · 가이드 없는 커버 내보내기 가능"
+    },
+    "可从资产库或本地上传 1 张脱敏示例图作为广场封面；选择后需勾选下方授权确认。": {
+        "en-US": "Select or upload 1 sanitized sample image as the gallery cover; confirm the authorization checkbox below.",
+        "fr-FR": "Choisissez ou importez 1 image d'exemple anonymisée comme couverture ; confirmez l'autorisation ci-dessous.",
+        "de-DE": "Wählen oder laden Sie 1 bereinigtes Beispielbild als Galerie-Cover hoch und bestätigen Sie die Freigabe unten.",
+        "ja-JP": "素材ライブラリまたはローカルから匿名化済みのサンプル画像を1枚選び、下の許諾確認にチェックしてください。",
+        "ko-KR": "에셋 라이브러리 또는 로컬에서 비식별화 예시 이미지 1장을 선택하고 아래 동의란을 체크하세요."
     },
     "可拖入微信、电脑、网页图片，或把右侧生成图拖到这里。点击此区域后按 Ctrl+V 粘贴图片。": {
         "de-DE": "Ziehen Sie Bilder aus WeChat, vom Computer oder aus dem Web hierher – oder generierte Bilder von rechts. Hier klicken und mit Strg+V einfügen.",
@@ -2226,6 +2730,13 @@
         "ja-JP": "商品自動企画",
         "ko-KR": "상품 자동 기획"
     },
+    "商品识别模型（服务端探测）": {
+        "en-US": "Product Recognition Model (server probe)",
+        "fr-FR": "Modèle d'analyse produit (sonde serveur)",
+        "de-DE": "Produkterkennungsmodell (Server-Probe)",
+        "ja-JP": "商品認識モデル（サーバー検出）",
+        "ko-KR": "상품 인식 모델 (서버 탐지)"
+    },
     "商品详情页": {
         "de-DE": "Produktdetailseite",
         "en-US": "Product Detail Page",
@@ -2424,6 +2935,20 @@
         "ja-JP": "1枚増やす",
         "ko-KR": "1장 늘리기"
     },
+    "声音克隆渠道模型（voiceCloneChannelModelId）": {
+        "en-US": "Voice Clone Channel Model (voiceCloneChannelModelId)",
+        "fr-FR": "Modèle canal clonage vocal (voiceCloneChannelModelId)",
+        "de-DE": "Stimmklon-Kanalmodell (voiceCloneChannelModelId)",
+        "ja-JP": "音声クローンチャネルモデル（voiceCloneChannelModelId）",
+        "ko-KR": "음성 복제 채널 모델 (voiceCloneChannelModelId)"
+    },
+    "声音克隆（voiceCloningEnabled）": {
+        "en-US": "Voice Cloning (voiceCloningEnabled)",
+        "fr-FR": "Clonage vocal (voiceCloningEnabled)",
+        "de-DE": "Stimmklonen (voiceCloningEnabled)",
+        "ja-JP": "音声クローン（voiceCloningEnabled）",
+        "ko-KR": "음성 복제 (voiceCloningEnabled)"
+    },
     "处": {
         "de-DE": "Stellen",
         "en-US": "places",
@@ -2459,6 +2984,41 @@
         "ja-JP": "エラーメッセージをコピー",
         "ko-KR": "오류 메시지 복사"
     },
+    "复刻": {
+        "en-US": "Replication",
+        "fr-FR": "Réplication",
+        "de-DE": "Replikation",
+        "ja-JP": "再現",
+        "ko-KR": "복제"
+    },
+    "复刻分析": {
+        "en-US": "Analysis",
+        "fr-FR": "Analyses",
+        "de-DE": "Analysen",
+        "ja-JP": "再現分析",
+        "ko-KR": "복제 분석"
+    },
+    "复刻技能": {
+        "en-US": "Replication Skills",
+        "fr-FR": "Compétences de réplication",
+        "de-DE": "Replikations-Skills",
+        "ja-JP": "再現スキル",
+        "ko-KR": "복제 스킬"
+    },
+    "复刻细粒度开关与并发限额": {
+        "en-US": "Fine-Grained Replication Switches & Concurrency",
+        "fr-FR": "Contrôles fins de réplication et concurrence",
+        "de-DE": "Feingranulare Replikationsschalter & Parallelität",
+        "ja-JP": "再現詳細スイッチ・同時実行上限",
+        "ko-KR": "복제 세부 스위치 및 동시 실행 한도"
+    },
+    "复刻运行": {
+        "en-US": "Replication Run",
+        "fr-FR": "Exécution de réplication",
+        "de-DE": "Replikationslauf",
+        "ja-JP": "再現実行",
+        "ko-KR": "복제 실행"
+    },
     "复古印刷": {
         "de-DE": "Retro-Druck",
         "en-US": "Retro Print",
@@ -2466,12 +3026,26 @@
         "ja-JP": "レトロ印刷",
         "ko-KR": "레트로 인쇄"
     },
+    "外链解析（linkParsingEnabled）": {
+        "en-US": "Link Parsing (linkParsingEnabled)",
+        "fr-FR": "Analyse de liens (linkParsingEnabled)",
+        "de-DE": "Link-Parsing (linkParsingEnabled)",
+        "ja-JP": "外部リンク解析（linkParsingEnabled）",
+        "ko-KR": "외부 링크 분석 (linkParsingEnabled)"
+    },
     "多个标签用逗号分隔；最多 20 个，单个最多 40 字": {
         "de-DE": "Mehrere Tags durch Kommas trennen; max. 20 Tags, je max. 40 Zeichen",
         "en-US": "Separate multiple tags with commas; up to 20 tags, max 40 chars each",
         "fr-FR": "Séparez les tags par des virgules ; jusqu’à 20 tags, 40 caractères max chacun",
         "ja-JP": "複数のタグはカンマ区切り。最大20個、各40文字まで",
         "ko-KR": "여러 태그는 쉼표로 구분하며 최대 20개, 태그당 최대 40자까지 입력 가능"
+    },
+    "多模态分析逻辑模型（analysisLogicalModelId）": {
+        "en-US": "Multimodal Analysis Logical Model (analysisLogicalModelId)",
+        "fr-FR": "Modèle logique d'analyse multimodale (analysisLogicalModelId)",
+        "de-DE": "Multimodales Analyse-Logikmodell (analysisLogicalModelId)",
+        "ja-JP": "マルチモーダル分析論理モデル（analysisLogicalModelId）",
+        "ko-KR": "멀티모달 분석 논리 모델 (analysisLogicalModelId)"
     },
     "多段运镜按时间先后叠加，后一段从前一段结束的机位继续；手持、震动可以与其他运镜重叠。": {
         "de-DE": "Mehrere Kamerafahrten reihen sich zeitlich aneinander und starten an der letzten Position; Handkamera und Wackeln können überlagern.",
@@ -2493,6 +3067,20 @@
         "fr-FR": "Tmall",
         "ja-JP": "Tmall",
         "ko-KR": "티몰"
+    },
+    "失败明细项": {
+        "en-US": "Failed Items",
+        "fr-FR": "Éléments en échec",
+        "de-DE": "Fehlgeschlagene Einträge",
+        "ja-JP": "失敗明細件数",
+        "ko-KR": "실패 상세 항목"
+    },
+    "失败项明细": {
+        "en-US": "Failure Details",
+        "fr-FR": "Détails des échecs",
+        "de-DE": "Fehlerdetails",
+        "ja-JP": "失敗項目の詳細",
+        "ko-KR": "실패 항목 상세"
     },
     "套图": {
         "de-DE": "Bildset",
@@ -2522,6 +3110,13 @@
         "ja-JP": "画像セットスタイル",
         "ko-KR": "이미지 세트 스타일"
     },
+    "如：画质优先 / 高性价比": {
+        "en-US": "e.g. Best Quality / Value",
+        "fr-FR": "ex. Qualité / Meilleur rapport",
+        "de-DE": "z. B. Beste Qualität / Preis-Leistung",
+        "ja-JP": "例：高画質優先 / コスパ重視",
+        "ko-KR": "예: 화질 우선 / 가성비"
+    },
     "字": {
         "de-DE": "Zeichen",
         "en-US": "chars",
@@ -2541,6 +3136,20 @@
     },
     "字幕开始": {
         "ko-KR": "자막 시작"
+    },
+    "字段已真实持久化；当前暂无独立外部 TTS 供应商实时消费该配置。": {
+        "en-US": "Persisted on the backend; no standalone external TTS provider consumes this setting yet.",
+        "fr-FR": "Enregistré côté serveur ; aucun fournisseur TTS externe autonome ne consomme encore ce champ.",
+        "de-DE": "Im Backend gespeichert; derzeit nutzt noch kein eigener externer TTS-Anbieter dieses Feld.",
+        "ja-JP": "バックエンドに永続化済み。現時点でこの設定を参照する独立した外部TTSプロバイダーはありません。",
+        "ko-KR": "백엔드에 저장되지만 현재 이 설정을 사용하는 별도 외부 TTS 공급자는 없습니다."
+    },
+    "字段已真实持久化；当前暂无独立外部声音克隆供应商实时消费该配置。": {
+        "en-US": "Persisted on the backend; no standalone external voice clone provider consumes this setting yet.",
+        "fr-FR": "Enregistré côté serveur ; aucun fournisseur externe de clonage vocal ne consomme encore ce champ.",
+        "de-DE": "Im Backend gespeichert; derzeit nutzt noch kein eigener Stimmklon-Anbieter dieses Feld.",
+        "ja-JP": "バックエンドに永続化済み。現時点でこの設定を参照する独立した外部音声クローンプロバイダーはありません。",
+        "ko-KR": "백엔드에 저장되지만 현재 이 설정을 사용하는 별도 외부 음성 복제 공급자는 없습니다."
     },
     "字，转成画布文本节点更稳": {
         "de-DE": "Zeichen — für mehr Stabilität in einen Canvas-Textknoten umwandeln",
@@ -2580,12 +3189,26 @@
     "实收": {
         "ko-KR": "실수령액"
     },
+    "实时调用后端 /api/admin/ecommerce/agent-readiness 探测联网搜索与通道配置状态，仅返回 configured / missing，绝不回显密钥。": {
+        "en-US": "Probes /api/admin/ecommerce/agent-readiness live for search and channel status (configured/missing only, never echoes secrets).",
+        "fr-FR": "Interroge /api/admin/ecommerce/agent-readiness en direct (configured/missing uniquement, sans exposer de clés).",
+        "de-DE": "Prüft /api/admin/ecommerce/agent-readiness live (nur configured/missing, niemals Schlüssel).",
+        "ja-JP": "/api/admin/ecommerce/agent-readiness を呼び出し設定状態のみ検出します（秘密鍵は返しません）。",
+        "ko-KR": "/api/admin/ecommerce/agent-readiness를 실시간 호출하여 설정 상태만 확인하며 키는 반환하지 않습니다."
+    },
     "审核提示词": {
         "de-DE": "Prompt prüfen",
         "en-US": "Review Prompt",
         "fr-FR": "Réviser le prompt",
         "ja-JP": "プロンプトを確認",
         "ko-KR": "프롬프트 검토"
+    },
+    "审核通过后将在工作流广场公开展示": {
+        "en-US": "Visible in the workflow gallery after approval",
+        "fr-FR": "Visible dans la galerie après approbation",
+        "de-DE": "Nach Freigabe in der Workflow-Galerie sichtbar",
+        "ja-JP": "承認後にワークフロー広場で公開されます",
+        "ko-KR": "승인 후 워크플로 광장에 공개됩니다"
     },
     "审阅图片方案": {
         "de-DE": "Bildplan prüfen",
@@ -2600,6 +3223,13 @@
         "de-DE": "Rasteranordnung",
         "ja-JP": "グリッド配置",
         "ko-KR": "그리드 배열"
+    },
+    "对比视频导出（comparisonExportEnabled）": {
+        "en-US": "Comparison Export (comparisonExportEnabled)",
+        "fr-FR": "Export comparatif (comparisonExportEnabled)",
+        "de-DE": "Vergleichsexport (comparisonExportEnabled)",
+        "ja-JP": "比較動画出力（comparisonExportEnabled）",
+        "ko-KR": "비교 영상 내보내기 (comparisonExportEnabled)"
     },
     "对照原文": {
         "ko-KR": "원문 대조"
@@ -2704,6 +3334,13 @@
     "就绪段视频": {
         "ko-KR": "준비된 영상 구간"
     },
+    "局部更新 9 项电商、营销与原生工具箱开关，与「功能开放」共享同一真源且不会覆写其他系统开关。": {
+        "en-US": "Partially updates 9 e-commerce, marketing, and legacy toolbox flags, sharing one source of truth with Feature Availability without overwriting other system switches.",
+        "fr-FR": "Met à jour partiellement 9 options e-commerce, marketing et boîte à outils sans écraser les autres paramètres système.",
+        "de-DE": "Aktualisiert gezielt 9 E-Commerce-, Marketing- und Toolbox-Schalter ohne andere Systemschalter zu überschreiben.",
+        "ja-JP": "EC・マーケティング・従来ツールボックスの9項目を部分更新します。「機能公開」と単一ソースを共有し、他システム設定を上書きしません。",
+        "ko-KR": "이커머스·마케팅·기존 툴박스 9개 스위치를 부분 업데이트하며 다른 시스템 스위치를 덮어쓰지 않습니다."
+    },
     "展开": {
         "de-DE": "Erweitern",
         "en-US": "Expand",
@@ -2774,12 +3411,54 @@
         "ja-JP": "ツールスキーマ",
         "ko-KR": "도구 스키마"
     },
+    "已从侧栏与命令面板隐藏，电商生图、商品视频与爆款复刻均不依赖这两个开关。本页每次切换仅提交单字段或电商子集至": {
+        "en-US": "Hidden from the sidebar and command palette; e-commerce imaging, product video, and viral replication do not depend on these two flags. Each toggle submits only a single field or commerce subset to",
+        "fr-FR": "Masqué de la barre latérale et de la palette ; l'imagerie, la vidéo produit et la réplication e-commerce n'en dépendent pas. Chaque bascule envoie uniquement ce sous-ensemble vers",
+        "de-DE": "Aus Seitenleiste und Befehlspalette ausgeblendet; E-Commerce-Bild, Produktvideo und Viral-Replikation hängen nicht davon ab. Jeder Schalter sendet nur diese Teilmenge an",
+        "ja-JP": "サイドバーとコマンドパレットから非表示です。EC画像・商品動画・バズ動画再現はこの2つのスイッチに依存しません。切り替え時は単一項目またはECサブセットのみ送信先：",
+        "ko-KR": "사이드바와 명령 팔레트에서 숨겨졌으며 이커머스 이미지·상품 영상·인기 영상 복제는 이 두 스위치에 의존하지 않습니다. 전환 시 단일 필드 또는 이커머스 하위 집합만 전송:"
+    },
     "已从本地恢复上次未保存的提示词，生成时会自动保存": {
         "de-DE": "Letzter ungespeicherter Prompt lokal wiederhergestellt; wird beim Generieren automatisch gespeichert",
         "en-US": "Restored your last unsaved prompt from local storage; it will auto-save on generation",
         "fr-FR": "Dernier prompt non enregistré restauré localement ; sauvegarde automatique lors de la génération",
         "ja-JP": "未保存のプロンプトをローカルから復元しました（生成時に自動保存されます）",
         "ko-KR": "로컬에서 마지막 미저장 프롬프트를 복원했습니다(생성 시 자동 저장)"
+    },
+    "已保存复刻视频模型白名单与推荐配置": {
+        "en-US": "Saved replication video model allowlist and recommendation config",
+        "fr-FR": "Liste blanche et recommandations enregistrées",
+        "de-DE": "Modell-Whitelist und Empfehlungen gespeichert",
+        "ja-JP": "再現動画モデル許可リストとおすすめ設定を保存しました",
+        "ko-KR": "복제 영상 모델 허용 목록 및 추천 설정을 저장했습니다"
+    },
+    "已保存覆盖内容": {
+        "en-US": "Saved override content",
+        "fr-FR": "Contenu de remplacement enregistré",
+        "de-DE": "Überschreibung gespeichert",
+        "ja-JP": "上書き内容を保存しました",
+        "ko-KR": "덮어쓰기 내용을 저장했습니다"
+    },
+    "已保存视频 Agent 功能参数": {
+        "en-US": "Saved Video Agent feature settings",
+        "fr-FR": "Paramètres de l'Agent vidéo enregistrés",
+        "de-DE": "Video-Agent-Einstellungen gespeichert",
+        "ja-JP": "動画Agent機能パラメータを保存しました",
+        "ko-KR": "영상 에이전트 기능 설정을 저장했습니다"
+    },
+    "已停用该条目": {
+        "en-US": "Item disabled",
+        "fr-FR": "Élément désactivé",
+        "de-DE": "Eintrag deaktiviert",
+        "ja-JP": "項目を無効にしました",
+        "ko-KR": "항목을 비활성화했습니다"
+    },
+    "已克隆到你的电商画布": {
+        "en-US": "Cloned to your e-commerce canvas",
+        "fr-FR": "Cloné vers votre canevas e-commerce",
+        "de-DE": "In Ihre E-Commerce-Leinwand geklont",
+        "ja-JP": "あなたのECキャンバスに複製しました",
+        "ko-KR": "내 이커머스 캔버스에 복제됨"
     },
     "已关联": {
         "de-DE": "Verknüpft",
@@ -2798,12 +3477,26 @@
     "已列出": {
         "ko-KR": "나열됨"
     },
+    "已创建抖音直发包装草稿": {
+        "en-US": "Douyin publish package draft created",
+        "fr-FR": "Brouillon de publication Douyin créé",
+        "de-DE": "Entwurf für Douyin-Veröffentlichungspaket erstellt",
+        "ja-JP": "Douyin投稿用パッケージの下書きを作成しました",
+        "ko-KR": "도우인 발행 패키지 초안이 생성되었습니다"
+    },
     "已同步短剧最新版本，原来的画面保留在版本历史里": {
         "en-US": "Synced with the latest short drama version; previous visuals are kept in version history",
         "fr-FR": "Synchronisé avec la dernière version du court métrage ; les visuels précédents sont conservés dans l’historique",
         "de-DE": "Mit der neuesten Kurzserien-Version synchronisiert; frühere Bilder bleiben im Versionsverlauf erhalten",
         "ja-JP": "ショートドラマの最新版を同期しました。以前の画像はバージョン履歴に保持されます",
         "ko-KR": "숏드라마 최신 버전과 동기화되었습니다. 기존 화면은 버전 기록에 보관됩니다"
+    },
+    "已启用该条目": {
+        "en-US": "Item enabled",
+        "fr-FR": "Élément activé",
+        "de-DE": "Eintrag aktiviert",
+        "ja-JP": "項目を有効にしました",
+        "ko-KR": "항목을 활성화했습니다"
     },
     "已复制可直接交给视频模型的提示词": {
         "en-US": "Copied prompt ready for direct use in video models",
@@ -2825,6 +3518,13 @@
         "de-DE": "Stil-Prompt kopiert",
         "ja-JP": "スタイルプロンプトをコピーしました",
         "ko-KR": "스타일 프롬프트 복사됨"
+    },
+    "已失效": {
+        "en-US": "Inactive",
+        "fr-FR": "Inactif",
+        "de-DE": "Inaktiv",
+        "ja-JP": "無効",
+        "ko-KR": "만료됨"
     },
     "已就绪": {
         "ko-KR": "준비 완료"
@@ -2853,6 +3553,13 @@
         "ja-JP": "設定済みカメラワーク",
         "ko-KR": "기존 카메라워크"
     },
+    "已标推荐模型": {
+        "en-US": "Recommended Models",
+        "fr-FR": "Modèles recommandés",
+        "de-DE": "Empfohlene Modelle",
+        "ja-JP": "おすすめモデル",
+        "ko-KR": "추천 모델"
+    },
     "已标记": {
         "ko-KR": "표시됨"
     },
@@ -2870,12 +3577,33 @@
         "ja-JP": "絵コンテを生成しました",
         "ko-KR": "스토리보드 생성 완료"
     },
+    "已终止": {
+        "en-US": "Terminated",
+        "fr-FR": "Arrêtés",
+        "de-DE": "Beendet",
+        "ja-JP": "停止済み",
+        "ko-KR": "종료됨"
+    },
     "已自动停用：": {
         "de-DE": "Automatisch deaktiviert:",
         "en-US": "Automatically disabled:",
         "fr-FR": "Désactivé automatiquement :",
         "ja-JP": "自動無効化済み：",
         "ko-KR": "자동 비활성화됨:"
+    },
+    "已自动填入商品主图": {
+        "en-US": "Auto-filled product main image",
+        "fr-FR": "Image principale auto-remplie",
+        "de-DE": "Produkthauptbild automatisch eingefügt",
+        "ja-JP": "商品メイン画像を自動入力しました",
+        "ko-KR": "상품 메인 이미지가 자동 입력되었습니다"
+    },
+    "已自定义覆盖": {
+        "en-US": "Customized Overrides",
+        "fr-FR": "Surcharges personnalisées",
+        "de-DE": "Angepasste Überschreibungen",
+        "ja-JP": "カスタム上書き",
+        "ko-KR": "사용자 덮어쓰기"
     },
     "已覆盖分类：": {
         "de-DE": "Abgedeckte Kategorien:",
@@ -2886,6 +3614,20 @@
     },
     "已跳过": {
         "ko-KR": "건너뜀"
+    },
+    "已还原为内置默认内容": {
+        "en-US": "Restored built-in default content",
+        "fr-FR": "Contenu par défaut restauré",
+        "de-DE": "Standardinhalt wiederhergestellt",
+        "ja-JP": "内蔵デフォルト内容に戻しました",
+        "ko-KR": "내장 기본 내용으로 복원했습니다"
+    },
+    "已退款订单": {
+        "en-US": "Refunded Orders",
+        "fr-FR": "Commandes remboursées",
+        "de-DE": "Erstattete Bestellungen",
+        "ja-JP": "返金済み注文",
+        "ko-KR": "환불된 주문"
     },
     "已选": {
         "de-DE": "Ausgewählt",
@@ -2901,12 +3643,33 @@
         "ja-JP": "選択済み",
         "ko-KR": "선택됨"
     },
+    "已选工作流封面": {
+        "en-US": "Selected workflow cover",
+        "fr-FR": "Couverture sélectionnée",
+        "de-DE": "Ausgewähltes Workflow-Cover",
+        "ja-JP": "選択済みのワークフローカバー",
+        "ko-KR": "선택한 워크플로 커버"
+    },
     "已采用推荐方案": {
         "de-DE": "Empfohlener Plan angewendet",
         "en-US": "Recommended Plan Applied",
         "fr-FR": "Plan recommandé appliqué",
         "ja-JP": "推奨プランを適用済み",
         "ko-KR": "추천 플랜 적용됨"
+    },
+    "带货剧本技能": {
+        "en-US": "Commerce Script Skills",
+        "fr-FR": "Compétences de script e-commerce",
+        "de-DE": "Commerce-Skript-Skills",
+        "ja-JP": "販売スクリプトスキル",
+        "ko-KR": "커머스 대본 스킬"
+    },
+    "带货剧本逻辑模型（scriptLogicalModelId）": {
+        "en-US": "Script Logical Model (scriptLogicalModelId)",
+        "fr-FR": "Modèle logique de script (scriptLogicalModelId)",
+        "de-DE": "Skript-Logikmodell (scriptLogicalModelId)",
+        "ja-JP": "販売スクリプト論理モデル（scriptLogicalModelId）",
+        "ko-KR": "대본 논리 모델 (scriptLogicalModelId)"
     },
     "帧": {
         "de-DE": "Frames",
@@ -2936,12 +3699,26 @@
         "ja-JP": "ビジュアルプランを適用",
         "ko-KR": "비주얼 플랜 적용"
     },
+    "底框": {
+        "en-US": "Background Box",
+        "fr-FR": "Fond",
+        "de-DE": "Hintergrundbox",
+        "ja-JP": "背景ボックス",
+        "ko-KR": "배경 박스"
+    },
     "建立角色、道具与场景": {
         "de-DE": "Charaktere, Requisiten & Szenen erstellen",
         "en-US": "Build Characters, Props & Scenes",
         "fr-FR": "Créer les personnages, accessoires et scènes",
         "ja-JP": "キャラクター・小道具・シーンを作成",
         "ko-KR": "캐릭터, 소품 및 장면 구성"
+    },
+    "开启后作品可以制作电商商品视频；与原生视频工具箱开关完全解耦。": {
+        "en-US": "Enables e-commerce product video creation; completely decoupled from the legacy video toolbox flag.",
+        "fr-FR": "Active la création de vidéos produit e-commerce ; totalement découplé de l'ancienne boîte à outils vidéo.",
+        "de-DE": "Aktiviert die Erstellung von E-Commerce-Produktvideos; vollständig von der alten Video-Toolbox entkoppelt.",
+        "ja-JP": "オンにするとEC商品動画を制作できます。従来の動画ツールボックス設定とは完全に分離されています。",
+        "ko-KR": "켜면 이커머스 상품 영상을 제작할 수 있으며 기존 영상 툴박스 스위치와 완전히 분리되어 있습니다."
     },
     "开启后，工作台和管理后台导航只显示 Logo 本身；Logo 会等比放大到原外框的可用区域，导航占位保持不变。": {
         "de-DE": "Wenn aktiviert, zeigen Studio- und Admin-Navigation nur das proportional skalierte Logo bei unverändertem Platzbedarf.",
@@ -2984,6 +3761,20 @@
         "fr-FR": "Lancer la génération du storyboard",
         "ja-JP": "絵コンテ生成を開始",
         "ko-KR": "스토리보드 생성 시작"
+    },
+    "开始电商生图": {
+        "en-US": "Start e-commerce image generation",
+        "fr-FR": "Démarrer la génération d'images e-commerce",
+        "de-DE": "E-Commerce-Bildgenerierung starten",
+        "ja-JP": "EC画像生成を開始",
+        "ko-KR": "이커머스 이미지 생성 시작"
+    },
+    "开放商品图策划与电商 Agent 对话中枢；关闭后隐藏入口并阻止新建创作，已有项目和作品保留。": {
+        "en-US": "Enables product image planning and the E-commerce Agent chat hub; disabling hides entry and blocks new runs while preserving existing projects.",
+        "fr-FR": "Active la planification d'images produit et le hub Agent E-commerce ; la désactivation conserve les projets existants.",
+        "de-DE": "Aktiviert Produktbildplanung und den E-Commerce-Agenten-Hub; beim Deaktivieren bleiben bestehende Projekte erhalten.",
+        "ja-JP": "商品画像企画とEC Agentチャットハブを公開します。オフにすると入口を隠し新規作成を止めますが、既存プロジェクトと作品は保持されます。",
+        "ko-KR": "상품 이미지 기획과 이커머스 에이전트 대화 허브를 엽니다. 끄면 진입을 숨기고 새 생성을 차단하되 기존 프로젝트와 작업물은 유지됩니다."
     },
     "开放真人素材库，保存修改后生效": {
         "de-DE": "Realfilm-Asset-Bibliothek aktivieren (wirksam nach dem Speichern)",
@@ -3153,6 +3944,13 @@
         "ja-JP": "弾幕とナレーション",
         "ko-KR": "탄막 및 내레이션"
     },
+    "强制终止执行回执": {
+        "en-US": "Force-Cancel Execution Receipt",
+        "fr-FR": "Reçu d'arrêt forcé",
+        "de-DE": "Beleg für erzwungenen Abbruch",
+        "ja-JP": "強制終了の実行レポート",
+        "ko-KR": "강제 종료 실행 영수증"
+    },
     "当前": {
         "de-DE": "Aktuell",
         "en-US": "Current",
@@ -3188,6 +3986,20 @@
         "ja-JP": "現在すべての行でグローバルプロンプトを使用しています。ここで編集した行テキストは保持され、グローバルプロンプトを消去すると有効になります。",
         "ko-KR": "현재 모든 행에 전역 프롬프트가 적용 중입니다. 여기서 편집한 행 원문은 유지되며 전역 프롬프트를 비우면 적용됩니다."
     },
+    "当前无法从公共列表接口读取爆款条目，但你仍可通过右上角「按 ID 屏蔽/恢复」直接操作指定条目，或先在「电商功能开关」中启用抖音热点。": {
+        "en-US": "Unable to read viral items from the public list API. You can still block/restore specific items via ID in the top right, or enable Douyin Trending in E-commerce Features first.",
+        "fr-FR": "Impossible de charger la liste virale publique. Vous pouvez encore bloquer/restaurer par ID en haut à droite ou activer les tendances Douyin.",
+        "de-DE": "Virale Einträge können nicht geladen werden. Sie können oben rechts per ID sperren/wiederherstellen oder zuerst Douyin-Trends aktivieren.",
+        "ja-JP": "公開リストAPIからバズ項目を取得できません。右上の「IDで非表示/復元」を使うか、先に「EC機能スイッチ」でDouyinトレンドを有効にしてください。",
+        "ko-KR": "공개 목록 API에서 인기 항목을 불러올 수 없습니다. 오른쪽 위 'ID별 차단/복원'을 사용하거나 '이커머스 기능 스위치'에서 도우인 트렌드를 먼저 켜세요."
+    },
+    "当前未限制白名单（开放全部可用 video 逻辑模型）": {
+        "en-US": "No allowlist restriction (all available video logical models enabled)",
+        "fr-FR": "Aucune restriction (tous les modèles logiques vidéo disponibles)",
+        "de-DE": "Keine Whitelist-Einschränkung (alle Videomodelle verfügbar)",
+        "ja-JP": "許可リスト未制限（利用可能な全 video 論理モデルを公開）",
+        "ko-KR": "허용 목록 제한 없음 (사용 가능한 모든 video 논리 모델 허용)"
+    },
     "当前样片无法生成成片": {
         "en-US": "Cannot render final video from the current sample",
         "fr-FR": "Impossible de générer la vidéo finale à partir de cet aperçu",
@@ -3222,6 +4034,13 @@
         "ja-JP": "この状態の絵コンテはありません",
         "ko-KR": "현재 상태의 스토리보드가 없습니다"
     },
+    "当前电商视频功能已关闭，仅支持只读查看与导出": {
+        "en-US": "E-commerce video features are currently disabled; read-only viewing and export remain available",
+        "fr-FR": "Les fonctions vidéo e-commerce sont désactivées ; seule la consultation et l'exportation restent disponibles",
+        "de-DE": "E-Commerce-Videofunktionen sind derzeit deaktiviert; nur Lesen und Exportieren sind verfügbar",
+        "ja-JP": "EC動画機能は現在オフのため、閲覧とエクスポートのみ可能です",
+        "ko-KR": "이커머스 영상 기능이 꺼져 있어 읽기 전용 조회 및 내보내기만 가능합니다"
+    },
     "当前表格没有可用的分镜行": {
         "en-US": "No available storyboard rows in the current table",
         "fr-FR": "Aucune ligne de storyboard disponible dans le tableau actuel",
@@ -3235,6 +4054,13 @@
         "de-DE": "Der aktuelle Charakter-Prompt wurde geändert; beim Wechseln wird er durch den Standard-Prompt ersetzt.",
         "ja-JP": "現在のキャラクタープロンプトは変更されています。切り替えるとこのプランのデフォルトプロンプトに置き換わります。",
         "ko-KR": "현재 캐릭터 프롬프트에 수정 사항이 있습니다. 전환하면 해당 프리셋의 기본 프롬프트로 대체됩니다."
+    },
+    "当前账号尚未开启电商创作功能（只读模式），仍可切换历史草稿并导出无辅助线 PNG/JPEG 封面，编辑与生成控件已锁定。": {
+        "en-US": "E-commerce creation is not enabled for this account (read-only). You can switch drafts and export clean PNG/JPEG covers, while editing and generation are locked.",
+        "fr-FR": "La création e-commerce n'est pas activée (lecture seule). L'export PNG/JPEG sans repères reste disponible.",
+        "de-DE": "E-Commerce-Erstellung ist nicht aktiviert (Schreibschutz). Entwürfe wechseln und PNG/JPEG ohne Hilfslinien exportieren bleibt möglich.",
+        "ja-JP": "このアカウントではEC制作機能が未公開（読み取り専用）です。履歴切替とガイドなしPNG/JPEG出力は可能ですが編集・生成はロックされています。",
+        "ko-KR": "이 계정은 이커머스 제작 기능이 열려 있지 않습니다(읽기 전용). 초안 전환과 가이드 없는 PNG/JPEG 내보내기는 가능하며 편집/생성은 잠겨 있습니다."
     },
     "当前赠送会随新注册人数与签到天数持续累积；设为 0 可关闭对应赠送，只影响后续发放，不会收回历史积分。": {
         "en-US": "Bonuses accumulate with new sign-ups and check-in days; set to 0 to disable future grants without revoking historical credits.",
@@ -3276,6 +4102,27 @@
         "ja-JP": "見積もり待ち",
         "ko-KR": "견적 대기 중"
     },
+    "待探测": {
+        "en-US": "Pending probe",
+        "fr-FR": "En attente de sonde",
+        "de-DE": "Prüfung ausstehend",
+        "ja-JP": "検出待ち",
+        "ko-KR": "탐지 대기"
+    },
+    "待探测时长": {
+        "en-US": "Pending duration probe",
+        "fr-FR": "Durée à détecter",
+        "de-DE": "Dauer noch offen",
+        "ja-JP": "長さ検出待ち",
+        "ko-KR": "길이 탐지 대기"
+    },
+    "待核对订单": {
+        "en-US": "Orders Pending Review",
+        "fr-FR": "Commandes à vérifier",
+        "de-DE": "Zu prüfende Bestellungen",
+        "ja-JP": "確認待ち注文",
+        "ko-KR": "확인 대기 주문"
+    },
     "待生成": {
         "de-DE": "Ausstehend",
         "en-US": "Pending",
@@ -3310,6 +4157,13 @@
         "fr-FR": "Obligatoire",
         "ja-JP": "必須",
         "ko-KR": "필수"
+    },
+    "必需项全部就绪后，用户才能完整走完「上传商品 → 选方向 → 确认方案 → 出图 → 导出」。原生工具箱已与电商完全解耦。": {
+        "en-US": "Once all required items are ready, users can complete Upload Product → Choose Direction → Confirm Plan → Generate → Export. The legacy toolbox is fully decoupled from e-commerce.",
+        "fr-FR": "Une fois tous les prérequis prêts, le flux complet Importer → Choisir → Confirmer → Générer → Exporter fonctionne. La boîte à outils native est découplée.",
+        "de-DE": "Sobald alle Pflichtpunkte bereit sind, läuft der Ablauf Hochladen → Richtung wählen → Plan bestätigen → Generieren → Exportieren durch. Die Toolbox ist entkoppelt.",
+        "ja-JP": "必須項目がすべて準備完了になると「商品アップロード → 方向選択 → プラン確定 → 生成 → 出力」まで完結できます。従来ツールボックスとは完全分離されています。",
+        "ko-KR": "필수 항목이 모두 준비되면 '상품 업로드 → 방향 선택 → 플랜 확정 → 생성 → 내보내기'를 완료할 수 있습니다. 기존 툴박스와 완전히 분리되었습니다."
     },
     "快手电商": {
         "de-DE": "Kuaishou E-Commerce",
@@ -3365,6 +4219,13 @@
     },
     "成": {
         "ko-KR": "완료"
+    },
+    "成片快照 (configSnapshotJson)": {
+        "en-US": "Render Snapshot (configSnapshotJson)",
+        "fr-FR": "Instantané du rendu (configSnapshotJson)",
+        "de-DE": "Render-Snapshot (configSnapshotJson)",
+        "ja-JP": "完成動画スナップショット (configSnapshotJson)",
+        "ko-KR": "완성본 스냅샷 (configSnapshotJson)"
     },
     "我的电商项目": {
         "de-DE": "Meine E-Commerce-Projekte",
@@ -3495,12 +4356,54 @@
     "投送": {
         "ko-KR": "전송"
     },
+    "抖音小店商品卡 3:4": {
+        "en-US": "Douyin Shop Product Card 3:4",
+        "fr-FR": "Carte produit Douyin Shop 3:4",
+        "de-DE": "Douyin-Shop-Produktkarte 3:4",
+        "ja-JP": "Douyinショップ商品カード 3:4",
+        "ko-KR": "도우인 샵 상품 카드 3:4"
+    },
+    "抖音成片": {
+        "en-US": "Douyin Render",
+        "fr-FR": "Rendu Douyin",
+        "de-DE": "Douyin-Clip",
+        "ja-JP": "Douyin完成動画",
+        "ko-KR": "도우인 완성본"
+    },
+    "抖音热点榜单": {
+        "en-US": "Douyin Trending Board",
+        "fr-FR": "Tendances Douyin",
+        "de-DE": "Douyin-Trendliste",
+        "ja-JP": "Douyinトレンド一覧",
+        "ko-KR": "도우인 트렌드 보드"
+    },
+    "抖音爆款中心": {
+        "en-US": "Douyin Viral Video Hub",
+        "fr-FR": "Centre des vidéos virales Douyin",
+        "de-DE": "Douyin-Viral-Center",
+        "ja-JP": "Douyinバズ動画センター",
+        "ko-KR": "도우인 인기 영상 센터"
+    },
     "抖音电商": {
         "de-DE": "Douyin E-Commerce",
         "en-US": "Douyin E-commerce",
         "fr-FR": "Douyin E-commerce",
         "ja-JP": "Douyin EC",
         "ko-KR": "더우인 이커머스"
+    },
+    "抖音直发包装编辑已关闭": {
+        "en-US": "Douyin publish package editing is disabled",
+        "fr-FR": "L'édition du package Douyin est désactivée",
+        "de-DE": "Bearbeitung des Douyin-Veröffentlichungspakets ist deaktiviert",
+        "ja-JP": "Douyin投稿用パッケージ編集は閉じています",
+        "ko-KR": "도우인 발행 패키지 편집이 닫혀 있습니다"
+    },
+    "抖音直发成片渲染完成": {
+        "en-US": "Douyin publish video rendering completed",
+        "fr-FR": "Rendu de la vidéo Douyin terminé",
+        "de-DE": "Rendering des Douyin-Videos abgeschlossen",
+        "ja-JP": "Douyin投稿用動画のレンダリングが完了しました",
+        "ko-KR": "도우인 발행 영상 렌더링 완료"
     },
     "折叠短剧流程": {
         "de-DE": "Kurzserien-Workflow einklappen",
@@ -3546,6 +4449,20 @@
         "fr-FR": "Pinduoduo",
         "ja-JP": "Pinduoduo",
         "ko-KR": "핀둬둬"
+    },
+    "持久化默认音色 ID、TTS 逻辑模型与声音克隆渠道模型。": {
+        "en-US": "Persists default voice ID, TTS logical model, and voice clone channel model.",
+        "fr-FR": "Enregistre l'ID de voix par défaut, le modèle TTS et le modèle de clonage vocal.",
+        "de-DE": "Speichert Standard-Stimmen-ID, TTS-Logikmodell und Stimmklon-Kanalmodell.",
+        "ja-JP": "デフォルト音声ID・TTS論理モデル・音声クローンチャネルモデルを永続化します。",
+        "ko-KR": "기본 음성 ID, TTS 논리 모델 및 음성 복제 채널 모델을 저장합니다."
+    },
+    "按 UTC 今日与近 7 日窗口汇总复刻分析、复刻运行与抖音成片的提交、成功、失败、取消及进行中数量。": {
+        "en-US": "Aggregates submitted, succeeded, failed, canceled, and running counts for analyses, runs, and Douyin renders across UTC today and rolling 7 days.",
+        "fr-FR": "Agrège les totaux du jour (UTC) et des 7 derniers jours pour analyses, exécutions et rendus Douyin.",
+        "de-DE": "Aggregiert heute (UTC) und die letzten 7 Tage für Analysen, Läufe und Douyin-Clips.",
+        "ja-JP": "UTC基準の本日前後と直近7日間の再現分析・再現実行・Douyin完成動画の件数を集計します。",
+        "ko-KR": "UTC 오늘 및 최근 7일 기준 분석, 복제 실행, 도우인 완성본 통계를 집계합니다."
     },
     "按一个用途做一张图，可用作主图、副图、Banner 或场景图。": {
         "en-US": "Create one image for a single use—such as a hero image, secondary image, banner, or lifestyle scene.",
@@ -3603,6 +4520,13 @@
         "ja-JP": "プラン通りに生成",
         "ko-KR": "플랜대로 생성"
     },
+    "按用户 ID 筛选": {
+        "en-US": "Filter by User ID",
+        "fr-FR": "Filtrer par ID utilisateur",
+        "de-DE": "Nach Nutzer-ID filtern",
+        "ja-JP": "ユーザーIDで絞り込み",
+        "ko-KR": "사용자 ID 필터"
+    },
     "按短剧流程搭好节点": {
         "de-DE": "Knoten entlang des Kurzserien-Workflows erstellen",
         "en-US": "Build nodes along the short drama workflow",
@@ -3647,12 +4571,75 @@
         "ja-JP": "レイアウト方向",
         "ko-KR": "레이아웃 방향"
     },
+    "探测中…": {
+        "en-US": "Probing...",
+        "fr-FR": "Détection...",
+        "de-DE": "Prüfung läuft...",
+        "ja-JP": "検出中…",
+        "ko-KR": "탐지 중…"
+    },
+    "探测失败": {
+        "en-US": "Probe failed",
+        "fr-FR": "Échec de détection",
+        "de-DE": "Prüfung fehlgeschlagen",
+        "ja-JP": "検出失敗",
+        "ko-KR": "탐지 실패"
+    },
+    "探测失败，请手填": {
+        "en-US": "Probe failed, enter manually",
+        "fr-FR": "Échec, saisir manuellement",
+        "de-DE": "Prüfung fehlgeschlagen, bitte manuell eingeben",
+        "ja-JP": "検出失敗。手動で入力してください",
+        "ko-KR": "탐지 실패, 직접 입력하세요"
+    },
+    "探测失败：": {
+        "en-US": "Probe failed: ",
+        "fr-FR": "Échec de détection : ",
+        "de-DE": "Prüfung fehlgeschlagen: ",
+        "ja-JP": "検出失敗：",
+        "ko-KR": "탐지 실패: "
+    },
+    "控制电商工作台、视频复刻、店铺工作流、剪辑、抖音热点与营销发布的入口可见性和准入。": {
+        "en-US": "Controls visibility and access for the e-commerce workspace, video replication, shop workflows, clipping, Douyin trending, and marketing publishing.",
+        "fr-FR": "Contrôle l'accès à l'espace e-commerce, la réplication vidéo, les workflows boutique, le montage, les tendances Douyin et la publication marketing.",
+        "de-DE": "Steuert Sichtbarkeit und Zugriff für E-Commerce-Workspace, Videoreplikation, Shop-Workflows, Schnitt, Douyin-Trends und Marketing-Publishing.",
+        "ja-JP": "ECワークスペース・動画再現・ショップワークフロー・編集・Douyinトレンド・マーケティング配信の入口表示と利用権限を制御します。",
+        "ko-KR": "이커머스 워크스페이스, 영상 복제, 스토어 워크플로, 편집, 도우인 트렌드, 마케팅 발행의 진입 노출과 접근을 제어합니다."
+    },
+    "推荐标签 (tag)": {
+        "en-US": "Recommendation Tag (tag)",
+        "fr-FR": "Étiquette recommandée (tag)",
+        "de-DE": "Empfehlungs-Tag (tag)",
+        "ja-JP": "おすすめタグ (tag)",
+        "ko-KR": "추천 태그 (tag)"
+    },
+    "推荐标记": {
+        "en-US": "Recommendation",
+        "fr-FR": "Recommandation",
+        "de-DE": "Empfehlung",
+        "ja-JP": "おすすめ設定",
+        "ko-KR": "추천 표시"
+    },
     "推荐运镜": {
         "de-DE": "Empfohlene Kamerafahrt",
         "en-US": "Recommended Camera Movement",
         "fr-FR": "Mouvement de caméra recommandé",
         "ja-JP": "おすすめカメラワーク",
         "ko-KR": "추천 카메라 무빙"
+    },
+    "描边粗细：": {
+        "en-US": "Stroke width: ",
+        "fr-FR": "Épaisseur contour : ",
+        "de-DE": "Konturbreite: ",
+        "ja-JP": "縁取り幅：",
+        "ko-KR": "테두리 굵기: "
+    },
+    "描边色": {
+        "en-US": "Stroke Color",
+        "fr-FR": "Couleur contour",
+        "de-DE": "Konturfarbe",
+        "ja-JP": "縁取り色",
+        "ko-KR": "테두리 색상"
     },
     "描述这组": {
         "de-DE": "Beschreiben Sie dieses Set:",
@@ -3856,12 +4843,26 @@
     "搜索请求明细": {
         "ko-KR": "요청 내역 검색"
     },
+    "搜索逻辑模型名称、code 或 ID": {
+        "en-US": "Search logical model name, code, or ID",
+        "fr-FR": "Rechercher modèle logique par nom, code ou ID",
+        "de-DE": "Nach Modellname, Code oder ID suchen",
+        "ja-JP": "論理モデル名・コード・IDを検索",
+        "ko-KR": "논리 모델 이름, 코드 또는 ID 검색"
+    },
     "搜索项目": {
         "de-DE": "Projekte suchen",
         "en-US": "Search Projects",
         "fr-FR": "Rechercher des projets",
         "ja-JP": "プロジェクトを検索",
         "ko-KR": "프로젝트 검색"
+    },
+    "摘要": {
+        "en-US": "Summary",
+        "fr-FR": "Résumé",
+        "de-DE": "Zusammenfassung",
+        "ja-JP": "概要",
+        "ko-KR": "요약"
     },
     "撞色潮玩": {
         "de-DE": "Kräftige Farbblöcke",
@@ -3983,6 +4984,13 @@
         "fr-FR": "Storyboards et plans",
         "ja-JP": "ストーリーボードと絵コンテ",
         "ko-KR": "스토리보드 및 샷"
+    },
+    "数据来自 /admin/ecommerce/agent-readiness、/admin/logical-models 与 /model-catalog": {
+        "en-US": "Data from /admin/ecommerce/agent-readiness, /admin/logical-models & /model-catalog",
+        "fr-FR": "Données issues de /admin/ecommerce/agent-readiness, /admin/logical-models et /model-catalog",
+        "de-DE": "Daten aus /admin/ecommerce/agent-readiness, /admin/logical-models & /model-catalog",
+        "ja-JP": "データ元：/admin/ecommerce/agent-readiness・/admin/logical-models・/model-catalog",
+        "ko-KR": "데이터 출처: /admin/ecommerce/agent-readiness, /admin/logical-models, /model-catalog"
     },
     "数量": {
         "ko-KR": "수량"
@@ -4218,6 +5226,13 @@
         "ja-JP": "参考素材なしの場合はプロンプトから生成。音声最大3本または画像1枚を接続可能（画像と音声の混在不可）。",
         "ko-KR": "참고 소재가 없으면 프롬프트로 생성하며, 오디오 최대 3개 또는 이미지 1장 연결 가능(이미지·오디오 혼용 불가)."
     },
+    "无底框": {
+        "en-US": "No box",
+        "fr-FR": "Sans fond",
+        "de-DE": "Ohne Box",
+        "ja-JP": "背景なし",
+        "ko-KR": "배경 없음"
+    },
     "无法加载素材，请检查文件是否可访问。": {
         "de-DE": "Asset konnte nicht geladen werden. Bitte prüfen Sie die Dateizugriffsrechte.",
         "en-US": "Unable to load asset. Please check if the file is accessible.",
@@ -4330,12 +5345,26 @@
         "ja-JP": "なし",
         "ko-KR": "없음"
     },
+    "暂无关联计费订单": {
+        "en-US": "No linked billing orders",
+        "fr-FR": "Aucune commande liée",
+        "de-DE": "Keine verknüpften Buchungen",
+        "ja-JP": "関連する請求注文はありません",
+        "ko-KR": "연결된 결제 주문이 없습니다"
+    },
     "暂无分镜": {
         "de-DE": "Noch keine Storyboards",
         "en-US": "No storyboards yet",
         "fr-FR": "Aucun storyboard",
         "ja-JP": "絵コンテがありません",
         "ko-KR": "스토리보드가 없습니다"
+    },
+    "暂无可用的 video 逻辑模型": {
+        "en-US": "No available video logical models",
+        "fr-FR": "Aucun modèle logique vidéo disponible",
+        "de-DE": "Keine verfügbaren Videomodelle",
+        "ja-JP": "利用可能な video 論理モデルがありません",
+        "ko-KR": "사용 가능한 video 논리 모델이 없습니다"
     },
     "暂无提示词": {
         "de-DE": "Noch kein Prompt",
@@ -4361,6 +5390,13 @@
     "暂无标签": {
         "ko-KR": "태그 없음"
     },
+    "暂无符合条件的电商作品": {
+        "en-US": "No matching e-commerce works",
+        "fr-FR": "Aucune œuvre e-commerce correspondante",
+        "de-DE": "Keine passenden E-Commerce-Werke",
+        "ja-JP": "条件に一致するEC作品はありません",
+        "ko-KR": "조건에 맞는 이커머스 작업물이 없습니다"
+    },
     "暂无结果": {
         "de-DE": "Keine Ergebnisse",
         "en-US": "No Results",
@@ -4382,6 +5418,20 @@
         "ja-JP": "プロジェクトなし",
         "ko-KR": "프로젝트 없음"
     },
+    "暂未开放电商创作模块": {
+        "en-US": "E-commerce creative modules are not enabled",
+        "fr-FR": "Les modules créatifs e-commerce ne sont pas activés",
+        "de-DE": "E-Commerce-Kreativmodule sind nicht aktiviert",
+        "ja-JP": "EC制作モジュールは未公開です",
+        "ko-KR": "이커머스 제작 모듈이 아직 열리지 않았습니다"
+    },
+    "暖金描边（85%）": {
+        "en-US": "Warm gold stroke (85%)",
+        "fr-FR": "Contour or chaud (85%)",
+        "de-DE": "Warmgold-Kontur (85%)",
+        "ja-JP": "ウォームゴールド縁取り（85%）",
+        "ko-KR": "웜 골드 테두리 (85%)"
+    },
     "更多": {
         "de-DE": "Mehr",
         "en-US": "More",
@@ -4389,12 +5439,26 @@
         "ja-JP": "もっと見る",
         "ko-KR": "더 보기"
     },
+    "更换封面图": {
+        "en-US": "Replace cover image",
+        "fr-FR": "Changer l'image de couverture",
+        "de-DE": "Cover-Bild ersetzen",
+        "ja-JP": "カバー画像を変更",
+        "ko-KR": "커버 이미지 교체"
+    },
     "更新分镜": {
         "de-DE": "Storyboard aktualisieren",
         "en-US": "Update Storyboard",
         "fr-FR": "Mettre à jour le storyboard",
         "ja-JP": "絵コンテを更新",
         "ko-KR": "스토리보드 업데이트"
+    },
+    "最后检查时间：": {
+        "en-US": "Last checked: ",
+        "fr-FR": "Dernière vérification : ",
+        "de-DE": "Zuletzt geprüft: ",
+        "ja-JP": "最終確認日時：",
+        "ko-KR": "마지막 확인 시간: "
     },
     "最多": {
         "de-DE": "Max.",
@@ -4430,6 +5494,55 @@
     "有原文出处": {
         "ko-KR": "원문 출처 있음"
     },
+    "服务端尚未配置 ECOMMERCE_PREMIUM_CHANNEL_ID，高阶出图档位暂不可用。": {
+        "en-US": "ECOMMERCE_PREMIUM_CHANNEL_ID is not configured; premium image tier is unavailable.",
+        "fr-FR": "ECOMMERCE_PREMIUM_CHANNEL_ID non configuré ; niveau premium indisponible.",
+        "de-DE": "ECOMMERCE_PREMIUM_CHANNEL_ID ist nicht konfiguriert; Premium-Stufe nicht verfügbar.",
+        "ja-JP": "ECOMMERCE_PREMIUM_CHANNEL_ID 未設定のため上位生成枠は利用できません。",
+        "ko-KR": "ECOMMERCE_PREMIUM_CHANNEL_ID 미설정으로 프리미엄 등급을 사용할 수 없습니다."
+    },
+    "服务端尚未配置该备用搜索环境变量；若火山搜索已配置则不受影响。": {
+        "en-US": "Backup search env var is not configured; unaffected if Volcengine search is active.",
+        "fr-FR": "Variable de recherche de secours non configurée ; sans impact si Volcengine est actif.",
+        "de-DE": "Backup-Suchvariable nicht konfiguriert; bei aktiver Volcengine-Suche ohne Auswirkung.",
+        "ja-JP": "予備検索の環境変数は未設定です。Volcengine検索が有効なら影響しません。",
+        "ko-KR": "보조 검색 환경 변수가 미설정입니다. Volcengine 검색이 활성화된 경우 영향 없습니다."
+    },
+    "服务端尚未配置该环境变量；若 Brave 也未配置，详情页调研将自动降级至内置行业知识库。": {
+        "en-US": "Not configured; if Brave is also unset, detail-page research falls back to built-in industry knowledge.",
+        "fr-FR": "Non configuré ; si Brave est aussi absent, la recherche bascule vers la base intégrée.",
+        "de-DE": "Nicht konfiguriert; ohne Brave fällt die Recherche auf das integrierte Wissen zurück.",
+        "ja-JP": "未設定です。Braveも未設定の場合、内蔵業界ナレッジへフォールバックします。",
+        "ko-KR": "미설정 상태입니다. Brave도 없으면 내장 업종 지식으로 대체됩니다."
+    },
+    "服务端已检测到有效环境变量配置，可作为备用联网搜索源使用。": {
+        "en-US": "Valid env var detected; ready as a backup web search source.",
+        "fr-FR": "Variable valide détectée ; disponible en recherche de secours.",
+        "de-DE": "Gültige Umgebungsvariable erkannt; als Backup-Suche bereit.",
+        "ja-JP": "有効な環境変数を確認しました。予備Web検索ソースとして利用可能です。",
+        "ko-KR": "유효한 환경 변수가 감지되었습니다. 보조 웹 검색 소스로 사용 가능합니다."
+    },
+    "服务端已检测到有效环境变量配置，详情页 AI 调研将优先启用火山引擎联网搜索。": {
+        "en-US": "Valid env var detected; detail-page AI research will prefer Volcengine web search.",
+        "fr-FR": "Variable valide détectée ; la recherche IA privilégiera Volcengine.",
+        "de-DE": "Gültige Umgebungsvariable erkannt; Detail-Recherche bevorzugt Volcengine.",
+        "ja-JP": "有効な環境変数を確認しました。詳細ページ調査はVolcengine検索を優先します。",
+        "ko-KR": "유효한 환경 변수가 감지되었습니다. 상세페이지 조사는 Volcengine 검색을 우선 사용합니다."
+    },
+    "服务端未检测到可用的商品识别模型绑定，请在下方「阶段模型」中配置。": {
+        "en-US": "No active product recognition model binding detected; configure it in Stage Models below.",
+        "fr-FR": "Aucun modèle d'analyse produit détecté ; configurez-le ci-dessous.",
+        "de-DE": "Kein aktives Produkterkennungsmodell erkannt; unten in den Stufenmodellen konfigurieren.",
+        "ja-JP": "有効な商品認識モデル設定が見つかりません。下の「ステージモデル」で設定してください。",
+        "ko-KR": "유효한 상품 인식 모델 바인딩이 없습니다. 아래 '단계 모델'에서 설정하세요."
+    },
+    "服务端检索：任务 / 项目 / 模型": {
+        "en-US": "Server search: Task / Project / Model",
+        "fr-FR": "Recherche serveur : tâche / projet / modèle",
+        "de-DE": "Serversuche: Aufgabe / Projekt / Modell",
+        "ja-JP": "サーバー検索：タスク / プロジェクト / モデル",
+        "ko-KR": "서버 검색: 작업 / 프로젝트 / 모델"
+    },
     "未命名": {
         "de-DE": "Unbenannt",
         "en-US": "Untitled",
@@ -4464,6 +5577,27 @@
         "fr-FR": "Plan correspondant introuvable",
         "ja-JP": "該当するプランが見つかりません",
         "ko-KR": "해당 플랜을 찾을 수 없습니다"
+    },
+    "未指定默认模型": {
+        "en-US": "No default model set",
+        "fr-FR": "Aucun modèle par défaut",
+        "de-DE": "Kein Standardmodell gesetzt",
+        "ja-JP": "デフォルトモデル未指定",
+        "ko-KR": "기본 모델 미지정"
+    },
+    "未识别的样片预设，已使用默认详情页方案": {
+        "en-US": "Unknown sample preset; using default detail-page plan",
+        "fr-FR": "Préréglage inconnu ; plan par défaut utilisé",
+        "de-DE": "Unbekanntes Preset; Standardplan verwendet",
+        "ja-JP": "未認識のプリセットのため標準詳細ページ案を使用しました",
+        "ko-KR": "알 수 없는 프리셋이어서 기본 상세페이지 구성을 사용했습니다"
+    },
+    "未配置联网搜索": {
+        "en-US": "Web search not configured",
+        "fr-FR": "Recherche web non configurée",
+        "de-DE": "Websuche nicht konfiguriert",
+        "ja-JP": "Web検索未設定",
+        "ko-KR": "웹 검색 미설정"
     },
     "本次任务费用待确认。重试原任务会继续使用画布任务中的提示词和引用，不会同步本次分镜修改；提交前会再次确认费用。": {
         "de-DE": "Auftragskosten noch zu bestätigen. Ein erneuter Versuch nutzt Prompt und Referenzen des ursprünglichen Canvas-Jobs ohne neue Storyboard-Änderungen; Kosten werden vor dem Absenden erneut bestätigt.",
@@ -4507,6 +5641,13 @@
         "ja-JP": "件",
         "ko-KR": "개"
     },
+    "条目名称 / ID": {
+        "en-US": "Item Name / ID",
+        "fr-FR": "Nom / ID",
+        "de-DE": "Eintragsname / ID",
+        "ja-JP": "項目名 / ID",
+        "ko-KR": "항목 이름 / ID"
+    },
     "松开即可添加商品图": {
         "de-DE": "Loslassen, um Produktbilder hinzuzufügen",
         "en-US": "Drop to add product images",
@@ -4527,6 +5668,13 @@
         "fr-FR": "Fond blanc minimaliste",
         "ja-JP": "ミニマル白背景",
         "ko-KR": "미니멀 화이트 배경"
+    },
+    "柔白描边（85%）": {
+        "en-US": "Soft white stroke (85%)",
+        "fr-FR": "Contour blanc doux (85%)",
+        "de-DE": "Weiche weiße Kontur (85%)",
+        "ja-JP": "ソフト白縁取り（85%）",
+        "ko-KR": "부드러운 흰색 테두리 (85%)"
     },
     "查看": {
         "de-DE": "Ansehen",
@@ -4579,6 +5727,13 @@
     "核对并继续": {
         "ko-KR": "확인 후 계속"
     },
+    "核验并锁定文案": {
+        "en-US": "Verify and lock copy",
+        "fr-FR": "Vérifier et verrouiller le texte",
+        "de-DE": "Text prüfen und sperren",
+        "ja-JP": "コピーを確認してロック",
+        "ko-KR": "카피 확인 및 잠금"
+    },
     "框选": {
         "ko-KR": "영역 선택"
     },
@@ -4598,6 +5753,13 @@
     },
     "检查更新": {
         "ko-KR": "업데이트 확인"
+    },
+    "检测到已不在视频逻辑模型目录中的历史 ID": {
+        "en-US": "Legacy IDs no longer in the video logical model catalog",
+        "fr-FR": "Anciens ID absents du catalogue vidéo",
+        "de-DE": "Alte IDs fehlen im Videomodell-Katalog",
+        "ja-JP": "動画論理モデルカタログにない旧IDを検出しました",
+        "ko-KR": "영상 논리 모델 목록에 없는 이전 ID가 감지됨"
     },
     "模型": {
         "de-DE": "Modell",
@@ -4661,6 +5823,13 @@
         "fr-FR": "Enregistrement du prompt…",
         "ja-JP": "プロンプトを保存中…",
         "ko-KR": "프롬프트 저장 중…"
+    },
+    "正在加载任务详情、分段、事件与账单…": {
+        "en-US": "Loading task details, segments, events, and billing...",
+        "fr-FR": "Chargement des détails, segments, événements et factures...",
+        "de-DE": "Lade Aufgabendetails, Segmente, Ereignisse und Buchungen...",
+        "ja-JP": "タスク詳細・セグメント・イベント・請求を読み込み中…",
+        "ko-KR": "작업 상세, 세그먼트, 이벤트, 결제 불러오는 중…"
     },
     "正在加载助手形象": {
         "de-DE": "Assistenten-Avatar wird geladen",
@@ -4752,6 +5921,13 @@
         "ja-JP": "ビジュアルプランを生成中...",
         "ko-KR": "비주얼 플랜 생성 중..."
     },
+    "正在重试…": {
+        "en-US": "Retrying...",
+        "fr-FR": "Nouvelle tentative...",
+        "de-DE": "Erneuter Versuch...",
+        "ja-JP": "再試行中…",
+        "ko-KR": "재시도 중…"
+    },
     "正在预览 V": {
         "ko-KR": "미리보기 중 V"
     },
@@ -4774,6 +5950,13 @@
     },
     "歧义未分配": {
         "ko-KR": "모호성 미할당"
+    },
+    "段号": {
+        "en-US": "Segment",
+        "fr-FR": "Segment",
+        "de-DE": "Segment",
+        "ja-JP": "セグメント",
+        "ko-KR": "세그먼트"
     },
     "段提示词": {
         "en-US": "Segment Prompt",
@@ -4830,6 +6013,13 @@
     "注册赠送": {
         "ko-KR": "가입 혜택"
     },
+    "活力橙边（85%）": {
+        "en-US": "Vibrant orange stroke (85%)",
+        "fr-FR": "Contour orange vif (85%)",
+        "de-DE": "Kräftige orange Kontur (85%)",
+        "ja-JP": "ビビッドオレンジ縁取り（85%）",
+        "ko-KR": "선명한 주황 테두리 (85%)"
+    },
     "海岸度假": {
         "de-DE": "Küstenurlaub",
         "en-US": "Coastal Vacation",
@@ -4843,6 +6033,20 @@
         "fr-FR": "Taobao",
         "ja-JP": "タオバオ",
         "ko-KR": "타오바오"
+    },
+    "淘宝 / 抖音移动标准": {
+        "en-US": "Taobao / Douyin Mobile Standard",
+        "fr-FR": "Standard mobile Taobao / Douyin",
+        "de-DE": "Taobao-/Douyin-Mobilstandard",
+        "ja-JP": "Taobao / Douyin モバイル標準",
+        "ko-KR": "타오바오 / 도우인 모바일 표준"
+    },
+    "深黑描边（85%）": {
+        "en-US": "Deep black stroke (85%)",
+        "fr-FR": "Contour noir profond (85%)",
+        "de-DE": "Tiefschwarze Kontur (85%)",
+        "ja-JP": "ディープブラック縁取り（85%）",
+        "ko-KR": "진한 검정 테두리 (85%)"
     },
     "添加": {
         "de-DE": "Hinzufügen",
@@ -4970,12 +6174,26 @@
         "ja-JP": "絵コンテをクリア",
         "ko-KR": "스토리보드 지우기"
     },
+    "清除示例封面图": {
+        "en-US": "Clear sample cover",
+        "fr-FR": "Effacer la couverture",
+        "de-DE": "Beispiel-Cover entfernen",
+        "ja-JP": "サンプルカバーを削除",
+        "ko-KR": "예시 커버 지우기"
+    },
     "清除筛选，继续查看完整分镜。": {
         "en-US": "Clear filters to view the complete storyboard.",
         "fr-FR": "Effacez les filtres pour afficher le storyboard complet.",
         "de-DE": "Filter zurücksetzen, um das vollständige Storyboard anzuzeigen.",
         "ja-JP": "フィルターをクリアして絵コンテ全体を表示します。",
         "ko-KR": "필터를 초기화하여 전체 스토리보드를 확인하세요."
+    },
+    "渲染进度": {
+        "en-US": "Render Progress",
+        "fr-FR": "Progression du rendu",
+        "de-DE": "Render-Fortschritt",
+        "ja-JP": "レンダリング進捗",
+        "ko-KR": "렌더링 진행률"
     },
     "源码": {
         "ko-KR": "소스 코드"
@@ -5034,12 +6252,26 @@
         "ja-JP": "フレーズをクリックすると説明に挿入され、そのまま編集できます",
         "ko-KR": "문구를 클릭하면 설명에 입력되며 자유롭게 수정할 수 있습니다"
     },
+    "爆款视频复刻": {
+        "en-US": "Viral Video Replication",
+        "fr-FR": "Réplication vidéo virale",
+        "de-DE": "Viral-Video-Replikation",
+        "ja-JP": "バズ動画再現",
+        "ko-KR": "인기 영상 복제"
+    },
     "爱库存": {
         "de-DE": "Aikucun",
         "en-US": "Aikucun",
         "fr-FR": "Aikucun",
         "ja-JP": "Aikucun",
         "ko-KR": "아이쿠춘"
+    },
+    "状态 / 计费": {
+        "en-US": "Status / Billing",
+        "fr-FR": "Statut / Facturation",
+        "de-DE": "Status / Abrechnung",
+        "ja-JP": "状態 / 課金",
+        "ko-KR": "상태 / 과금"
     },
     "现代家居": {
         "de-DE": "Modernes Wohnen",
@@ -5194,12 +6426,40 @@
     "用途": {
         "ko-KR": "용도"
     },
+    "由电商隔离调度器与全局运行策略统一控制": {
+        "en-US": "Managed centrally by the isolated commerce scheduler and global runtime policy",
+        "fr-FR": "Géré par l'ordonnanceur e-commerce isolé et la politique d'exécution globale",
+        "de-DE": "Zentral gesteuert durch den isolierten Commerce-Scheduler und die globale Laufzeitrichtlinie",
+        "ja-JP": "分離されたECスケジューラーとグローバル実行ポリシーで統合制御されます",
+        "ko-KR": "격리된 커머스 스케줄러와 전역 실행 정책으로 통합 제어됩니다"
+    },
     "电商": {
         "de-DE": "E-Commerce",
         "en-US": "E-commerce",
         "fr-FR": "E-commerce",
         "ja-JP": "EC",
         "ko-KR": "이커머스"
+    },
+    "电商 Agent 中枢": {
+        "en-US": "E-commerce Agent Hub",
+        "fr-FR": "Hub Agent E-commerce",
+        "de-DE": "E-Commerce-Agenten-Hub",
+        "ja-JP": "EC Agentハブ",
+        "ko-KR": "이커머스 에이전트 허브"
+    },
+    "电商 Agent 已开放": {
+        "en-US": "E-commerce Agent enabled",
+        "fr-FR": "Agent E-commerce activé",
+        "de-DE": "E-Commerce-Agent aktiviert",
+        "ja-JP": "EC Agent公開済み",
+        "ko-KR": "이커머스 에이전트 활성화됨"
+    },
+    "电商 Agent 模型配置": {
+        "en-US": "E-commerce Agent Model Config",
+        "fr-FR": "Configuration des modèles Agent E-commerce",
+        "de-DE": "E-Commerce-Agent-Modellkonfiguration",
+        "ja-JP": "EC Agentモデル設定",
+        "ko-KR": "이커머스 에이전트 모델 설정"
     },
     "电商 Agent 模型配置读取失败，请刷新页面": {
         "de-DE": "Die Modelleinstellungen des E-Commerce-Agenten konnten nicht geladen werden. Aktualisieren Sie die Seite.",
@@ -5236,6 +6496,20 @@
         "ja-JP": "EC Agent ステージ別モデル",
         "ko-KR": "이커머스 Agent 단계별 모델"
     },
+    "电商与营销": {
+        "en-US": "E-commerce & Marketing",
+        "fr-FR": "E-commerce et marketing",
+        "de-DE": "E-Commerce & Marketing",
+        "ja-JP": "EC・マーケティング",
+        "ko-KR": "이커머스 및 마케팅"
+    },
+    "电商与营销能力": {
+        "en-US": "E-commerce & Marketing Capabilities",
+        "fr-FR": "Capacités e-commerce et marketing",
+        "de-DE": "E-Commerce- & Marketing-Funktionen",
+        "ja-JP": "EC・マーケティング機能",
+        "ko-KR": "이커머스 및 마케팅 기능"
+    },
     "电商主图": {
         "de-DE": "E-Commerce-Hauptbild",
         "en-US": "E-commerce Main Image",
@@ -5256,6 +6530,20 @@
         "fr-FR": "Produits e-commerce, mise en page d’affiche",
         "ja-JP": "EC 商品・ポスターレイアウト",
         "ko-KR": "이커머스 상품, 포스터 레이아웃"
+    },
+    "电商作品库 & 抖音直发包装": {
+        "en-US": "E-commerce Library & Douyin Publish Package",
+        "fr-FR": "Bibliothèque e-commerce et package Douyin",
+        "de-DE": "E-Commerce-Bibliothek & Douyin-Paket",
+        "ja-JP": "EC作品ライブラリ & Douyin投稿用パッケージ",
+        "ko-KR": "이커머스 라이브러리 & 도우인 발행 패키지"
+    },
+    "电商作品库 · 7 类来源聚合": {
+        "en-US": "E-commerce Library · 7 Sources",
+        "fr-FR": "Bibliothèque e-commerce · 7 sources",
+        "de-DE": "E-Commerce-Bibliothek · 7 Quellen",
+        "ja-JP": "EC作品ライブラリ・7種ソース集約",
+        "ko-KR": "이커머스 라이브러리 · 7종 소스 통합"
     },
     "电商创作暂未开放。历史方案和作品仍可查看与下载。": {
         "de-DE": "Die E-Commerce-Erstellung ist noch nicht freigeschaltet. Frühere Pläne und Werke bleiben ansehbar und herunterladbar.",
@@ -5278,12 +6566,26 @@
         "ja-JP": "EC 制作パネル",
         "ko-KR": "이커머스 제작 패널"
     },
+    "电商剪辑成片": {
+        "en-US": "E-commerce Video Clipping",
+        "fr-FR": "Montage vidéo e-commerce",
+        "de-DE": "E-Commerce-Videoschnitt",
+        "ja-JP": "EC動画クリップ編集",
+        "ko-KR": "이커머스 영상 클립 편집"
+    },
     "电商副图": {
         "de-DE": "E-Commerce-Nebenbild",
         "en-US": "E-commerce Secondary Image",
         "fr-FR": "Image secondaire e-commerce",
         "ja-JP": "ECサブ画像",
         "ko-KR": "이커머스 보조 이미지"
+    },
+    "电商功能开关": {
+        "en-US": "E-commerce Feature Switches",
+        "fr-FR": "Options e-commerce",
+        "de-DE": "E-Commerce-Funktionsschalter",
+        "ja-JP": "EC機能スイッチ",
+        "ko-KR": "이커머스 기능 스위치"
     },
     "电商商拍": {
         "en-US": "E-Commerce Photography",
@@ -5306,12 +6608,47 @@
         "ja-JP": "ECスタジオ",
         "ko-KR": "이커머스 스튜디오"
     },
+    "电商工作流": {
+        "en-US": "E-commerce Workflows",
+        "fr-FR": "Workflows e-commerce",
+        "de-DE": "E-Commerce-Workflows",
+        "ja-JP": "ECワークフロー",
+        "ko-KR": "이커머스 워크플로"
+    },
+    "电商工作流审核": {
+        "en-US": "E-commerce Workflow Review",
+        "fr-FR": "Revue des workflows e-commerce",
+        "de-DE": "E-Commerce-Workflow-Prüfung",
+        "ja-JP": "ECワークフロー審査",
+        "ko-KR": "이커머스 워크플로 심사"
+    },
+    "电商带货剧本": {
+        "en-US": "E-commerce Video Scripts",
+        "fr-FR": "Scripts vidéo e-commerce",
+        "de-DE": "E-Commerce-Videoskripte",
+        "ja-JP": "EC動画スクリプト",
+        "ko-KR": "이커머스 영상 대본"
+    },
+    "电商带货剧本工作室": {
+        "en-US": "E-commerce Video Script Studio",
+        "fr-FR": "Studio de scripts vidéo e-commerce",
+        "de-DE": "E-Commerce-Videoskript-Studio",
+        "ja-JP": "EC動画スクリプトスタジオ",
+        "ko-KR": "이커머스 영상 대본 스튜디오"
+    },
     "电商平台": {
         "en-US": "E-Commerce Platform",
         "fr-FR": "Plateforme e-commerce",
         "de-DE": "E-Commerce-Plattform",
         "ja-JP": "ECプラットフォーム",
         "ko-KR": "이커머스 플랫폼"
+    },
+    "电商批次调度 · 单批最多": {
+        "en-US": "E-commerce Batch Scheduler · Max per batch",
+        "fr-FR": "Planificateur de lots e-commerce · Max par lot",
+        "de-DE": "E-Commerce-Batch-Planer · Max. pro Stapel",
+        "ja-JP": "ECバッチスケジューラー・1バッチ最大",
+        "ko-KR": "이커머스 배치 스케줄러 · 배치당 최대"
     },
     "电商模特换装": {
         "de-DE": "E-Commerce-Virtuelle Anprobe",
@@ -5326,6 +6663,13 @@
         "fr-FR": "Affiche promotionnelle e-commerce",
         "ja-JP": "ECキャンペーンポスター",
         "ko-KR": "이커머스 프로모션 포스터"
+    },
+    "电商生图与精细换装": {
+        "en-US": "E-commerce Imaging & Try-On",
+        "fr-FR": "Visuels e-commerce et essayage fin",
+        "de-DE": "E-Commerce-Bilder & Anprobe",
+        "ja-JP": "EC画像生成・高精度着せ替え",
+        "ko-KR": "이커머스 이미지 생성 및 정밀 피팅"
     },
     "电商素材": {
         "de-DE": "E-Commerce-Assets",
@@ -5355,12 +6699,40 @@
         "ja-JP": "ECビジュアル",
         "ko-KR": "이커머스 비주얼"
     },
+    "电商视觉工作台 · 5 大商业模式": {
+        "en-US": "E-commerce Visual Studio · 5 Modes",
+        "fr-FR": "Studio visuel e-commerce · 5 modes",
+        "de-DE": "E-Commerce-Visual-Studio · 5 Modi",
+        "ja-JP": "ECビジュアルスタジオ・5つの商用モード",
+        "ko-KR": "이커머스 비주얼 스튜디오 · 5대 상업 모드"
+    },
+    "电商视频复刻": {
+        "en-US": "E-commerce Video Replication",
+        "fr-FR": "Réplication vidéo e-commerce",
+        "de-DE": "E-Commerce-Videoreplikation",
+        "ja-JP": "EC動画リプリケーション",
+        "ko-KR": "이커머스 영상 복제"
+    },
+    "电商视频工作室": {
+        "en-US": "E-commerce Video Studio",
+        "fr-FR": "Studio vidéo e-commerce",
+        "de-DE": "E-Commerce-Videostudio",
+        "ja-JP": "EC動画スタジオ",
+        "ko-KR": "이커머스 영상 스튜디오"
+    },
     "电商详情页": {
         "de-DE": "E-Commerce-Detailseite",
         "en-US": "E-commerce Detail Page",
         "fr-FR": "Page produit E-commerce",
         "ja-JP": "EC商品詳細ページ",
         "ko-KR": "이커머스 상세페이지"
+    },
+    "电商通用知识与技能": {
+        "en-US": "Shared E-commerce Knowledge & Skills",
+        "fr-FR": "Connaissances et compétences e-commerce",
+        "de-DE": "Gemeinsames E-Commerce-Wissen & Skills",
+        "ja-JP": "EC共通ナレッジ・スキル",
+        "ko-KR": "이커머스 공통 지식 및 스킬"
     },
     "电商页按下面的顺序调用模型，所有用户共用，前台不展示也不能更改。": {
         "de-DE": "Die E-Commerce-Seite ruft Modelle in der folgenden Reihenfolge auf; für alle Nutzer gemeinsam, im Frontend ausgeblendet und nicht änderbar.",
@@ -5449,6 +6821,27 @@
         "ja-JP": "空欄でプロンプトから生成、または利用可能なボイス ID を入力",
         "ko-KR": "비워 두면 프롬프트로 생성하거나 사용 가능한 음색 ID를 입력하세요"
     },
+    "留空时使用内置默认参考视频分析提示词。可在此补充行业禁用词、分镜输出偏好或电商合规约束。": {
+        "en-US": "Leave blank to use the built-in reference video analysis prompt. Add banned industry terms, storyboard preferences, or e-commerce compliance rules here.",
+        "fr-FR": "Laissez vide pour utiliser le prompt d'analyse vidéo par défaut. Ajoutez ici termes interdits, préférences de découpage ou règles de conformité e-commerce.",
+        "de-DE": "Leer lassen für den integrierten Standard-Analyse-Prompt. Ergänzen Sie hier Sperrwörter, Storyboard-Präferenzen oder E-Commerce-Compliance-Regeln.",
+        "ja-JP": "空欄の場合は内蔵デフォルトの参考動画分析プロンプトを使用します。業界禁止語、絵コンテ出力方針、ECコンプライアンス制約を追記できます。",
+        "ko-KR": "비워 두면 내장 기본 참고 영상 분석 프롬프트를 사용합니다. 업종 금지어, 스토리보드 선호 또는 이커머스 컴플라이언스 규칙을 추가할 수 있습니다."
+    },
+    "留空时回退至电商 Agent 视觉模型": {
+        "en-US": "Defaults to the E-commerce Agent vision model if empty",
+        "fr-FR": "Utilise le modèle vision de l'Agent e-commerce si vide",
+        "de-DE": "Fällt leer auf das E-Commerce-Agent-Visionmodell zurück",
+        "ja-JP": "空欄時はEC Agentのビジョンモデルを使用",
+        "ko-KR": "비워 두면 이커머스 에이전트 비전 모델 사용"
+    },
+    "留空时回退至系统默认文本模型": {
+        "en-US": "Defaults to the system text model if empty",
+        "fr-FR": "Utilise le modèle texte système si vide",
+        "de-DE": "Fällt leer auf das Standard-Textmodell zurück",
+        "ja-JP": "空欄時はシステム既定テキストモデルを使用",
+        "ko-KR": "비워 두면 시스템 기본 텍스트 모델 사용"
+    },
     "留空清除备注": {
         "ko-KR": "비워두면 메모 삭제"
     },
@@ -5475,6 +6868,13 @@
     },
     "的": {
         "ko-KR": "의"
+    },
+    "目标电商平台": {
+        "en-US": "Target E-commerce Platform",
+        "fr-FR": "Plateforme e-commerce cible",
+        "de-DE": "Ziel-E-Commerce-Plattform",
+        "ja-JP": "対象ECプラットフォーム",
+        "ko-KR": "대상 이커머스 플랫폼"
     },
     "真实生活场景": {
         "de-DE": "Echte Alltagsszene",
@@ -5630,6 +7030,13 @@
         "ja-JP": "絵コンテ生成を確認",
         "ko-KR": "스토리보드 생성 확인"
     },
+    "确认还原内置默认内容": {
+        "en-US": "Confirm Restore to Default",
+        "fr-FR": "Confirmer la restauration",
+        "de-DE": "Wiederherstellung bestätigen",
+        "ja-JP": "内蔵デフォルトへ戻す確認",
+        "ko-KR": "내장 기본값 복원 확인"
+    },
     "磨砂玻璃": {
         "de-DE": "Milchglas",
         "en-US": "Frosted Glass",
@@ -5643,6 +7050,13 @@
         "fr-FR": "Exemple",
         "ja-JP": "例",
         "ko-KR": "예시"
+    },
+    "示例封面图": {
+        "en-US": "Sample cover image",
+        "fr-FR": "Image d'exemple",
+        "de-DE": "Beispiel-Cover",
+        "ja-JP": "サンプルカバー画像",
+        "ko-KR": "예시 커버 이미지"
     },
     "社交电商推广图": {
         "de-DE": "Social-Commerce-Werbebild",
@@ -5671,6 +7085,13 @@
         "fr-FR": "s",
         "ja-JP": "秒",
         "ko-KR": "초"
+    },
+    "积分 · 并发上限": {
+        "en-US": " credits · Concurrency cap ",
+        "fr-FR": " crédits · Concurrence max ",
+        "de-DE": " Credits · Limit ",
+        "ja-JP": " クレジット・同時実行上限 ",
+        "ko-KR": " 크레딧 · 동시 실행 한도 "
     },
     "积分/": {
         "en-US": "Credits/",
@@ -5731,6 +7152,13 @@
         "ja-JP": "空の絵コンテ",
         "ko-KR": "빈 스토리보드"
     },
+    "立即重试": {
+        "en-US": "Retry Now",
+        "fr-FR": "Réessayer",
+        "de-DE": "Jetzt wiederholen",
+        "ja-JP": "今すぐ再試行",
+        "ko-KR": "지금 재시도"
+    },
     "第 1 集样片：剧本、段提示词与段视频": {
         "en-US": "Episode 1 Sample: Script, Segment Prompts & Segment Videos",
         "fr-FR": "Aperçu Épisode 1 : Scénario, prompts et vidéos de segment",
@@ -5762,12 +7190,26 @@
         "ja-JP": "絵コンテを絞り込む",
         "ko-KR": "스토리보드 필터"
     },
+    "筛选复刻/分析/成片任务与核对异常账单": {
+        "en-US": "Filter runs/analyses/renders & review billing",
+        "fr-FR": "Filtrer tâches et vérifier factures",
+        "de-DE": "Aufgaben filtern & Buchungen prüfen",
+        "ja-JP": "タスク絞り込みと異常請求確認",
+        "ko-KR": "작업 필터링 및 이상 결제 확인"
+    },
     "简体中文": {
         "de-DE": "Vereinfachtes Chinesisch",
         "en-US": "Simplified Chinese",
         "fr-FR": "Chinois simplifié",
         "ja-JP": "簡体字中国語",
         "ko-KR": "중국어 간체"
+    },
+    "管理姿势参考图与电商换装服装库。代码仓库不带图片素材：站长导入元数据或上传单图后，图片保存在本站数据目录。": {
+        "en-US": "Manage pose reference images and the e-commerce try-on wardrobe. No image assets ship in the repo; after importing metadata or uploading images, files are stored in this site's data directory.",
+        "fr-FR": "Gérez les images de pose et la garde-robe d'essayage e-commerce. Aucune image n'est incluse dans le dépôt ; les fichiers sont stockés dans le répertoire de données du site.",
+        "de-DE": "Verwalten Sie Posenreferenzen und die E-Commerce-Anprobegarderobe. Das Repository enthält keine Bilder; Dateien werden im Datenverzeichnis gespeichert.",
+        "ja-JP": "ポーズ参考画像とEC着せ替え衣装ライブラリを管理します。リポジトリに画像は同梱されず、メタデータ取り込みやアップロード後に本サイトのデータディレクトリへ保存されます。",
+        "ko-KR": "포즈 참고 이미지와 이커머스 피팅 의류 라이브러리를 관리합니다. 저장소에는 이미지가 없으며 메타데이터 가져오기 또는 업로드 후 사이트 데이터 디렉터리에 저장됩니다."
     },
     "管理系统支付适配器、充值商品、支付订单与 T+1 对账": {
         "de-DE": "Zahlungsadapter, Aufladepakete, Zahlungsaufträge und T+1-Abgleich verwalten",
@@ -5821,12 +7263,26 @@
         "ja-JP": "繁体字中国語",
         "ko-KR": "중국어 번체"
     },
+    "纯白描边": {
+        "en-US": "Solid white stroke",
+        "fr-FR": "Contour blanc uni",
+        "de-DE": "Weiße Kontur",
+        "ja-JP": "純白縁取り",
+        "ko-KR": "순백 테두리"
+    },
     "纯白背景、轮廓与颜色准确，不加文字，适合平台主图。": {
         "en-US": "Pure white background with accurate silhouette and color, no text—ideal for marketplace hero images.",
         "fr-FR": "Fond blanc pur, silhouette et couleurs fidèles, sans texte — idéal pour les images principales de marketplace.",
         "de-DE": "Reinweißer Hintergrund mit präzisen Konturen und Farben, ohne Text – ideal für Marktplatz-Hauptbilder.",
         "ja-JP": "純白背景で輪郭と色を正確に再現、文字入れなし。プラットフォームのメイン画像に最適です。",
         "ko-KR": "순백색 배경에 정확한 윤곽과 색상, 텍스트 없음 — 플랫폼 메인 이미지에 적합합니다."
+    },
+    "纯黑描边": {
+        "en-US": "Solid black stroke",
+        "fr-FR": "Contour noir uni",
+        "de-DE": "Schwarze Kontur",
+        "ja-JP": "純黒縁取り",
+        "ko-KR": "순흑 테두리"
     },
     "纸张拼贴": {
         "de-DE": "Papiercollage",
@@ -5848,6 +7304,55 @@
         "fr-FR": "Macro détaillé",
         "ja-JP": "ディテールマクロ",
         "ko-KR": "디테일 매크로"
+    },
+    "终止回执：已终止": {
+        "en-US": "Receipt: terminated ",
+        "fr-FR": "Reçu : arrêtés ",
+        "de-DE": "Beleg: beendet ",
+        "ja-JP": "終了結果：停止 ",
+        "ko-KR": "종료 영수증: 종료 "
+    },
+    "终止回执：待确认": {
+        "en-US": "Receipt: pending ",
+        "fr-FR": "Reçu : en attente ",
+        "de-DE": "Beleg: ausstehend ",
+        "ja-JP": "終了結果：確認待ち ",
+        "ko-KR": "종료 영수증: 대기 "
+    },
+    "终止回执：成功": {
+        "en-US": "Receipt: succeeded ",
+        "fr-FR": "Reçu : réussis ",
+        "de-DE": "Beleg: erfolgreich ",
+        "ja-JP": "終了結果：成功 ",
+        "ko-KR": "종료 영수증: 성공 "
+    },
+    "终止失败": {
+        "en-US": "Cancel Failed",
+        "fr-FR": "Échec d'arrêt",
+        "de-DE": "Abbruch fehlgeschlagen",
+        "ja-JP": "終了失敗",
+        "ko-KR": "종료 실패"
+    },
+    "终止等待中": {
+        "en-US": "Cancel Pending",
+        "fr-FR": "Arrêt en attente",
+        "de-DE": "Abbruch ausstehend",
+        "ja-JP": "終了待機中",
+        "ko-KR": "종료 대기 중"
+    },
+    "绑定分析/剧本/TTS/克隆模型与默认音色": {
+        "en-US": "Bind analysis/script/TTS/clone models & voice",
+        "fr-FR": "Associer modèles analyse/script/TTS/voix",
+        "de-DE": "Analyse-/Skript-/TTS-/Klon-Modelle & Stimme",
+        "ja-JP": "分析・スクリプト・TTS・クローンモデルと音声設定",
+        "ko-KR": "분석/대본/TTS/복제 모델 및 기본 음성"
+    },
+    "绑定参考视频多模态分析与带货剧本生成使用的逻辑模型，并维护系统级分析提示词覆盖。": {
+        "en-US": "Bind logical models for multimodal reference analysis and commerce scripts, and override the system analysis prompt.",
+        "fr-FR": "Associez les modèles logiques d'analyse et de script et personnalisez le prompt système.",
+        "de-DE": "Verbinden Sie Logikmodelle für Analyse und Skripte und passen Sie den System-Prompt an.",
+        "ja-JP": "参考動画マルチモーダル分析と販売スクリプトの論理モデルを紐付け、システム分析プロンプトを上書きします。",
+        "ko-KR": "참고 영상 멀티모달 분석 및 대본 논리 모델을 바인딩하고 시스템 분석 프롬프트를 관리합니다."
     },
     "结合提示词与参考素材，生成动态视频": {
         "en-US": "Generate dynamic videos using prompts and reference assets",
@@ -5876,6 +7381,13 @@
         "fr-FR": "Mannequin uniforme",
         "ja-JP": "統一モデル",
         "ko-KR": "통일 모델"
+    },
+    "统一管理商拍主图、详情页、批量生图批次、封面、复刻视频与抖音成片；支持转存资产库、引用保护删除、一键发营销台及 9:16 抖音直发包装。": {
+        "en-US": "Centrally manage product photos, detail pages, batch runs, covers, replicated videos, and Douyin renders; supports asset saving, reference-safe deletion, one-click marketing publish, and 9:16 Douyin packaging.",
+        "fr-FR": "Gérez photos produit, pages détail, lots, couvertures, vidéos répliquées et rendus Douyin avec sauvegarde, suppression protégée, publication marketing et packaging Douyin 9:16.",
+        "de-DE": "Verwalten Sie Produktfotos, Detailseiten, Batches, Cover, replizierte Videos und Douyin-Clips samt Asset-Speicherung, referenzgeschütztem Löschen, Marketing-Versand und 9:16-Douyin-Paket.",
+        "ja-JP": "商品画像・詳細ページ・バッチ・カバー・再現動画・Douyin完成動画を一元管理。素材保存、参照保護削除、マーケティング送信、9:16 Douyin投稿用パッケージに対応します。",
+        "ko-KR": "상품 사진, 상세페이지, 배치 작업, 커버, 복제 영상, 도우인 완성본을 통합 관리하며 에셋 저장, 참조 보호 삭제, 마케팅 전송, 9:16 도우인 패키징을 지원합니다."
     },
     "编排提示词失败": {
         "en-US": "Failed to compose prompts",
@@ -5926,6 +7438,20 @@
         "ja-JP": "エディトリアル誌",
         "ko-KR": "에디토리얼 매거진"
     },
+    "编辑覆盖": {
+        "en-US": "Edit Override",
+        "fr-FR": "Modifier la surcharge",
+        "de-DE": "Überschreibung bearbeiten",
+        "ja-JP": "上書き編集",
+        "ko-KR": "덮어쓰기 편집"
+    },
+    "编辑覆盖内容 ·": {
+        "en-US": "Edit Override ·",
+        "fr-FR": "Modifier surcharge ·",
+        "de-DE": "Überschreibung bearbeiten ·",
+        "ja-JP": "上書き内容を編集・",
+        "ko-KR": "덮어쓰기 편집 ·"
+    },
     "编辑项目": {
         "de-DE": "Projekt bearbeiten",
         "en-US": "Edit Project",
@@ -5939,6 +7465,13 @@
         "fr-FR": "Vue grille",
         "ja-JP": "グリッド表示",
         "ko-KR": "그리드 보기"
+    },
+    "联网搜索与依赖就绪探测": {
+        "en-US": "Web Search & Readiness Probe",
+        "fr-FR": "Recherche web et sonde",
+        "de-DE": "Websuche & Bereitschaftsprüfung",
+        "ja-JP": "Web検索・依存状態チェック",
+        "ko-KR": "웹 검색 및 준비 상태 탐지"
     },
     "背景": {
         "de-DE": "Hintergrund",
@@ -6044,6 +7577,13 @@
         "ja-JP": "動画プロンプト要約",
         "ko-KR": "영상 프롬프트 요약"
     },
+    "视频逻辑模型": {
+        "en-US": "Video Logical Model",
+        "fr-FR": "Modèle logique vidéo",
+        "de-DE": "Logisches Videomodell",
+        "ja-JP": "動画論理モデル",
+        "ko-KR": "영상 논리 모델"
+    },
     "解析章节": {
         "de-DE": "Kapitel analysieren",
         "en-US": "Parse Chapters",
@@ -6067,6 +7607,13 @@
         "fr-FR": "Définir comme image principale",
         "ja-JP": "メイン画像に設定",
         "ko-KR": "메인 이미지로 설정"
+    },
+    "设为默认": {
+        "en-US": "Set Default",
+        "fr-FR": "Définir par défaut",
+        "de-DE": "Als Standard",
+        "ja-JP": "既定に設定",
+        "ko-KR": "기본값 설정"
     },
     "设定已变化，请按最新内容重新编排提示词": {
         "en-US": "Settings have changed; please re-compose prompts based on the latest content",
@@ -6113,6 +7660,13 @@
         "ja-JP": "このツールを生成ノードに適用する際に使用されるプロンプト",
         "ko-KR": "이 도구를 생성 노드에 적용할 때 사용하는 프롬프트"
     },
+    "详情 ·": {
+        "en-US": "Details ·",
+        "fr-FR": "Détails ·",
+        "de-DE": "Details ·",
+        "ja-JP": "詳細・",
+        "ko-KR": "상세 ·"
+    },
     "详情图": {
         "de-DE": "Detailbilder",
         "en-US": "Detail Images",
@@ -6120,12 +7674,26 @@
         "ja-JP": "詳細ページ画像",
         "ko-KR": "상세페이지 이미지"
     },
+    "语音转写范围": {
+        "en-US": "Transcription Scope",
+        "fr-FR": "Portée de transcription",
+        "de-DE": "Transkriptionsbereich",
+        "ja-JP": "音声文字起こし範囲",
+        "ko-KR": "음성 전사 범위"
+    },
     "请先修改提示词，再重试这个镜头": {
         "de-DE": "Bearbeiten Sie zuerst den Prompt und versuchen Sie diese Einstellung erneut",
         "en-US": "Edit the prompt first, then retry this shot",
         "fr-FR": "Modifiez d’abord le prompt, puis réessayez ce plan",
         "ja-JP": "先にプロンプトを修正してから、このカットを再試行してください",
         "ko-KR": "먼저 프롬프트를 수정한 뒤 이 샷을 다시 시도하세요"
+    },
+    "请先在「前台模型」中创建并启用 capability=video 的逻辑模型。": {
+        "en-US": "Create and enable a capability=video logical model in Public Models first.",
+        "fr-FR": "Créez et activez d'abord un modèle logique capability=video.",
+        "de-DE": "Erstellen und aktivieren Sie zuerst ein logisches Modell mit capability=video.",
+        "ja-JP": "先に「公開モデル」で capability=video の論理モデルを作成・有効化してください。",
+        "ko-KR": "먼저 '공개 모델'에서 capability=video 논리 모델을 생성하고 활성화하세요."
     },
     "请先在镜头内容中补充画面或图片提示词。": {
         "en-US": "Please add visual or image prompts to the shot content first.",
@@ -6140,6 +7708,20 @@
         "de-DE": "Bitte prüfen Sie die ausstehenden Produktdaten sowie den Prompt jedes Bildes",
         "ja-JP": "確認待ちの商品情報と各画像のプロンプトを確認してください",
         "ko-KR": "확인 대기 중인 상품 정보를 검토하고 각 이미지의 프롬프트를 확인해 주세요"
+    },
+    "请先生成或添加分镜后再发送至抖音直发包装": {
+        "en-US": "Generate or add shots before sending to Douyin publish package",
+        "fr-FR": "Générez ou ajoutez des plans avant d'envoyer vers le package Douyin",
+        "de-DE": "Erstellen oder ergänzen Sie erst Einstellungen vor dem Senden an das Douyin-Paket",
+        "ja-JP": "Douyin投稿用パッケージへ送る前に絵コンテを生成または追加してください",
+        "ko-KR": "도우인 발행 패키지로 보내기 전에 스토리보드를 생성하거나 추가하세요"
+    },
+    "请刷新页面重新读取服务端内置知识库。": {
+        "en-US": "Refresh to reload the built-in server knowledge catalog.",
+        "fr-FR": "Actualisez la page pour recharger la base intégrée.",
+        "de-DE": "Seite aktualisieren, um die integrierte Wissensbasis neu zu laden.",
+        "ja-JP": "ページを更新してサーバー内蔵ナレッジを再読み込みしてください。",
+        "ko-KR": "페이지를 새로 고쳐 서버 내장 지식 베이스를 다시 불러오세요."
     },
     "请在上方上传自己的商品主图，借鉴图片仅用于参考风格与排版": {
         "en-US": "Please upload your own product hero image above; reference images are used only for style and layout inspiration",
@@ -6203,12 +7785,40 @@
         "ja-JP": "プロンプトを入力してください",
         "ko-KR": "프롬프트를 입력해 주세요"
     },
+    "读取": {
+        "en-US": "Failed to load ",
+        "fr-FR": "Échec de lecture ",
+        "de-DE": "Fehler beim Laden von ",
+        "ja-JP": "読み込み失敗：",
+        "ko-KR": "불러오기 실패: "
+    },
+    "读取任务详情失败": {
+        "en-US": "Failed to load task details",
+        "fr-FR": "Échec du chargement des détails",
+        "de-DE": "Aufgabendetails konnten nicht geladen werden",
+        "ja-JP": "タスク詳細の読み込みに失敗しました",
+        "ko-KR": "작업 상세 불러오기 실패"
+    },
+    "读取抖音爆款列表失败": {
+        "en-US": "Failed to load Douyin viral list",
+        "fr-FR": "Échec du chargement de la liste virale Douyin",
+        "de-DE": "Douyin-Viral-Liste konnte nicht geladen werden",
+        "ja-JP": "Douyinバズ一覧の読み込みに失敗しました",
+        "ko-KR": "도우인 인기 목록 불러오기 실패"
+    },
     "读取提示词模板失败": {
         "en-US": "Failed to load prompt template",
         "fr-FR": "Échec du chargement du modèle de prompt",
         "de-DE": "Prompt-Vorlage konnte nicht geladen werden",
         "ja-JP": "プロンプトテンプレートの読み込みに失敗しました",
         "ko-KR": "프롬프트 템플릿 불러오기 실패"
+    },
+    "读取电商工作流数据失败": {
+        "en-US": "Failed to load e-commerce workflow data",
+        "fr-FR": "Échec du chargement des workflows e-commerce",
+        "de-DE": "E-Commerce-Workflow-Daten konnten nicht geladen werden",
+        "ja-JP": "ECワークフローデータの読み込みに失敗しました",
+        "ko-KR": "이커머스 워크플로 데이터 불러오기 실패"
     },
     "读取积分策略失败": {
         "en-US": "Failed to load credits policy",
@@ -6255,6 +7865,13 @@
     "账单概要": {
         "ko-KR": "청구서 요약"
     },
+    "费用": {
+        "en-US": "Cost",
+        "fr-FR": "Coût",
+        "de-DE": "Kosten",
+        "ja-JP": "費用",
+        "ko-KR": "비용"
+    },
     "走位": {
         "de-DE": "Blocking / Laufweg",
         "en-US": "Blocking",
@@ -6297,6 +7914,13 @@
         "ja-JP": "遊び心キュート",
         "ko-KR": "플레이풀 큐트"
     },
+    "跨境电商": {
+        "en-US": "Cross-border E-commerce",
+        "fr-FR": "E-commerce transfrontalier",
+        "de-DE": "Grenzüberschreitender E-Commerce",
+        "ja-JP": "越境EC",
+        "ko-KR": "크로스보더 이커머스"
+    },
     "跳过分镜": {
         "de-DE": "Storyboard überspringen",
         "en-US": "Skip Storyboard",
@@ -6320,6 +7944,13 @@
         "fr-FR": "Texture de luxe léger",
         "ja-JP": "ライトラグジュアリー",
         "ko-KR": "라이트 럭셔리 텍스처"
+    },
+    "载入默认原文": {
+        "en-US": "Load Default Text",
+        "fr-FR": "Charger le texte par défaut",
+        "de-DE": "Standardtext laden",
+        "ja-JP": "デフォルト原文を読み込む",
+        "ko-KR": "기본 원문 불러오기"
     },
     "输入": {
         "ko-KR": "입력"
@@ -6348,12 +7979,33 @@
     "输入画面字幕": {
         "ko-KR": "화면 자막 입력"
     },
+    "输出资源": {
+        "en-US": "Output Resource",
+        "fr-FR": "Ressource de sortie",
+        "de-DE": "Ausgaberessource",
+        "ja-JP": "出力リソース",
+        "ko-KR": "출력 리소스"
+    },
     "运动动势": {
         "de-DE": "Dynamischer Sport",
         "en-US": "Dynamic Sports",
         "fr-FR": "Dynamisme sportif",
         "ja-JP": "スポーツダイナミック",
         "ko-KR": "스포츠 다이내믹"
+    },
+    "运行中任务（加载失败）": {
+        "en-US": "Running tasks (load failed)",
+        "fr-FR": "Tâches en cours (échec)",
+        "de-DE": "Laufende Aufgaben (Fehler)",
+        "ja-JP": "実行中タスク（読込失敗）",
+        "ko-KR": "실행 중 작업 (불러오기 실패)"
+    },
+    "运行事件日志（": {
+        "en-US": "Run Events (",
+        "fr-FR": "Événements (",
+        "de-DE": "Ereignisse (",
+        "ja-JP": "実行イベント（",
+        "ko-KR": "실행 이벤트 ("
     },
     "运镜主体": {
         "de-DE": "Fokusobjekt der Kamerafahrt",
@@ -6389,6 +8041,20 @@
         "fr-FR": "Courbe de mouvement caméra",
         "ja-JP": "カメラワークの動きパターン",
         "ko-KR": "카메라 움직임 패턴"
+    },
+    "近 7 日统计": {
+        "en-US": "Last 7 Days",
+        "fr-FR": "7 derniers jours",
+        "de-DE": "Letzte 7 Tage",
+        "ja-JP": "直近7日間の統計",
+        "ko-KR": "최근 7일 통계"
+    },
+    "返回电商工作台": {
+        "en-US": "Back to E-commerce Studio",
+        "fr-FR": "Retour au studio e-commerce",
+        "de-DE": "Zurück zum E-Commerce-Studio",
+        "ja-JP": "ECスタジオに戻る",
+        "ko-KR": "이커머스 스튜디오로 돌아가기"
     },
     "返回画布库": {
         "de-DE": "Zurück zur Canvas-Bibliothek",
@@ -6485,6 +8151,13 @@
         "ja-JP": "{count} 件を選択",
         "ko-KR": "{count}개 선택됨"
     },
+    "选择克隆渠道模型（可选）": {
+        "en-US": "Select voice clone channel model (optional)",
+        "fr-FR": "Choisir un modèle canal de clonage (optionnel)",
+        "de-DE": "Stimmklon-Kanalmodell wählen (optional)",
+        "ja-JP": "音声クローンチャネルモデルを選択（任意）",
+        "ko-KR": "음성 복제 채널 모델 선택 (선택)"
+    },
     "选择图片模型": {
         "de-DE": "Bildmodell auswählen",
         "en-US": "Select Image Model",
@@ -6499,12 +8172,26 @@
         "ja-JP": "小説ファイルを選択",
         "ko-KR": "소설 파일 선택"
     },
+    "选择示例封面图": {
+        "en-US": "Choose sample cover",
+        "fr-FR": "Choisir une couverture",
+        "de-DE": "Beispiel-Cover wählen",
+        "ja-JP": "サンプルカバーを選択",
+        "ko-KR": "예시 커버 선택"
+    },
     "选择音色": {
         "de-DE": "Stimme auswählen",
         "en-US": "Select Voice",
         "fr-FR": "Sélectionner une voix",
         "ja-JP": "ボイスを選択",
         "ko-KR": "음색 선택"
+    },
+    "选择音频逻辑模型（可选）": {
+        "en-US": "Select audio logical model (optional)",
+        "fr-FR": "Choisir un modèle logique audio (optionnel)",
+        "de-DE": "Audio-Logikmodell wählen (optional)",
+        "ja-JP": "音声論理モデルを選択（任意）",
+        "ko-KR": "오디오 논리 모델 선택 (선택)"
     },
     "选视觉方向": {
         "de-DE": "Visuelle Richtung wählen",
@@ -6520,12 +8207,40 @@
         "ja-JP": "フレーム単位で相対深度動画を生成し、動きとカメラワークの参照に使用します。確定すると元動画に接続された結果ノードを作成し、元動画は保持されます。",
         "ko-KR": "프레임별 상대 깊이 영상을 생성해 동작 및 카메라워크 참조로 사용합니다. 확인 시 원본 영상에 연결된 결과 노드가 생성되며 원본은 유지됩니다."
     },
+    "通过 PATCH /api/admin/settings/features/commerce 局部更新，与「电商功能开关」共享同一真源。": {
+        "en-US": "Updates partially via PATCH /api/admin/settings/features/commerce, sharing a single source of truth with E-commerce Feature Switches.",
+        "fr-FR": "Met à jour partiellement via PATCH /api/admin/settings/features/commerce, source unique partagée avec les options e-commerce.",
+        "de-DE": "Aktualisiert gezielt über PATCH /api/admin/settings/features/commerce und teilt die Datenquelle mit den E-Commerce-Schaltern.",
+        "ja-JP": "PATCH /api/admin/settings/features/commerce で部分更新し、「EC機能スイッチ」と単一ソースを共有します。",
+        "ko-KR": "PATCH /api/admin/settings/features/commerce로 부분 업데이트하며 '이커머스 기능 스위치'와 단일 소스를 공유합니다."
+    },
+    "通道探测时间：": {
+        "en-US": "Channel probe time: ",
+        "fr-FR": "Heure sonde canal : ",
+        "de-DE": "Kanal-Prüfzeit: ",
+        "ja-JP": "チャネル検出日時：",
+        "ko-KR": "채널 탐지 시간: "
+    },
+    "逻辑模型目录：": {
+        "en-US": "Logical model catalog: ",
+        "fr-FR": "Catalogue modèles logiques : ",
+        "de-DE": "Logikmodell-Katalog: ",
+        "ja-JP": "論理モデルカタログ：",
+        "ko-KR": "논리 모델 목록: "
+    },
     "部": {
         "de-DE": "Serien",
         "en-US": "series",
         "fr-FR": "séries",
         "ja-JP": "作品",
         "ko-KR": "편"
+    },
+    "配置 video 逻辑模型白名单与单段限额": {
+        "en-US": "Configure video logical model allowlist & limits",
+        "fr-FR": "Liste blanche vidéo et plafonds",
+        "de-DE": "Videomodell-Whitelist & Limits",
+        "ja-JP": "video 論理モデル許可リストと上限設定",
+        "ko-KR": "video 논리 모델 허용 목록 및 한도"
     },
     "配置已更新。当前方案保留供参考，重新策划后再生成。": {
         "de-DE": "Konfiguration aktualisiert. Der aktuelle Plan bleibt als Referenz erhalten; vor dem Generieren neu planen.",
@@ -6540,6 +8255,13 @@
         "de-DE": "Aufrufmodus und Benutzer-Guthabenpreise konfigurieren",
         "ja-JP": "呼び出し方式とユーザークレジット価格を設定",
         "ko-KR": "호출 방식 및 사용자 크레딧 가격 설정"
+    },
+    "配音与声音克隆绑定": {
+        "en-US": "Voiceover & Voice Clone Bindings",
+        "fr-FR": "Voix off et clonage vocal",
+        "de-DE": "Vertonung & Stimmklon-Bindung",
+        "ja-JP": "音声・音声クローン設定",
+        "ko-KR": "더빙 및 음성 복제 바인딩"
     },
     "采用优化后的提示词": {
         "de-DE": "Optimierten Prompt übernehmen",
@@ -6567,6 +8289,13 @@
     "重新开始引导": {
         "ko-KR": "가이드 다시 시작"
     },
+    "重新探测": {
+        "en-US": "Re-probe",
+        "fr-FR": "Re-tester",
+        "de-DE": "Erneut prüfen",
+        "ja-JP": "再検出",
+        "ko-KR": "다시 탐지"
+    },
     "重新检测": {
         "ko-KR": "다시 검사"
     },
@@ -6593,6 +8322,13 @@
         "de-DE": "Storyboard-Video wiederholen",
         "ja-JP": "絵コンテ動画を再試行",
         "ko-KR": "스토리보드 영상 다시 시도"
+    },
+    "重试此屏": {
+        "en-US": "Retry this panel",
+        "fr-FR": "Réessayer ce panneau",
+        "de-DE": "Dieses Panel wiederholen",
+        "ja-JP": "この画面を再試行",
+        "ko-KR": "이 패널 재시도"
     },
     "错落": {
         "ko-KR": "엇갈림"
@@ -6631,6 +8367,13 @@
         "fr-FR": "Alibaba.com",
         "ja-JP": "Alibaba.com",
         "ko-KR": "알리바바닷컴"
+    },
+    "限制同一账号同时活跃的复刻运行数量（": {
+        "en-US": "Limit concurrent active replication runs per account (",
+        "fr-FR": "Limiter les exécutions actives simultanées par compte (",
+        "de-DE": "Gleichzeitige aktive Läufe pro Konto begrenzen (",
+        "ja-JP": "同一アカウントの同時実行数を制限（",
+        "ko-KR": "계정당 동시 활성 복제 작업 수 제한 ("
     },
     "韩文": {
         "de-DE": "Koreanisch",
@@ -6673,6 +8416,13 @@
         "fr-FR": "pages",
         "ja-JP": "ページ",
         "ko-KR": "페이지"
+    },
+    "页内上限": {
+        "en-US": "max bucket total",
+        "fr-FR": "total max",
+        "de-DE": "Max. Gesamt",
+        "ja-JP": "最大件数",
+        "ko-KR": "최대 건수"
     },
     "页面排行 CSV": {
         "en-US": "Page Ranking CSV",
@@ -6760,6 +8510,20 @@
         "ja-JP": "デフォルトで脚本とショットサイズから推論",
         "ko-KR": "기본적으로 대본과 샷 크기에 따라 추론"
     },
+    "默认推荐与全局分段限额": {
+        "en-US": "Default Recommendation & Global Segment Limits",
+        "fr-FR": "Recommandation par défaut et limites",
+        "de-DE": "Standardempfehlung & Segmentlimits",
+        "ja-JP": "デフォルト推奨・全体セグメント上限",
+        "ko-KR": "기본 추천 및 전체 세그먼트 한도"
+    },
+    "（不影响内置默认原文）": {
+        "en-US": " (does not modify the built-in default text)",
+        "fr-FR": " (ne modifie pas le texte intégré par défaut)",
+        "de-DE": " (ändert den integrierten Standardtext nicht)",
+        "ja-JP": "（内蔵のデフォルト原文には影響しません）",
+        "ko-KR": " (내장 기본 원문에는 영향 없음)"
+    },
     "（按最近更新，最多 200 份）": {
         "de-DE": "(nach letztem Update, max. 200)",
         "en-US": "(by last updated, up to 200)",
@@ -6774,6 +8538,27 @@
         "ja-JP": "（プロンプトなし）",
         "ko-KR": "(프롬프트 없음)"
     },
+    "）吗？终止后将按服务端真实处理结果返回 6 项回执。": {
+        "en-US": ")? A 6-field execution receipt will be returned based on actual server results.",
+        "fr-FR": ") ? Un reçu détaillé en 6 champs sera retourné selon le résultat serveur.",
+        "de-DE": ")? Es wird ein 6-teiliger Ausführungsbeleg zurückgegeben.",
+        "ja-JP": "）か？終了後はサーバーの実結果に基づく6項目のレポートを返します。",
+        "ko-KR": ")하시겠습니까? 종료 후 서버 처리 결과에 따른 6개 항목 영수증이 반환됩니다."
+    },
+    "）的覆盖配置并恢复内置默认内容吗？": {
+        "en-US": ") override and restore the built-in default content?",
+        "fr-FR": ") et restaurer le contenu intégré par défaut ?",
+        "de-DE": ") entfernen und den Standardinhalt wiederherstellen?",
+        "ja-JP": "）の上書き設定を削除して内蔵デフォルトに戻しますか？",
+        "ko-KR": ") 덮어쓰기를 제거하고 내장 기본 내용으로 복원하시겠습니까?"
+    },
+    "），防止单用户占满队列。": {
+        "en-US": ") to prevent one user from filling the queue.",
+        "fr-FR": ") afin d'éviter qu'un utilisateur ne sature la file.",
+        "de-DE": "), damit ein einzelner Nutzer die Warteschlange nicht blockiert.",
+        "ja-JP": "）。単一ユーザーによるキュー占有を防ぎます。",
+        "ko-KR": ") 단일 사용자의 큐 독점을 방지합니다."
+    },
     "，共": {
         "de-DE": ", gesamt",
         "en-US": ", total",
@@ -6781,11 +8566,39 @@
         "ja-JP": "、合計",
         "ko-KR": ", 총"
     },
+    "，已退款订单": {
+        "en-US": ", refunded orders ",
+        "fr-FR": ", commandes remboursées ",
+        "de-DE": ", erstattete Bestellungen ",
+        "ja-JP": "、返金済み注文 ",
+        "ko-KR": ", 환불 주문 "
+    },
+    "，待核对账单": {
+        "en-US": ", orders pending review ",
+        "fr-FR": ", commandes à vérifier ",
+        "de-DE": ", zu prüfende Bestellungen ",
+        "ja-JP": "、確認待ち注文 ",
+        "ko-KR": ", 확인 대기 주문 "
+    },
+    "，请查看回执详情": {
+        "en-US": ", see receipt details",
+        "fr-FR": ", voir le détail du reçu",
+        "de-DE": ", siehe Belegdetails",
+        "ja-JP": "、実行結果を確認してください",
+        "ko-KR": ", 영수증 상세를 확인하세요"
+    },
     "：商品、场景、光线与要强调的细节。也可以直接粘贴或拖入商品图。": {
         "de-DE": ": Produkt, Szene, Beleuchtung und wichtige Details. Sie können Produktbilder auch direkt einfügen oder hierher ziehen.",
         "en-US": ": product, scene, lighting, and key details to highlight. You can also paste or drag product images directly.",
         "fr-FR": ": produit, scène, éclairage et détails à mettre en valeur. Vous pouvez aussi coller ou glisser directement des images produit.",
         "ja-JP": "：商品・シーン・照明・強調したい細部。商品画像を直接貼り付けまたはドラッグすることもできます。",
         "ko-KR": ": 상품, 장면, 조명 및 강조할 디테일을 입력하세요. 상품 이미지를 직접 붙여넣거나 끌어다 놓을 수도 있습니다."
+    },
+    "；如需管理电商通用技能包，请使用右上角「电商通用知识与技能」入口。": {
+        "en-US": "; to manage shared e-commerce skill packs, open Shared E-commerce Knowledge & Skills in the top right.",
+        "fr-FR": " ; pour gérer les packs de compétences e-commerce, utilisez l'entrée en haut à droite.",
+        "de-DE": "; für gemeinsame E-Commerce-Skill-Pakete nutzen Sie den Link oben rechts.",
+        "ja-JP": "。EC共通スキルパックを管理する場合は右上の「EC共通ナレッジ・スキル」を使用してください。",
+        "ko-KR": ". 이커머스 공통 스킬 팩을 관리하려면 오른쪽 위 '이커머스 공통 지식 및 스킬'을 사용하세요."
     }
 }

@@ -38,7 +38,7 @@ description: 从产品功能快速定位主要代码入口
 
 - **路由与导航**：`web/src/routes/commerce-routes.tsx`（13 条前台路由）、`web/src/routes/commerce-admin-routes.tsx`（5 条后台路由）、`web/src/components/layout/commerce-sidebar-nav.tsx`（12 项业务导航分组与开关过滤）。
 - **页面目录**：`web/src/pages/shop/{home,image,detail,batch,covers,video,script,hot,canvas,works,clip}/`、`web/src/pages/marketing/`、`web/src/pages/admin/{ecommerce-workflows,ecommerce-douyin,ecommerce-features,marketing-workbench}-page.tsx` 与 `web/src/pages/admin/video-agent/`（6 个视频 Agent 后台子区）。
-- **API 与桥接**：`web/src/services/api/{shop-image,shop-detail,shop-batch,shop-covers,shop-workflows,shop-works,clip,viral-plan,douyin,marketing,admin-video-agent}.ts` 与 `web/src/services/marketing-extension-bridge.ts`。
+- **API 与桥接**：`web/src/services/api/{shop-image,shop-detail,shop-batch,shop-covers,shop-workflows,shop-works,clip,viral-plan,video-replication,douyin,marketing,admin-video-agent}.ts` 与 `web/src/services/marketing-extension-bridge.ts`。
 - **浏览器扩展**：`extensions/caelum-marketing-assistant/`（Manifest V3，含 `background/service-worker.js`、`popup/`、`sidepanel/`、`services/api-client.js` 与 `content/adapters/` 下 9 个平台适配器）。
 
 ## 画布双模式迁移
