@@ -67,6 +67,23 @@ func TestEcommerceFeatureAliasesAndJSONSchema(t *testing.T) {
 	}
 }
 
+func TestEcommerceAgentDoesNotRequireImageWorkbench(t *testing.T) {
+	s, _ := mockEcommerceAgentService(t)
+	features := defaultFeatureAvailability()
+	features.EcommerceEnabled = true
+	features.ImageWorkbenchEnabled = false
+	saveAdmissionFeatures(t, s, features)
+
+	req := mockEcommerceRequest()
+	req.IdempotencyKey = "decoupled-agent"
+	if _, err := s.QuoteEcommerceAgent("owner", req); err != nil {
+		t.Fatalf("quote with image workbench disabled: %v", err)
+	}
+	if _, err := s.GenerateEcommerceAgent(context.Background(), "owner", req, func(ecommerceagent.Event) error { return nil }); err != nil {
+		t.Fatalf("generate with image workbench disabled: %v", err)
+	}
+}
+
 func TestEcommerceTaskAdmissionUsesOwnedProjectAndMediaKind(t *testing.T) {
 	s, db, _, _ := ecommerceCreationTestService(t)
 	project, err := s.CreateEcommerceProject("user")

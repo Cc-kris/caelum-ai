@@ -111,6 +111,21 @@ func registerShopCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 		ok(c, result)
 	})
 
+	api.GET("/shop/detail/projects/:id/executions", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		result, err := svc.ListShopDetailExecutions(user.ID, c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		ok(c, result)
+	})
+
 	api.POST("/shop/detail/projects/:id/generate", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

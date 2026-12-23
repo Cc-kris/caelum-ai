@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 
@@ -223,6 +225,11 @@ func buildSubmissionShopWorkflowItem(sub model.ShopWorkflowSubmission, includeAd
 		NodeCount:    countSnapshotNodes(sub.SnapshotJSON),
 		Status:       sub.Status,
 		UpdatedAt:    sub.UpdatedAt,
+	}
+	if strings.TrimSpace(sub.CoverResourceID) != "" {
+		base := "/api/shop/workflows/submissions/" + url.PathEscape(sub.ID) + "/cover"
+		item.CoverURL = base
+		item.CoverThumbnailURL = base + "?variant=thumbnail"
 	}
 	if includeAdmin {
 		item.AuthorUserID = sub.UserID
@@ -753,8 +760,74 @@ func (s *Service) GetShopWorkflowSubmission(user *model.User, id string) (*model
 		if sub.UserID != user.ID && s.RequireAdmin(user) != nil {
 			return nil, NotFound("工作流投稿不存在")
 		}
+	} else if sub.UserID != user.ID && s.RequireAdmin(user) != nil {
+		// Public consumers receive the proxy URL through the catalog, never the
+		// owner's private resource ID.
+		copy := *sub
+		copy.CoverResourceID = ""
+		sub = &copy
 	}
 	return sub, nil
+}
+
+// PrepareShopWorkflowSubmissionCover authorizes a submission cover and opens it
+// through the server-owned resource stream. Approved covers are public; other
+// statuses require the owner or an administrator.
+func (s *Service) PrepareShopWorkflowSubmissionCover(actor *model.User, id string, variant assets.ResourceVariant, rangeHeader string) (*ResourceDelivery, error) {
+	sub, err := s.repo.ShopWorkflowSubmissionByID(strings.TrimSpace(id))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, NotFound("工作流投稿不存在")
+		}
+		return nil, err
+	}
+	if strings.TrimSpace(sub.CoverResourceID) == "" {
+		return nil, NotFound("工作流投稿没有封面")
+	}
+	if sub.Status != model.ShopWorkflowStatusApproved {
+		if actor == nil || (actor.ID != sub.UserID && s.RequireAdmin(actor) != nil) {
+			return nil, NotFound("工作流投稿不存在")
+		}
+	}
+	resource, err := s.repo.ResourceForUser(sub.UserID, sub.CoverResourceID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, NotFound("工作流封面资源不存在")
+		}
+		return nil, err
+	}
+	if resource.Status != model.ResourceStatusReady {
+		return nil, NewAppError(http.StatusConflict, "工作流封面尚未就绪")
+	}
+	streamResource := resource
+	actualVariant := assets.VariantOriginal
+	if variant == assets.VariantThumbnail {
+		actualVariant, _ = assets.ThumbnailVariant(resource)
+		if actualVariant == assets.VariantThumbnail {
+			thumbnail := *resource
+			thumbnail.ObjectKey = assets.ThumbnailObjectKey(resource.ObjectKey)
+			thumbnail.MimeType = resource.ThumbnailMimeType
+			thumbnail.Size = resource.ThumbnailSize
+			thumbnail.Width = resource.ThumbnailWidth
+			thumbnail.Height = resource.ThumbnailHeight
+			streamResource = &thumbnail
+		}
+	}
+	stream, err := s.openResourceRange(sub.UserID, streamResource, rangeHeader)
+	if err != nil {
+		return nil, err
+	}
+	return &ResourceDelivery{
+		Resource: stream.Resource,
+		Stream:   stream,
+		Access: &assets.ResourceAccess{
+			ResourceID:       resource.ID,
+			RequestedVariant: variant,
+			ActualVariant:    actualVariant,
+			Delivery:         assets.DeliveryProxy,
+			Revision:         resource.ETag,
+		},
+	}, nil
 }
 
 func instantiateClonedCanvasPayload(projectID string, title string, sourceKey string, rawNodes []map[string]any, rawConns []map[string]any, now time.Time) (string, error) {

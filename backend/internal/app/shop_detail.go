@@ -98,6 +98,10 @@ type ShopDetailGenerateResult struct {
 	Sufficient        bool                       `json:"sufficient"`
 }
 
+type ShopDetailExecutionListResult struct {
+	Executions []model.EcommerceExecution `json:"executions"`
+}
+
 type ShopDetailRegenerateRequest struct {
 	ProjectID      string `json:"projectId,omitempty"`
 	Prompt         string `json:"prompt,omitempty"`
@@ -184,10 +188,106 @@ func (s *Service) ResearchShopDetail(ctx context.Context, userID string, req Sho
 	snippets, provider, searchUsed := s.searchShopDetailWeb(ctx, query)
 
 	kbRefs, kbHints := matchBuiltinDetailKnowledge(category, productName, sellingPoints)
+	if !searchUsed {
+		generated, err := s.researchShopDetailWithTextModel(ctx, userID, productName, sellingPoints, category, platform, language, kbHints, kbRefs)
+		if err != nil {
+			return nil, err
+		}
+		if generated != nil {
+			generated.SearchUsed = false
+			generated.SearchProvider = "local_fallback"
+			if len(generated.KnowledgeRefs) == 0 {
+				generated.KnowledgeRefs = kbRefs
+			}
+			return generated, nil
+		}
+	}
 	result := synthesizeShopDetailResearch(productName, sellingPoints, category, platform, snippets, kbHints, kbRefs)
 	result.SearchUsed = searchUsed
 	result.SearchProvider = provider
 	return result, nil
+}
+
+func (s *Service) researchShopDetailWithTextModel(ctx context.Context, userID, productName, sellingPoints, category, platform, language string, kbHints, kbRefs []string) (*ShopDetailResearchResult, error) {
+	cfg := ecommerceConfig()
+	if cfg.Mode == "live" && cfg.TextKey == "" {
+		resolved, err := s.ecommerceConfiguredText(userID, cfg)
+		if err != nil {
+			return nil, nil
+		}
+		cfg = resolved
+	}
+	if cfg.TextKey == "" && cfg.TextProvider == nil {
+		return nil, nil
+	}
+
+	const maxResearchOutputTokens = 768
+	cfg.TextMaxOutputTokens = maxResearchOutputTokens
+	prompt := fmt.Sprintf("为商品详情页生成研究结果。只返回 JSON，不要 Markdown，字段必须是 highlights、painPoints、competitorAngles，每个字段是 2 到 5 条简洁中文字符串。商品：%s；卖点：%s；类目：%s；平台：%s；语言：%s；内置知识提示：%s；知识引用：%s。不得虚构具体品牌、销量、检测或法规结论。", productName, sellingPoints, category, platform, language, strings.Join(kbHints, "；"), strings.Join(kbRefs, "、"))
+	quoteParams := map[string]any{
+		"prompt":          prompt,
+		"maxOutputTokens": maxResearchOutputTokens,
+		"config":          map[string]any{"maxOutputTokens": maxResearchOutputTokens},
+	}
+	quote := CommerceQuoteResult{}
+	logicalModelID, channelModelID := "", ""
+	if setting, err := s.EcommerceAgentSetting(); err == nil {
+		ref := setting.planningRef()
+		logicalModelID, channelModelID = ref.LogicalModelID, ref.ChannelModelID
+	}
+	if priced, err := s.QuoteCommerceAction(CommerceQuoteRequest{
+		UserID:         userID,
+		Capability:     "text",
+		LogicalModelID: logicalModelID,
+		ChannelModelID: channelModelID,
+		Scene:          "shop_detail_research",
+		Units:          1,
+		Params:         quoteParams,
+	}); err == nil {
+		quote = priced
+	} else {
+		var appErr *AppError
+		if errors.As(err, &appErr) && strings.EqualFold(string(appErr.Reason), "INSUFFICIENT_CREDITS") {
+			return nil, err
+		}
+		return nil, nil
+	}
+	if !quote.Sufficient {
+		return nil, insufficientCreditsAppError(quote)
+	}
+
+	var generated struct {
+		Highlights       []string `json:"highlights"`
+		PainPoints       []string `json:"painPoints"`
+		CompetitorAngles []string `json:"competitorAngles"`
+	}
+	if err := s.ecommerceChatJSON(ctx, cfg, "shop-detail-research", "你是电商详情页研究助手。严格输出可解析 JSON，内容必须基于用户商品参数和给定内置知识，不能把推测写成事实。", prompt, nil, &generated); err != nil {
+		return nil, nil
+	}
+	if len(generated.Highlights) == 0 || len(generated.PainPoints) == 0 || len(generated.CompetitorAngles) == 0 {
+		return nil, nil
+	}
+	return &ShopDetailResearchResult{
+		Highlights:       compactStrings(generated.Highlights, 5),
+		PainPoints:       compactStrings(generated.PainPoints, 5),
+		CompetitorAngles: compactStrings(generated.CompetitorAngles, 5),
+		KnowledgeRefs:    kbRefs,
+	}, nil
+}
+
+func compactStrings(values []string, limit int) []string {
+	out := make([]string, 0, min(len(values), limit))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		out = append(out, value)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
 }
 
 func (s *Service) searchShopDetailWeb(ctx context.Context, query string) ([]string, string, bool) {
@@ -655,6 +755,33 @@ func buildShopDetailPlanPages(productName string, req ShopDetailPlanRequest, pla
 		})
 	}
 	return pages
+}
+
+// ListShopDetailExecutions validates project ownership, reconciles linked Task
+// states, and returns the execution history used by the detail page.
+func (s *Service) ListShopDetailExecutions(userID, projectID string) (*ShopDetailExecutionListResult, error) {
+	userID = strings.TrimSpace(userID)
+	projectID = strings.TrimSpace(projectID)
+	if userID == "" {
+		return nil, Unauthorized("请先登录")
+	}
+	if projectID == "" {
+		return nil, BadAuthRequest("缺少详情页项目 ID")
+	}
+	if _, err := s.repo.EcommerceProject(userID, projectID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, NotFound("详情页项目不存在")
+		}
+		return nil, err
+	}
+	rows, err := s.repo.EcommerceExecutionsByProject(userID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.syncShopImageExecutionRows(userID, rows); err != nil {
+		return nil, err
+	}
+	return &ShopDetailExecutionListResult{Executions: rows}, nil
 }
 
 // GenerateShopDetailProject enqueues 5..15 pending ecommerce_executions for a planned

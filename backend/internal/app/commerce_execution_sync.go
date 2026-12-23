@@ -1,0 +1,85 @@
+package app
+
+import (
+	"errors"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+	"yingce/backend/internal/model"
+)
+
+func commerceExecutionStateFromTask(task *model.Task) (string, string, string, string, *time.Time) {
+	if task == nil {
+		return "", "", "", "", nil
+	}
+	finishedAt := task.CompletedAt
+	switch task.Status {
+	case model.TaskStatusRunning:
+		return model.EcommerceExecutionStatusRunning, "", "", "", nil
+	case model.TaskStatusSucceeded:
+		return model.EcommerceExecutionStatusSucceeded, extractTaskImageResourceID(task.ResultJSON), "", "", finishedAt
+	case model.TaskStatusFailed:
+		message := strings.TrimSpace(task.Error)
+		if message == "" {
+			message = "任务执行失败"
+		}
+		code := "task_failed"
+		if strings.Contains(message, "积分不足") {
+			code = "insufficient_credits"
+		}
+		return model.EcommerceExecutionStatusFailed, "", code, message, finishedAt
+	case model.TaskStatusCancelled:
+		message := strings.TrimSpace(task.Error)
+		if message == "" {
+			message = "任务已取消"
+		}
+		return model.EcommerceExecutionStatusCanceled, "", "canceled", message, finishedAt
+	default:
+		return "", "", "", "", nil
+	}
+}
+
+func (s *Service) syncCommerceExecutionFromTask(task *model.Task) error {
+	if s == nil || s.repo == nil || task == nil || strings.TrimSpace(task.UserID) == "" || strings.TrimSpace(task.ID) == "" {
+		return nil
+	}
+	status, resourceID, errorCode, errorMessage, finishedAt := commerceExecutionStateFromTask(task)
+	if status == "" {
+		return nil
+	}
+	_, err := s.repo.SyncEcommerceExecutionFromTask(task.UserID, task.ID, status, resourceID, errorCode, errorMessage, finishedAt)
+	return err
+}
+
+func (s *Service) syncShopImageExecutionRows(userID string, rows []model.EcommerceExecution) error {
+	for i := range rows {
+		row := &rows[i]
+		if row.TaskID == "" {
+			continue
+		}
+		task, err := s.repo.TaskForUser(userID, row.TaskID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.syncCommerceExecutionFromTask(task); err != nil {
+			return err
+		}
+		status, resourceID, errorCode, errorMessage, finishedAt := commerceExecutionStateFromTask(task)
+		if status == "" {
+			continue
+		}
+		row.Status = status
+		if resourceID != "" {
+			row.ResourceID = resourceID
+		}
+		row.ErrorCode = errorCode
+		row.ErrorMessage = errorMessage
+		row.FinishedAt = finishedAt
+		row.UpdatedAt = time.Now()
+	}
+	return nil
+}

@@ -347,15 +347,18 @@ func probeCommerceEnvHealth() CommerceEnvHealth {
 		return false
 	}
 	return CommerceEnvHealth{
-		FFmpegReady:    hasAnyCmd("ffmpeg"),
+		FFmpegReady:    ResolveCommerceFFmpegPath() != "",
 		FFprobeReady:   hasAnyCmd("ffprobe"),
-		ChromiumReady:  hasAnyCmd(os.Getenv("CHROME_PATH"), os.Getenv("CHROMIUM_PATH"), "chromium", "chromium-browser", "google-chrome"),
+		ChromiumReady:  ResolveCommerceChromiumPath() != "",
 		Python3Ready:   hasAnyCmd("python3"),
 		TesseractReady: hasAnyCmd("tesseract"),
-		WhisperReady:   hasAnyCmd(os.Getenv("WHISPER_BIN"), "whisper", "whisper-cpp", "faster-whisper"),
-		SandbaseReady:  hasAnyEnv("SANDBASE_URL", "SANDBASE_API_KEY"),
-		WebSearchReady: hasAnyEnv("WEB_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "BRAVE_SEARCH_API_KEY"),
-		CheckedAt:      time.Now().UTC().Format(time.RFC3339),
+		WhisperReady:   ResolveCommerceWhisperBaseURL() != "" || hasAnyCmd(os.Getenv("WHISPER_BIN"), "whisper", "whisper-cpp", "faster-whisper"),
+		SandbaseReady:  ResolveCommerceSandbaseConfigured() || hasAnyEnv("SANDBASE_URL"),
+		WebSearchReady: func() bool {
+			status := ResolveCommerceWebSearchStatus()
+			return status.VolcConfigured || status.BraveConfigured || hasAnyEnv("WEB_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY")
+		}(),
+		CheckedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 }
 

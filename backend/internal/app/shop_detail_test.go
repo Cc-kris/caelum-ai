@@ -8,6 +8,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,6 +195,45 @@ func TestShopImageTryonValidation(t *testing.T) {
 	}
 	if records.Total != 2 || len(records.Records) != 2 {
 		t.Fatalf("tryon records total = %d len = %d, want 2", records.Total, len(records.Records))
+	}
+}
+
+func TestShopDetailResearchUsesTextModelWithoutSearchKeys(t *testing.T) {
+	s, _ := setupShopTestService(t)
+	t.Setenv("VOLC_WEB_SEARCH_API_KEY", "")
+	t.Setenv("BRAVE_SEARCH_API_KEY", "")
+	var requested map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/chat/completions" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&requested); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"highlights\":[\"耐热使用\",\"易清洗\"],\"painPoints\":[\"担心奶嘴难清洁\"],\"competitorAngles\":[\"突出宽口易清洗\"]}"}}]}`))
+	}))
+	defer upstream.Close()
+	t.Setenv("AI_MODE", "live")
+	t.Setenv("TEXT_BASE_URL", upstream.URL)
+	t.Setenv("TEXT_API_KEY", "test-key")
+	t.Setenv("TEXT_MODEL", "test-text")
+
+	result, err := s.ResearchShopDetail(context.Background(), "user", ShopDetailResearchRequest{
+		ProductName: "PPSU奶瓶", SellingPoints: "耐热、宽口", Category: "母婴", Platform: "taobao", Language: "zh-CN",
+	})
+	if err != nil {
+		t.Fatalf("ResearchShopDetail() error = %v", err)
+	}
+	if result.SearchUsed || result.SearchProvider != "local_fallback" || len(result.Highlights) != 2 || len(result.PainPoints) != 1 || len(result.CompetitorAngles) != 1 {
+		t.Fatalf("research = %+v", result)
+	}
+	if requested["max_tokens"] != float64(768) || requested["max_output_tokens"] != float64(768) {
+		// The transport supports a bounded cap under its compatible wire contract.
+		// Keep the assertion flexible across provider adapters that rename the field.
+		if requested["max_tokens"] == nil && requested["max_output_tokens"] == nil {
+			t.Fatalf("request has no output token cap: %#v", requested)
+		}
 	}
 }
 

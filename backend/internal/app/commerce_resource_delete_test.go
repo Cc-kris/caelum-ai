@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -282,6 +283,76 @@ func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *te
 				t.Fatalf("expected PurgeUserAsset to succeed for %s, got: %v", tc.name, err)
 			}
 		})
+	}
+}
+
+func TestCommerceProtectedResourceIDsCoversActiveRunBatchAndJSONDocuments(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	create := func(value any) {
+		t.Helper()
+		if err := db.Create(value).Error; err != nil {
+			t.Fatalf("create %T: %v", value, err)
+		}
+	}
+	resourceIDs := []string{
+		"res-segment-reference", "res-segment-padded", "res-segment-output", "res-segment-audio", "res-segment-param",
+		"res-batch-style", "res-analysis-json", "res-voice-json", "res-skills-json", "res-character-json", "res-clip-json", "res-campaign-json",
+	}
+	create(&model.VideoReplicationRun{
+		ID: "vr-active-success-run", ProjectID: "vr-active-success-project", UserID: "user-1", IdempotencyKey: "vr-active-success-key",
+		IsActive: true, Status: model.VideoReplicationStatusRunning,
+	})
+	create(&model.VideoReplicationSegment{
+		ID: "vr-active-success-segment", RunID: "vr-active-success-run", ProjectID: "vr-active-success-project", UserID: "user-1",
+		SegmentIndex: 0, Version: 1, IsActive: true, Status: model.VideoReplicationStatusSucceeded,
+		ReferenceResourceID: resourceIDs[0], PaddedResourceID: resourceIDs[1], OutputResourceID: resourceIDs[2], AudioResourceID: resourceIDs[3],
+		ParamsJSON: `{"storageKey":"resource:` + resourceIDs[4] + `"}`,
+	})
+	create(&model.ShopBatchItem{
+		ID: "active-batch-item", BatchID: "active-batch-job", UserID: "user-1", RowIndex: 0, Status: model.ShopBatchStatusRunning,
+	})
+	create(&model.ShopBatchJob{
+		ID: "active-batch-job", UserID: "user-1", IdempotencyKey: "active-batch-key", Title: "活跃批量任务", Status: model.ShopBatchStatusRunning,
+		CommonConfigJSON: `{"styleResourceId":"` + resourceIDs[5] + `"}`,
+	})
+	create(&model.VideoReplicationAnalysis{ID: "analysis-json", ProjectID: "vr-project", UserID: "user-1", Status: model.VideoReplicationStatusCompleted, ResultJSON: `{"storageKey":"resource:` + resourceIDs[6] + `"}`})
+	create(&model.VideoReplicationVoice{ID: "voice-json", UserID: "user-1", Name: "JSON音色", MetadataJSON: `{"resourceId":"` + resourceIDs[7] + `"}`})
+	create(&model.ShopScriptProject{ID: "script-json", UserID: "user-1", Title: "JSON脚本", SelectedSkillsJSON: `{"storageKey":"resource:` + resourceIDs[8] + `"}`})
+	create(&model.ShopScriptCharacter{ID: "character-json", UserID: "user-1", Name: "JSON角色", MetadataJSON: `{"resourceId":"` + resourceIDs[9] + `"}`})
+	create(&model.ShopClipResource{ID: "clip-json", ProjectID: "clip-project", UserID: "user-1", ResourceID: "unrelated", ParamsJSON: `{"storageKey":"resource:` + resourceIDs[10] + `"}`})
+	create(&model.MarketingCampaign{ID: "campaign-json", UserID: "user-1", Title: "JSON营销", SourceJSON: `{"resourceId":"` + resourceIDs[11] + `"}`})
+
+	protected, err := svc.repo.CommerceProtectedResourceIDs("user-1", resourceIDs)
+	if err != nil {
+		t.Fatalf("CommerceProtectedResourceIDs() error = %v", err)
+	}
+	for _, resourceID := range resourceIDs {
+		if protected[resourceID] == "" {
+			t.Fatalf("resource %s was not protected: %#v", resourceID, protected)
+		}
+	}
+
+	_, documents, err := svc.repo.CommerceResourceReferences("user-1", resourceIDs[6:])
+	if err != nil {
+		t.Fatalf("CommerceResourceReferences() error = %v", err)
+	}
+	seen := map[string]bool{}
+	for _, document := range documents {
+		wanted := make(map[string]struct{}, len(resourceIDs)-6)
+		for _, id := range resourceIDs[6:] {
+			wanted[id] = struct{}{}
+		}
+		for resourceID := range assets.DocumentReferencedIDs(document.PrimaryJSON, wanted) {
+			seen[resourceID] = true
+		}
+		for resourceID := range assets.DocumentReferencedIDs(document.SecondaryJSON, wanted) {
+			seen[resourceID] = true
+		}
+	}
+	for _, resourceID := range resourceIDs[6:] {
+		if !seen[resourceID] {
+			t.Fatalf("JSON resource %s was absent from reference documents: %#v", resourceID, documents)
+		}
 	}
 }
 

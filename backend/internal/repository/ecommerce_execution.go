@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
@@ -160,4 +161,40 @@ func (r *Repository) EcommerceExecutionsByProject(userID, projectID string) ([]m
 		Order("created_at desc, id desc").
 		Find(&rows).Error
 	return rows, err
+}
+
+// SyncEcommerceExecutionFromTask mirrors the durable Task state onto the linked
+// ordinary ecommerce execution. Terminal states are monotonic so a late running
+// observation cannot reopen a completed execution.
+func (r *Repository) SyncEcommerceExecutionFromTask(userID, taskID, status, resourceID, errorCode, errorMessage string, finishedAt *time.Time) (bool, error) {
+	activeStatuses := []string{
+		model.EcommerceExecutionStatusPending,
+		model.EcommerceExecutionStatusQueued,
+		model.EcommerceExecutionStatusRunning,
+	}
+	query := r.db.Model(&model.EcommerceExecution{}).
+		Where("user_id = ? AND task_id = ?", userID, taskID)
+	if status == model.EcommerceExecutionStatusSucceeded {
+		query = query.Where("status IN ? OR (status = ? AND resource_id = '')", activeStatuses, model.EcommerceExecutionStatusSucceeded)
+	} else {
+		query = query.Where("status IN ?", activeStatuses)
+	}
+	updates := map[string]any{
+		"status":        status,
+		"updated_at":    time.Now(),
+		"error_code":    errorCode,
+		"error_message": errorMessage,
+	}
+	if status == model.EcommerceExecutionStatusSucceeded {
+		if resourceID = strings.TrimSpace(resourceID); resourceID != "" {
+			updates["resource_id"] = resourceID
+		}
+		updates["finished_at"] = finishedAt
+	} else if status == model.EcommerceExecutionStatusFailed || status == model.EcommerceExecutionStatusCanceled {
+		updates["finished_at"] = finishedAt
+	} else {
+		updates["finished_at"] = nil
+	}
+	result := query.Updates(updates)
+	return result.RowsAffected == 1, result.Error
 }

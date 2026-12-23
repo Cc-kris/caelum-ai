@@ -31,6 +31,7 @@ type ecommerceProviderConfig struct {
 	TextProvider                       *providerConfig
 	ImageProvider                      *providerConfig
 	TextThinkingLevel                  string
+	TextMaxOutputTokens                int
 }
 
 func ecommerceDuration(name string, fallback int) time.Duration {
@@ -287,6 +288,9 @@ func (s *Service) ecommerceChatJSON(ctx context.Context, cfg ecommerceProviderCo
 	payload := map[string]any{"model": cfg.TextModel, "messages": []any{map[string]any{"role": "user", "content": content}}}
 	if !isAnthropic && system != "" {
 		payload["messages"] = []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": content}}
+	}
+	if cfg.TextMaxOutputTokens > 0 {
+		payload["max_tokens"] = cfg.TextMaxOutputTokens
 	}
 	if isAnthropic && system != "" {
 		payload["system"] = system
