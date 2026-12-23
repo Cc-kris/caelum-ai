@@ -328,8 +328,8 @@ html.dark .shop-video-page {
 /* Tabs */
 .sv-tab-row {
     display: inline-flex;
-    gap: 4px;
-    padding: 4px;
+    gap: var(--space-2);
+    padding: var(--space-1-half);
     border: 1px solid var(--sv-border);
     border-radius: var(--r-xl);
     background: var(--sv-surface);
@@ -339,18 +339,24 @@ html.dark .shop-video-page {
 .sv-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1-half);
-    padding: 6px var(--space-3-half);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
     border: 0;
     border-radius: var(--r-lg);
     background: transparent;
     color: var(--sv-ink-secondary);
     font-size: var(--fs-ui);
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition:
         background 150ms ease,
         color 150ms ease;
+}
+
+.sv-tab-btn:hover:not(:disabled):not(.is-active) {
+    background: color-mix(in srgb, var(--sv-ink) 6%, transparent);
+    color: var(--sv-ink);
 }
 
 .sv-tab-btn.is-active {

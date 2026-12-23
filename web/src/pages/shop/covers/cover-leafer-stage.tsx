@@ -1,5 +1,5 @@
 import { Box, DragEvent, Group, Image as LeaferImage, Leafer, PointerEvent, Rect, Text } from "leafer-ui";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import type { ShopCoverSafeArea } from "@/services/api/shop-covers";
 
@@ -39,6 +39,13 @@ function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
 }
 
+function resolveCoverFontFamily(family?: string, kind: "title" | "subtitle" | "badge" = "title"): string {
+    const raw = family?.trim() || (kind === "title" ? "SourceHanSerifSC" : "LXGWWenKai");
+    if (raw.includes(",")) return raw;
+    const fallback = kind === "title" ? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif' : '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+    return `"${raw}", ${fallback}`;
+}
+
 /**
  * 基于仓库既有 leafer-ui v2 的封面图层画布。
  * 安全区参考线独立挂载在 guideGroup 中，导出 PNG/JPEG 时临时隐藏以保证零辅助线成品。
@@ -49,6 +56,17 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
     const contentGroupRef = useRef<Group | null>(null);
     const guideGroupRef = useRef<Group | null>(null);
     const selectionGroupRef = useRef<Group | null>(null);
+    const [fontLoadVersion, setFontLoadVersion] = useState(0);
+
+    // 商用中文字体体积较大，下载完成后触发一次重绘，避免首帧停留在缺字或回退度量上。
+    useEffect(() => {
+        if (typeof document === "undefined" || !("fonts" in document)) return;
+        const handleFontLoaded = () => setFontLoadVersion((v) => v + 1);
+        document.fonts.addEventListener("loadingdone", handleFontLoaded);
+        return () => {
+            document.fonts.removeEventListener("loadingdone", handleFontLoaded);
+        };
+    }, []);
 
     const callbacksRef = useRef({ onSelectLayer, onMoveLayer, readOnly });
     callbacksRef.current = { onSelectLayer, onMoveLayer, readOnly };
@@ -248,7 +266,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                         height: lh,
                         text: layer.text || "新品推荐",
                         fill: layer.color || "#ffffff",
-                        fontFamily: layer.fontFamily || "LXGWWenKai",
+                        fontFamily: resolveCoverFontFamily(layer.fontFamily, "badge"),
                         fontSize: badgeFontSize,
                         fontWeight: layer.fontWeight === "normal" ? "normal" : "bold",
                         textAlign: "center",
@@ -290,11 +308,15 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 width: lw,
                 text: layer.text || "",
                 fill: layer.color || "#111827",
-                fontFamily: layer.fontFamily || (layer.kind === "title" ? "SourceHanSerifSC" : "LXGWWenKai"),
+                fontFamily: resolveCoverFontFamily(layer.fontFamily, layer.kind === "title" ? "title" : "subtitle"),
                 fontSize: computedFontSize,
                 fontWeight: layer.fontWeight === "normal" ? "normal" : "bold",
                 stroke: layer.strokeWidth && layer.strokeWidth > 0 && layer.strokeColor ? layer.strokeColor : undefined,
                 strokeWidth: layer.strokeWidth && layer.strokeWidth > 0 ? Math.max(0.5, layer.strokeWidth * fontScale) : 0,
+                // Leafer 默认 strokeAlign="inside" 且 fillAfterStroke=false，白色描边会盖住深色细衬线填充；
+                // 改为外描边并在描边后填充，确保文字清晰高对比。
+                strokeAlign: "outside",
+                fillAfterStroke: true,
                 textAlign: "center",
                 lineHeight: { type: "percent", value: 120 },
                 draggable: !readOnly,
@@ -354,7 +376,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
         guideGroup.add(
             new Text({
                 x: insetLeft + 6,
-                y: Math.max(4, insetTop + 4),
+                y: insetTop >= 20 ? insetTop - 18 : Math.max(4, insetTop + 4),
                 text: `${safeArea.label} 安全区（导出自动隐藏）`,
                 fill: "#dc2626",
                 fontSize: 11,
@@ -364,7 +386,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
 
         guideGroup.visible = showSafeArea;
         selectionGroup.visible = Boolean(selectedLayerId);
-    }, [stageSize, safeArea, backgroundColor, backgroundUrl, showSafeArea, readOnly, layers, selectedLayerId]);
+    }, [stageSize, safeArea, backgroundColor, backgroundUrl, showSafeArea, readOnly, layers, selectedLayerId, fontLoadVersion]);
 
     useImperativeHandle(
         ref,

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Tag } from "antd";
+import { App, Button } from "antd";
 import { ArrowLeft, ArrowRight, History, Layers, Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -1086,13 +1086,13 @@ export default function ShopDetailPage() {
                     <Button icon={<ArrowLeft size={14} />} disabled={step === 1} onClick={() => setStep((prev) => (prev > 1 ? ((prev - 1) as DetailStep) : prev))}>
                         上一步
                     </Button>
-                    <Button type="default" icon={<ArrowRight size={14} />} iconPosition="end" disabled={step === 4} onClick={() => setStep((prev) => (prev < 4 ? ((prev + 1) as DetailStep) : prev))}>
+                    <Button type="default" icon={<ArrowRight size={14} />} iconPlacement="end" disabled={step === 4} onClick={() => setStep((prev) => (prev < 4 ? ((prev + 1) as DetailStep) : prev))}>
                         下一步
                     </Button>
                 </div>
 
                 {/* History Drawer */}
-                <AppDrawer open={historyOpen} title="历史详情页项目" width={460} onClose={() => setHistoryOpen(false)}>
+                <AppDrawer open={historyOpen} title="历史详情页项目" size={460} onClose={() => setHistoryOpen(false)}>
                     {historyQuery.isLoading ? (
                         <div className="shop-detail-panel-hint">正在加载历史项目...</div>
                     ) : !historyQuery.data?.length ? (
@@ -1103,7 +1103,7 @@ export default function ShopDetailPage() {
                                 <button key={item.id} type="button" className="shop-detail-screen-card" style={{ width: "100%", textAlign: "left", cursor: "pointer" }} onClick={() => void handleOpenHistoryProject(item.id)}>
                                     <div className="shop-detail-screen-head">
                                         <span className="shop-detail-step-title">{item.name || "未命名详情页"}</span>
-                                        <Tag>{item.status}</Tag>
+                                        <span className="shop-detail-count-badge">{item.status}</span>
                                     </div>
                                     <span className="shop-detail-panel-hint">{`更新于 ${new Date(item.updatedAt).toLocaleString("zh-CN")}`}</span>
                                 </button>

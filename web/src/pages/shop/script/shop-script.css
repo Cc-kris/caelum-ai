@@ -867,6 +867,10 @@ html.dark .shop-script-page {
     color: var(--ss-ink-muted);
 }
 
+.ss-field-with-count {
+    padding-bottom: var(--space-6);
+}
+
 .ss-char-form-actions {
     display: flex;
     justify-content: flex-end;

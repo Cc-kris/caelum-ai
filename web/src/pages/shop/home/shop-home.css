@@ -189,8 +189,8 @@ html.dark .shop-home {
 /* Section 1: Quick Actions Grid */
 .shop-home-action-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
-    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: var(--space-3-half);
     perspective: 1100px;
 }
 
@@ -199,9 +199,9 @@ html.dark .shop-home {
     display: flex;
     min-height: 118px;
     align-items: stretch;
-    gap: var(--space-3);
+    gap: var(--space-3-half);
     overflow: hidden;
-    padding: var(--space-3);
+    padding: var(--space-3-half);
     border: 1px solid var(--shop-home-border);
     border-radius: var(--r-xl);
     background: var(--shop-home-surface);
@@ -274,11 +274,13 @@ html.dark .shop-home {
 .shop-home-action-title-row {
     display: flex;
     min-width: 0;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-1) var(--space-2);
 }
 
 .shop-home-action-title {
+    min-width: 0;
     overflow: hidden;
     color: var(--shop-home-ink);
     font-size: var(--fs-body);
@@ -290,13 +292,14 @@ html.dark .shop-home {
 
 .shop-home-action-badge {
     flex: 0 0 auto;
-    padding: 1px var(--space-1-half);
+    padding: 2px var(--space-2);
     border-radius: 999px;
     background: var(--shop-home-chip-active-bg);
     color: var(--shop-home-chip-active-fg);
     font-size: var(--fs-tiny);
     font-weight: 600;
-    line-height: 1.5;
+    line-height: 1.4;
+    white-space: nowrap;
 }
 
 .shop-home-action-desc {

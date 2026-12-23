@@ -515,7 +515,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
     const outputVideoUrl = outputResourceId ? resourceFileUrl(outputResourceId) : "";
 
     return (
-        <AppDrawer open={open} onClose={onClose} width="min(960px, 100vw)" flush title={null} closable={false} className="clip-studio-drawer" aria-label="抖音直发包装工作台">
+        <AppDrawer open={open} onClose={onClose} size="min(960px, 100vw)" flush title={null} closable={false} className="clip-studio-drawer" aria-label="抖音直发包装工作台">
             <div className="clip-studio-shell">
                 <header className="clip-studio-header">
                     <div className="clip-studio-header-main">
@@ -545,9 +545,9 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                         <h3>
                                             <Film size={15} aria-hidden />
                                             视频片段拼接
-                                            <Tag color={limits.overClips ? "error" : "default"}>
+                                            <span className={`clip-studio-count-badge${limits.overClips ? " is-error" : ""}`}>
                                                 {segments.length} / {DOUYIN_MAX_CLIPS} 段
-                                            </Tag>
+                                            </span>
                                         </h3>
                                         <span className={`clip-studio-duration-pill ${limits.overDuration ? "is-over" : ""}`}>
                                             {(limits.totalDurationMs / 1000).toFixed(1)}s / {DOUYIN_MAX_TOTAL_DURATION_MS / 1000}s
@@ -664,7 +664,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                         <h3>
                                             <AudioLines size={15} aria-hidden />
                                             字幕与语音转写
-                                            <Tag>{parsedCues.length} 条字幕</Tag>
+                                            <span className="clip-studio-count-badge">{parsedCues.length} 条字幕</span>
                                         </h3>
                                         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
                                             {segments.length > 1 ? (
@@ -711,7 +711,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                         <h3>
                                             <Type size={15} aria-hidden />
                                             动态花字
-                                            <Tag>{flowerTexts.length} 条</Tag>
+                                            <span className="clip-studio-count-badge">{flowerTexts.length} 条</span>
                                         </h3>
                                         <Button size="small" icon={<Plus size={14} aria-hidden />} disabled={!shopClipEnabled} onClick={handleAddFlowerText}>
                                             添加花字
@@ -942,9 +942,13 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                     <div className="clip-studio-section-head">
                                         <h3>渲染进度与成片预览</h3>
                                         {attempt ? (
-                                            <Tag color={attempt.status === "succeeded" ? "success" : attempt.status === "failed" ? "error" : attempt.status === "canceled" ? "default" : "processing"}>
-                                                {attempt.status === "queued" ? "排队中" : attempt.status === "running" ? "渲染中" : attempt.status === "succeeded" ? "已完成" : attempt.status === "failed" ? "渲染失败" : "已取消"}
-                                            </Tag>
+                                            attempt.status === "canceled" ? (
+                                                <span className="clip-studio-count-badge">已取消</span>
+                                            ) : (
+                                                <Tag color={attempt.status === "succeeded" ? "success" : attempt.status === "failed" ? "error" : "processing"}>
+                                                    {attempt.status === "queued" ? "排队中" : attempt.status === "running" ? "渲染中" : attempt.status === "succeeded" ? "已完成" : "渲染失败"}
+                                                </Tag>
+                                            )
                                         ) : null}
                                     </div>
 

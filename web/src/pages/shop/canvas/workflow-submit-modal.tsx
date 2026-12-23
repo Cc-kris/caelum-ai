@@ -108,7 +108,7 @@ export function WorkflowSubmitModal({ open, userId, categories, onClose, onSubmi
     const busy = submitMutation.isPending;
 
     return (
-        <AppModal open={open} onCancel={() => (!busy ? onClose() : undefined)} footer={null} width={560} flush closable={!busy} maskClosable={!busy} keyboard={!busy} aria-label="投稿我的工作流">
+        <AppModal open={open} onCancel={() => (!busy ? onClose() : undefined)} footer={null} width={560} flush closable={!busy} mask={{ closable: !busy }} keyboard={!busy} aria-label="投稿我的工作流">
             <div className="shop-canvas-modal-shell">
                 <header className="shop-canvas-modal-head">
                     <h2>投稿我的工作流</h2>

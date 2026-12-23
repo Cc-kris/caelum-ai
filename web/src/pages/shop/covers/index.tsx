@@ -500,7 +500,7 @@ export default function ShopCoversPage() {
                             {draftId ? "更新草稿" : "保存草稿"}
                         </Button>
                         <Button type="primary" icon={<Send className="size-4" aria-hidden />} loading={sendingMarketing} disabled={readOnly} onClick={() => void handleSendToMarketing()}>
-                            一键发送至 /marketing
+                            一键发送至营销发布
                         </Button>
                         <Link to="/shop/batch">
                             <Button>去批量生图</Button>
@@ -741,7 +741,7 @@ export default function ShopCoversPage() {
                                             <Input.TextArea rows={2} disabled={readOnly} value={selectedLayer.text || ""} onChange={(event) => updateLayer(selectedLayer.id, { text: event.target.value })} />
                                         </div>
                                         <div className="shop-covers-field">
-                                            <span className="shop-covers-label">商用中文字体（/commerce-fonts/）</span>
+                                            <span className="shop-covers-label">商用中文字体（内置商用字体）</span>
                                             <Select
                                                 disabled={readOnly}
                                                 value={selectedLayer.fontFamily || "SourceHanSerifSC"}

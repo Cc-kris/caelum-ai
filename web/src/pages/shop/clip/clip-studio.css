@@ -124,6 +124,28 @@ html.dark .clip-studio-shell {
     font-variant-numeric: tabular-nums;
 }
 
+.clip-studio-count-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 1px var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface-hover);
+    color: var(--foreground);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.clip-studio-count-badge.is-error {
+    border-color: color-mix(in srgb, var(--cs-danger) 40%, var(--border));
+    background: color-mix(in srgb, var(--cs-danger) 12%, var(--surface-card));
+    color: var(--cs-danger);
+}
+
 .clip-studio-duration-pill.is-over {
     background: color-mix(in srgb, var(--cs-danger) 15%, var(--surface-card));
     color: var(--cs-danger);

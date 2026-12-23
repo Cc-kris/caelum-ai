@@ -91,7 +91,7 @@ export function HotDetailDrawer({ item, bookmarkPending, onClose, onToggleBookma
             open={Boolean(item)}
             onClose={onClose}
             title={item ? item.title || "爆款视频详情" : "爆款视频详情"}
-            width={640}
+            size={640}
             flush
             extra={
                 item ? (
