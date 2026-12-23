@@ -1,21 +1,73 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Tag } from "antd";
-import { Activity, ArrowUpRight, AudioLines, BookOpen, CheckCircle2, Clapperboard, ListTodo, ShieldAlert, ToggleLeft } from "lucide-react";
+import { Activity, ArrowUpRight, AudioLines, BarChart3, BookOpen, CheckCircle2, Clapperboard, ListTodo, ShieldAlert, ToggleLeft } from "lucide-react";
 import { useNavigate } from "react-router";
 
 import { AdminStatTile, AdminStatusBadge, SettingsSectionCard } from "@/pages/admin/components/admin-ui";
 import { Callout } from "@/pages/admin/ui/controls";
-import { ADMIN_BILLING_RESOLVE_ROUTE, VIDEO_AGENT_ENV_PROBES, getAdminVideoAgentOverview, type AdminVideoAgentSection } from "@/services/api/admin-video-agent";
+import { ADMIN_BILLING_RESOLVE_ROUTE, VIDEO_AGENT_ENV_PROBES, getAdminVideoAgentOverview, normalizeVideoAgentStatusCounts, type AdminVideoAgentSection, type VideoAgentPeriodStats, type VideoAgentStatusCounts } from "@/services/api/admin-video-agent";
 
 import { VIDEO_AGENT_QUERY_KEYS, formatVideoAgentDateTime, getErrorMessage } from "./shared";
 
 const QUICK_LINKS: Array<{ section: AdminVideoAgentSection; title: string; description: string; icon: typeof ToggleLeft }> = [
-    { section: "features", title: "功能开关", description: "切换复刻/成片/剪辑/抖音入口与导出布局", icon: ToggleLeft },
-    { section: "analysis-voice", title: "分析与配音", description: "配置分析提示词、单次费用与默认音色", icon: AudioLines },
-    { section: "video-models", title: "视频模型", description: "管理复刻视频模型白名单与推荐模型", icon: Clapperboard },
-    { section: "knowledge", title: "视频知识库", description: "维护 10 张模型知识卡与查看技能目录", icon: BookOpen },
-    { section: "tasks", title: "视频任务", description: "排查全站任务、强制终止与账单核对", icon: ListTodo },
+    { section: "features", title: "功能开关", description: "切换模块入口、5 项细粒度子开关与并发限额", icon: ToggleLeft },
+    { section: "analysis-voice", title: "分析与配音", description: "绑定分析/剧本/TTS/克隆模型与默认音色", icon: AudioLines },
+    { section: "video-models", title: "视频模型", description: "配置 video 逻辑模型白名单与单段限额", icon: Clapperboard },
+    { section: "knowledge", title: "视频知识库", description: "启停与覆盖模型知识卡、复刻及带货技能", icon: BookOpen },
+    { section: "tasks", title: "视频任务", description: "筛选复刻/分析/成片任务与核对异常账单", icon: ListTodo },
 ];
+
+const PERIOD_ROWS: Array<{ key: keyof VideoAgentPeriodStats; label: string }> = [
+    { key: "analyses", label: "复刻分析" },
+    { key: "runs", label: "复刻运行" },
+    { key: "clips", label: "抖音成片" },
+];
+
+function PeriodStatsCard({ title, subtitle, stats, loading }: { title: string; subtitle: string; stats?: VideoAgentPeriodStats; loading: boolean }) {
+    const renderCounts = (raw?: Partial<VideoAgentStatusCounts>) => {
+        const c = normalizeVideoAgentStatusCounts(raw);
+        return (
+            <>
+                <td className="py-2.5 pr-3 text-right font-semibold text-[var(--admin-text-primary)] tabular-nums">{loading ? "—" : c.total}</td>
+                <td className="py-2.5 pr-3 text-right text-[var(--admin-status-success-text,var(--admin-text-primary))] tabular-nums">{loading ? "—" : c.succeeded}</td>
+                <td className="py-2.5 pr-3 text-right text-[var(--admin-text-danger,var(--admin-text-secondary))] tabular-nums">{loading ? "—" : c.failed}</td>
+                <td className="py-2.5 pr-3 text-right text-[var(--admin-text-muted)] tabular-nums">{loading ? "—" : c.canceled}</td>
+                <td className="py-2.5 text-right text-[var(--admin-text-secondary)] tabular-nums">{loading ? "—" : c.running}</td>
+            </>
+        );
+    };
+
+    return (
+        <div className="flex flex-col gap-3 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-4">
+            <div className="flex items-baseline justify-between gap-2">
+                <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{title}</div>
+                <span className="text-[11px] text-[var(--admin-text-muted)]">{subtitle}</span>
+            </div>
+            <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[12px]">
+                    <thead>
+                        <tr className="border-b border-[var(--admin-divider)] text-[var(--admin-text-muted)]">
+                            <th className="py-1.5 pr-3 text-left font-medium">任务类型</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">提交</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">成功</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">失败</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">取消</th>
+                            <th className="py-1.5 text-right font-medium">进行中</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--admin-divider)]">
+                        {PERIOD_ROWS.map((row) => (
+                            <tr key={row.key}>
+                                <td className="py-2.5 pr-3 font-medium text-[var(--admin-text-primary)]">{row.label}</td>
+                                {renderCounts(stats?.[row.key])}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
 
 export function OverviewSection() {
     const navigate = useNavigate();
@@ -46,6 +98,13 @@ export function OverviewSection() {
                 <AdminStatTile label="已注册音色" value={overviewQuery.isLoading ? "—" : (counts?.voices ?? 0)} detail="用户克隆/自建音色" />
                 <AdminStatTile label="模型知识卡" value={overviewQuery.isLoading ? "—" : (overview?.knowledgeCount ?? 0)} detail="内置视频模型指南" />
             </div>
+
+            <SettingsSectionCard layout="stacked" icon={<BarChart3 className="size-4" aria-hidden="true" />} title="周期任务统计" description="按 UTC 今日与近 7 日窗口汇总复刻分析、复刻运行与抖音成片的提交、成功、失败、取消及进行中数量。">
+                <div className="grid grid-cols-1 gap-3 p-4 xl:grid-cols-2">
+                    <PeriodStatsCard title="今日统计" subtitle="UTC 00:00 至今" stats={overview?.today} loading={overviewQuery.isLoading} />
+                    <PeriodStatsCard title="近 7 日统计" subtitle="滚动 7 × 24 小时" stats={overview?.last7Days} loading={overviewQuery.isLoading} />
+                </div>
+            </SettingsSectionCard>
 
             <SettingsSectionCard
                 layout="stacked"
@@ -86,7 +145,7 @@ export function OverviewSection() {
                                         )}
                                         <div>
                                             <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{probe.label}</div>
-                                            <div className="font-mono text-[11px] text-[var(--admin-text-muted)]">{probe.id}</div>
+                                            <div className="font-mono text-[11px] text-[var(--admin-text-muted)]">{probe.envHint}</div>
                                         </div>
                                     </div>
                                     <AdminStatusBadge label={env ? (ready ? "已就绪" : "未就绪") : "未知"} tone={!env ? "neutral" : ready ? "success" : "warning"} />

@@ -9,15 +9,40 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { formatCredits } from "@/constant/credits";
 import { AdminDataTable, AdminStatTile, AdminStatusBadge, AdminTableEmpty, PaginationBar } from "@/pages/admin/components/admin-ui";
 import { AdminSegmented, AdminSelect, Callout } from "@/pages/admin/ui/controls";
-import { ADMIN_BILLING_RESOLVE_ROUTE, cancelAdminVideoAgentTask, isVideoAgentTaskCancelable, listAdminVideoAgentTasks, type VideoReplicationAnalysis, type VideoReplicationRun } from "@/services/api/admin-video-agent";
-import { listAdminBillingOrders, resolveAdminBillingOrder, type BillingOrder } from "@/services/api/wallet";
+import {
+    ADMIN_BILLING_RESOLVE_ROUTE,
+    cancelAdminVideoAgentTask,
+    classifyVideoAgentCancelReceipt,
+    getAdminVideoAgentTask,
+    isVideoAgentTaskCancelable,
+    listAdminVideoAgentTasks,
+    type ShopClipAttemptSummary,
+    type VideoAgentCancelReceipt,
+    type VideoAgentTaskKind,
+    type VideoAgentTasksKindFilter,
+    type VideoReplicationAnalysis,
+    type VideoReplicationRun,
+} from "@/services/api/admin-video-agent";
+import { listAdminBillingOrders, resolveAdminBillingOrder } from "@/services/api/wallet";
 
-import { VIDEO_AGENT_QUERY_KEYS, formatVideoAgentDateTime, formatVideoAgentJson, getBillingStatusMeta, getErrorMessage, getTaskStatusMeta } from "./shared";
+import { TASK_KIND_LABEL, VIDEO_AGENT_QUERY_KEYS, formatVideoAgentDateTime, formatVideoAgentJson, getBillingStatusMeta, getErrorMessage, getTaskStatusMeta } from "./shared";
 
-type TasksViewTab = "runs" | "analyses" | "billing";
+type TasksViewTab = VideoAgentTasksKindFilter | "billing";
+type CancelTarget = { kind: VideoAgentTaskKind; id: string; userId: string; status: string };
+type DrawerTarget = { kind: VideoAgentTaskKind; id: string };
+type ResolveTarget = { orderId: string; reservedMicrocredits: number; action: "settle" | "refund" };
 
-type CancelTarget = { kind: "run" | "analysis"; id: string; userId: string; status: string };
-type DrawerDetail = { kind: "run"; item: VideoReplicationRun } | { kind: "analysis"; item: VideoReplicationAnalysis };
+interface UnifiedTaskRow {
+    rowKey: string;
+    kind: VideoAgentTaskKind;
+    id: string;
+    projectId: string;
+    userId: string;
+    status: string;
+    detailText: string;
+    errorMessage?: string;
+    updatedAt: string;
+}
 
 const TASK_STATUS_OPTIONS = [
     { value: "all", label: "全部状态" },
@@ -36,26 +61,88 @@ const BILLING_STATUS_OPTIONS = [
     { value: "all", label: "全部订单" },
 ];
 
+function toUnifiedRun(row: VideoReplicationRun): UnifiedTaskRow {
+    return {
+        rowKey: `run:${row.id}`,
+        kind: "run",
+        id: row.id,
+        projectId: row.projectId,
+        userId: row.userId,
+        status: row.status,
+        detailText: `${row.videoModelId || "默认模型"} · 成功 ${row.succeededCount} / 失败 ${row.failedCount} / 共 ${row.segmentCount} 段`,
+        errorMessage: row.errorMessage,
+        updatedAt: row.updatedAt,
+    };
+}
+
+function toUnifiedAnalysis(row: VideoReplicationAnalysis): UnifiedTaskRow {
+    return {
+        rowKey: `analysis:${row.id}`,
+        kind: "analysis",
+        id: row.id,
+        projectId: row.projectId,
+        userId: row.userId,
+        status: row.status,
+        detailText: "参考视频拆解分析",
+        errorMessage: row.errorMessage,
+        updatedAt: row.updatedAt,
+    };
+}
+
+function toUnifiedClip(row: ShopClipAttemptSummary): UnifiedTaskRow {
+    return {
+        rowKey: `clip:${row.id}`,
+        kind: "clip",
+        id: row.id,
+        projectId: row.projectId,
+        userId: row.userId,
+        status: row.status,
+        detailText: `渲染进度 ${row.progress ?? 0}%`,
+        errorMessage: row.errorMessage,
+        updatedAt: row.updatedAt,
+    };
+}
+
 export function TasksSection() {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
 
-    const [activeTab, setActiveTab] = useState<TasksViewTab>("runs");
+    const [activeTab, setActiveTab] = useState<TasksViewTab>("all");
     const [taskStatus, setTaskStatus] = useState("all");
+    const [userIdInput, setUserIdInput] = useState("");
+    const [taskUserId, setTaskUserId] = useState("");
+    const [keywordInput, setKeywordInput] = useState("");
     const [taskKeyword, setTaskKeyword] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null);
-    const [detail, setDetail] = useState<DrawerDetail | null>(null);
+    const [cancelReceipt, setCancelReceipt] = useState<{ target: CancelTarget; receipt: VideoAgentCancelReceipt } | null>(null);
+    const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
 
     const [billingStatus, setBillingStatus] = useState("uncertain");
     const [billingSearchInput, setBillingSearchInput] = useState("");
     const [billingKeyword, setBillingKeyword] = useState("");
     const [billingPage, setBillingPage] = useState(1);
     const [billingPageSize, setBillingPageSize] = useState(20);
-    const [resolveTarget, setResolveTarget] = useState<{ order: BillingOrder; action: "settle" | "refund" } | null>(null);
+    const [resolveTarget, setResolveTarget] = useState<ResolveTarget | null>(null);
     const [resolveNote, setResolveNote] = useState("");
     const [resolveError, setResolveError] = useState("");
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const nextUser = userIdInput.trim();
+            const nextKw = keywordInput.trim();
+            setTaskUserId((prev) => {
+                if (prev !== nextUser) setPage(1);
+                return nextUser;
+            });
+            setTaskKeyword((prev) => {
+                if (prev !== nextKw) setPage(1);
+                return nextKw;
+            });
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [userIdInput, keywordInput]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -68,9 +155,31 @@ export function TasksSection() {
         return () => window.clearTimeout(timer);
     }, [billingSearchInput]);
 
+    const taskKindParam: VideoAgentTasksKindFilter = activeTab === "billing" ? "all" : activeTab;
+
     const tasksQuery = useQuery({
-        queryKey: [...VIDEO_AGENT_QUERY_KEYS.tasks, taskStatus, page, pageSize],
-        queryFn: ({ signal }) => listAdminVideoAgentTasks({ status: taskStatus, page, pageSize }, signal),
+        queryKey: [...VIDEO_AGENT_QUERY_KEYS.tasks, taskKindParam, taskStatus, taskUserId, taskKeyword, page, pageSize],
+        queryFn: ({ signal }) =>
+            listAdminVideoAgentTasks(
+                {
+                    kind: taskKindParam,
+                    status: taskStatus,
+                    userId: taskUserId || undefined,
+                    keyword: taskKeyword || undefined,
+                    page,
+                    pageSize,
+                },
+                signal,
+            ),
+    });
+
+    const detailQuery = useQuery({
+        queryKey: drawerTarget ? VIDEO_AGENT_QUERY_KEYS.taskDetail(drawerTarget.kind, drawerTarget.id) : ["admin-video-agent", "task-detail", "none"],
+        queryFn: ({ signal }) => {
+            if (!drawerTarget) throw new Error("missing target");
+            return getAdminVideoAgentTask(drawerTarget.id, drawerTarget.kind, signal);
+        },
+        enabled: Boolean(drawerTarget),
     });
 
     const billingQuery = useQuery({
@@ -80,12 +189,23 @@ export function TasksSection() {
 
     const cancelMutation = useMutation({
         mutationFn: (target: CancelTarget) => cancelAdminVideoAgentTask(target.id, target.kind),
-        onSuccess: () => {
-            message.success("已强制终止目标任务并触发未结算费用回收");
+        onSuccess: (receipt, target) => {
+            const tone = classifyVideoAgentCancelReceipt(receipt);
+            if (tone === "error") {
+                message.warning(`终止回执：成功 ${receipt.terminatedCount}，失败 ${receipt.cancelFailedCount}，请查看回执详情`);
+            } else if (tone === "warning") {
+                message.warning(`终止回执：待确认 ${receipt.cancelPendingCount}，待核对账单 ${receipt.uncertainOrderCount}`);
+            } else {
+                message.success(`终止回执：已终止 ${receipt.terminatedCount}，已退款订单 ${receipt.refundedOrderCount}`);
+            }
             setCancelTarget(null);
+            setCancelReceipt({ target, receipt });
             void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.tasks });
             void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.overview });
             void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.billingOrders });
+            if (drawerTarget && drawerTarget.id === target.id && drawerTarget.kind === target.kind) {
+                void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.taskDetail(target.kind, target.id) });
+            }
         },
         onError: (cause) => {
             message.error(getErrorMessage(cause, "强制终止任务失败"));
@@ -100,6 +220,9 @@ export function TasksSection() {
             setResolveNote("");
             setResolveError("");
             void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.billingOrders });
+            if (drawerTarget) {
+                void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.taskDetail(drawerTarget.kind, drawerTarget.id) });
+            }
         },
         onError: (cause) => {
             message.error(getErrorMessage(cause, "核对处理计费订单失败"));
@@ -108,27 +231,34 @@ export function TasksSection() {
 
     const runs = tasksQuery.data?.runs ?? [];
     const analyses = tasksQuery.data?.analyses ?? [];
+    const clips = tasksQuery.data?.clips ?? [];
     const runsTotal = tasksQuery.data?.runsTotal ?? 0;
     const analysesTotal = tasksQuery.data?.analysesTotal ?? 0;
+    const clipsTotal = tasksQuery.data?.clipsTotal ?? 0;
 
-    const filteredRuns = useMemo(() => {
-        const kw = taskKeyword.trim().toLowerCase();
-        if (!kw) return runs;
-        return runs.filter((row) => row.id.toLowerCase().includes(kw) || row.userId.toLowerCase().includes(kw) || row.projectId.toLowerCase().includes(kw) || (row.videoModelId || "").toLowerCase().includes(kw));
-    }, [runs, taskKeyword]);
+    const unifiedRows = useMemo<UnifiedTaskRow[]>(() => {
+        if (activeTab === "run") return runs.map(toUnifiedRun);
+        if (activeTab === "analysis") return analyses.map(toUnifiedAnalysis);
+        if (activeTab === "clip") return clips.map(toUnifiedClip);
+        const merged = [...runs.map(toUnifiedRun), ...analyses.map(toUnifiedAnalysis), ...clips.map(toUnifiedClip)];
+        return merged.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    }, [activeTab, runs, analyses, clips]);
 
-    const filteredAnalyses = useMemo(() => {
-        const kw = taskKeyword.trim().toLowerCase();
-        if (!kw) return analyses;
-        return analyses.filter((row) => row.id.toLowerCase().includes(kw) || row.userId.toLowerCase().includes(kw) || row.projectId.toLowerCase().includes(kw));
-    }, [analyses, taskKeyword]);
+    const currentTaskTotal = activeTab === "run" ? runsTotal : activeTab === "analysis" ? analysesTotal : activeTab === "clip" ? clipsTotal : Math.max(runsTotal, analysesTotal, clipsTotal);
+    const hasTaskFilters = taskStatus !== "all" || Boolean(taskUserId) || Boolean(taskKeyword);
 
     const orders = billingQuery.data?.orders ?? [];
     const ordersTotal = billingQuery.data?.total ?? 0;
 
-    const runColumns: ColumnsType<VideoReplicationRun> = [
+    const taskColumns: ColumnsType<UnifiedTaskRow> = [
         {
-            title: "运行 ID / 项目",
+            title: "类型",
+            key: "kind",
+            width: 96,
+            render: (_, row) => <Tag className="m-0">{TASK_KIND_LABEL[row.kind]}</Tag>,
+        },
+        {
+            title: "任务 ID / 项目",
             key: "id",
             width: 240,
             render: (_, row) => (
@@ -141,19 +271,16 @@ export function TasksSection() {
         {
             title: "用户 ID",
             key: "userId",
-            width: 170,
+            width: 168,
             render: (_, row) => <span className="font-mono text-[11px] text-[var(--admin-text-secondary)]">{row.userId}</span>,
         },
         {
-            title: "模型 / 进度",
-            key: "progress",
-            width: 180,
+            title: "摘要",
+            key: "summary",
             render: (_, row) => (
                 <div className="min-w-0">
-                    <div className="truncate text-[12px] text-[var(--admin-text-primary)]">{row.videoModelId || "默认"}</div>
-                    <div className="text-[11px] text-[var(--admin-text-muted)] tabular-nums">
-                        成功 {row.succeededCount} / 失败 {row.failedCount} / 共 {row.segmentCount} 段
-                    </div>
+                    <div className="truncate text-[12px] text-[var(--admin-text-primary)]">{row.detailText}</div>
+                    {row.errorMessage ? <div className="truncate text-[11px] text-[var(--admin-text-danger,var(--admin-text-muted))]">{row.errorMessage}</div> : null}
                 </div>
             ),
         },
@@ -169,21 +296,21 @@ export function TasksSection() {
         {
             title: "更新时间",
             key: "updatedAt",
-            width: 144,
+            width: 140,
             render: (_, row) => <span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">{formatVideoAgentDateTime(row.updatedAt)}</span>,
         },
         {
             title: "操作",
             key: "actions",
-            width: 168,
+            width: 164,
             fixed: "right",
             render: (_, row) => (
                 <div className="flex items-center gap-1.5">
-                    <Button size="small" icon={<Eye className="size-3.5" aria-hidden="true" />} onClick={() => setDetail({ kind: "run", item: row })}>
+                    <Button size="small" icon={<Eye className="size-3.5" aria-hidden="true" />} onClick={() => setDrawerTarget({ kind: row.kind, id: row.id })}>
                         详情
                     </Button>
                     {isVideoAgentTaskCancelable(row.status) ? (
-                        <Button size="small" danger icon={<Ban className="size-3.5" aria-hidden="true" />} onClick={() => setCancelTarget({ kind: "run", id: row.id, userId: row.userId, status: row.status })}>
+                        <Button size="small" danger icon={<Ban className="size-3.5" aria-hidden="true" />} onClick={() => setCancelTarget({ kind: row.kind, id: row.id, userId: row.userId, status: row.status })}>
                             终止
                         </Button>
                     ) : null}
@@ -192,65 +319,7 @@ export function TasksSection() {
         },
     ];
 
-    const analysisColumns: ColumnsType<VideoReplicationAnalysis> = [
-        {
-            title: "分析任务 ID / 项目",
-            key: "id",
-            width: 240,
-            render: (_, row) => (
-                <div className="min-w-0">
-                    <div className="truncate font-mono text-[12px] font-medium text-[var(--admin-text-primary)]">{row.id}</div>
-                    <div className="truncate font-mono text-[11px] text-[var(--admin-text-muted)]">项目: {row.projectId}</div>
-                </div>
-            ),
-        },
-        {
-            title: "用户 ID",
-            key: "userId",
-            width: 170,
-            render: (_, row) => <span className="font-mono text-[11px] text-[var(--admin-text-secondary)]">{row.userId}</span>,
-        },
-        {
-            title: "状态",
-            key: "status",
-            width: 100,
-            render: (_, row) => {
-                const meta = getTaskStatusMeta(row.status);
-                return <AdminStatusBadge label={meta.label} tone={meta.tone} />;
-            },
-        },
-        {
-            title: "错误摘要",
-            key: "errorMessage",
-            render: (_, row) => <span className="text-[12px] text-[var(--admin-text-muted)]">{row.errorMessage || "—"}</span>,
-        },
-        {
-            title: "更新时间",
-            key: "updatedAt",
-            width: 144,
-            render: (_, row) => <span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">{formatVideoAgentDateTime(row.updatedAt)}</span>,
-        },
-        {
-            title: "操作",
-            key: "actions",
-            width: 168,
-            fixed: "right",
-            render: (_, row) => (
-                <div className="flex items-center gap-1.5">
-                    <Button size="small" icon={<Eye className="size-3.5" aria-hidden="true" />} onClick={() => setDetail({ kind: "analysis", item: row })}>
-                        详情
-                    </Button>
-                    {isVideoAgentTaskCancelable(row.status) ? (
-                        <Button size="small" danger icon={<Ban className="size-3.5" aria-hidden="true" />} onClick={() => setCancelTarget({ kind: "analysis", id: row.id, userId: row.userId, status: row.status })}>
-                            终止
-                        </Button>
-                    ) : null}
-                </div>
-            ),
-        },
-    ];
-
-    const billingColumns: ColumnsType<BillingOrder> = [
+    const billingColumns: ColumnsType<(typeof orders)[number]> = [
         {
             title: "订单 ID / 场景",
             key: "id",
@@ -311,7 +380,7 @@ export function TasksSection() {
                             size="small"
                             icon={<CheckCircle2 className="size-3.5" aria-hidden="true" />}
                             onClick={() => {
-                                setResolveTarget({ order, action: "settle" });
+                                setResolveTarget({ orderId: order.id, reservedMicrocredits: order.reservedAmountMicrocredits, action: "settle" });
                                 setResolveNote("");
                                 setResolveError("");
                             }}
@@ -323,7 +392,7 @@ export function TasksSection() {
                             danger
                             icon={<RotateCcw className="size-3.5" aria-hidden="true" />}
                             onClick={() => {
-                                setResolveTarget({ order, action: "refund" });
+                                setResolveTarget({ orderId: order.id, reservedMicrocredits: order.reservedAmountMicrocredits, action: "refund" });
                                 setResolveNote("");
                                 setResolveError("");
                             }}
@@ -344,41 +413,48 @@ export function TasksSection() {
             setResolveError("请填写核对依据（例如：已核对上游日志确认未生成产物）");
             return;
         }
-        resolveMutation.mutate({ orderId: resolveTarget.order.id, action: resolveTarget.action, note });
+        resolveMutation.mutate({ orderId: resolveTarget.orderId, action: resolveTarget.action, note });
     };
+
+    const detail = detailQuery.data;
 
     return (
         <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <AdminStatTile label="复刻运行总数" value={tasksQuery.isLoading ? "—" : runsTotal} detail="全站 VideoReplicationRun" />
-                <AdminStatTile label="参考分析总数" value={tasksQuery.isLoading ? "—" : analysesTotal} detail="全站 VideoReplicationAnalysis" />
+                <AdminStatTile label="复刻运行" value={tasksQuery.isLoading ? "—" : runsTotal} detail="VideoReplicationRun" />
+                <AdminStatTile label="参考分析" value={tasksQuery.isLoading ? "—" : analysesTotal} detail="VideoReplicationAnalysis" />
+                <AdminStatTile label="抖音成片" value={tasksQuery.isLoading ? "—" : clipsTotal} detail="ShopClipAttempt" />
                 <AdminStatTile
                     label="待核对账单"
                     value={billingQuery.isLoading ? "—" : ordersTotal}
                     trend={{ value: billingStatus === "uncertain" ? "uncertain" : billingStatus, tone: ordersTotal > 0 && billingStatus === "uncertain" ? "warning" : "neutral" }}
                 />
-                <AdminStatTile label="账单核对路由" value="已对接" detail={ADMIN_BILLING_RESOLVE_ROUTE} />
             </div>
 
             <AdminSegmented<TasksViewTab>
                 ariaLabel="切换任务与账单视图"
                 value={activeTab}
-                onChange={setActiveTab}
+                onChange={(next) => {
+                    setActiveTab(next);
+                    setPage(1);
+                }}
                 options={[
-                    { value: "runs", label: `复刻运行 (${runsTotal})` },
-                    { value: "analyses", label: `参考分析 (${analysesTotal})` },
+                    { value: "all", label: `全部 (${runsTotal + analysesTotal + clipsTotal})` },
+                    { value: "run", label: `复刻运行 (${runsTotal})` },
+                    { value: "analysis", label: `参考分析 (${analysesTotal})` },
+                    { value: "clip", label: `抖音成片 (${clipsTotal})` },
                     { value: "billing", label: `异常账单核对 (${ordersTotal})` },
                 ]}
             />
 
-            {activeTab === "runs" || activeTab === "analyses" ? (
+            {activeTab !== "billing" ? (
                 <>
                     {tasksQuery.isError ? (
                         <Callout tone="error" title="读取全站视频任务失败">
                             {getErrorMessage(tasksQuery.error, "请刷新重试。")}
                         </Callout>
                     ) : null}
-                    <AdminDataTable<any>
+                    <AdminDataTable<UnifiedTaskRow>
                         toolbar={
                             <div className="flex flex-wrap items-center gap-2">
                                 <AdminSelect<string>
@@ -391,40 +467,44 @@ export function TasksSection() {
                                         setPage(1);
                                     }}
                                 />
+                                <Input allowClear placeholder="按用户 ID 筛选" className="w-[180px]" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} />
                                 <Input
                                     allowClear
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
-                                    placeholder="筛选当前页：任务/项目/用户 ID"
+                                    placeholder="服务端检索：任务 / 项目 / 模型"
                                     className="w-[240px]"
-                                    value={taskKeyword}
-                                    onChange={(e) => setTaskKeyword(e.target.value)}
+                                    value={keywordInput}
+                                    onChange={(e) => setKeywordInput(e.target.value)}
                                 />
                             </div>
                         }
-                        toolbarActive={taskStatus !== "all" || Boolean(taskKeyword.trim())}
+                        toolbarActive={hasTaskFilters}
                         onReset={() => {
                             setTaskStatus("all");
+                            setUserIdInput("");
+                            setTaskUserId("");
+                            setKeywordInput("");
                             setTaskKeyword("");
                             setPage(1);
                         }}
-                        trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">共 {activeTab === "runs" ? runsTotal : analysesTotal} 条任务</span>}
+                        trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">{activeTab === "all" ? `复刻 ${runsTotal} · 分析 ${analysesTotal} · 成片 ${clipsTotal}` : `共 ${currentTaskTotal} 条任务`}</span>}
                         table={{
-                            rowKey: "id",
-                            columns: (activeTab === "runs" ? runColumns : analysisColumns) as ColumnsType<any>,
-                            dataSource: activeTab === "runs" ? filteredRuns : filteredAnalyses,
-                            loading: tasksQuery.isLoading,
+                            rowKey: "rowKey",
+                            columns: taskColumns,
+                            dataSource: unifiedRows,
+                            loading: tasksQuery.isLoading || tasksQuery.isFetching,
                             pagination: false,
                             size: "middle",
-                            scroll: { x: 900 },
+                            scroll: { x: 960 },
                         }}
-                        empty={<AdminTableEmpty filtered={taskStatus !== "all" || Boolean(taskKeyword.trim())} title="暂无匹配的视频任务" />}
+                        empty={<AdminTableEmpty filtered={hasTaskFilters} title="暂无匹配的视频任务" />}
                         footer={
-                            (activeTab === "runs" ? runsTotal : analysesTotal) > 0 ? (
+                            currentTaskTotal > 0 ? (
                                 <PaginationBar
                                     current={page}
                                     pageSize={pageSize}
-                                    total={activeTab === "runs" ? runsTotal : analysesTotal}
-                                    itemLabel="条"
+                                    total={currentTaskTotal}
+                                    itemLabel={activeTab === "all" ? "页内上限" : "条"}
                                     onChange={(nextPage, nextSize) => {
                                         setPage(nextSize !== pageSize ? 1 : nextPage);
                                         setPageSize(nextSize);
@@ -444,7 +524,7 @@ export function TasksSection() {
                             {getErrorMessage(billingQuery.error, "请刷新重试。")}
                         </Callout>
                     ) : null}
-                    <AdminDataTable<BillingOrder>
+                    <AdminDataTable<(typeof orders)[number]>
                         toolbar={
                             <div className="flex flex-wrap items-center gap-2">
                                 <AdminSelect<string>
@@ -503,42 +583,175 @@ export function TasksSection() {
                 </>
             )}
 
-            <AppDrawer open={Boolean(detail)} title={detail?.kind === "run" ? `复刻运行详情 · ${detail.item.id}` : detail?.kind === "analysis" ? `参考分析详情 · ${detail.item.id}` : "任务详情"} width={580} onClose={() => setDetail(null)}>
-                {detail ? (
-                    <div className="flex flex-col gap-3 p-4 text-[13px]">
-                        <div className="grid grid-cols-2 gap-2 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 text-[12px]">
-                            <div>
-                                <div className="text-[var(--admin-text-muted)]">用户 ID</div>
-                                <div className="font-mono text-[var(--admin-text-primary)]">{detail.item.userId}</div>
-                            </div>
-                            <div>
-                                <div className="text-[var(--admin-text-muted)]">项目 ID</div>
-                                <div className="font-mono text-[var(--admin-text-primary)]">{detail.item.projectId}</div>
-                            </div>
-                            <div>
-                                <div className="text-[var(--admin-text-muted)]">创建时间</div>
-                                <div className="tabular-nums text-[var(--admin-text-primary)]">{formatVideoAgentDateTime(detail.item.createdAt)}</div>
-                            </div>
-                            <div>
-                                <div className="text-[var(--admin-text-muted)]">完成时间</div>
-                                <div className="tabular-nums text-[var(--admin-text-primary)]">{formatVideoAgentDateTime(detail.item.finishedAt)}</div>
-                            </div>
-                        </div>
+            <AppDrawer open={Boolean(drawerTarget)} title={drawerTarget ? `${TASK_KIND_LABEL[drawerTarget.kind]}详情 · ${drawerTarget.id}` : "任务详情"} width={680} onClose={() => setDrawerTarget(null)}>
+                <div className="flex flex-col gap-4 p-4 text-[13px]">
+                    {detailQuery.isLoading ? <div className="text-[12px] text-[var(--admin-text-muted)]">正在加载任务详情、分段、事件与账单…</div> : null}
 
-                        {detail.item.errorMessage ? (
-                            <Callout tone="error" title={`错误 (${detail.item.errorCode || "ERROR"})`}>
-                                {detail.item.errorMessage}
-                            </Callout>
-                        ) : null}
+                    {detailQuery.isError ? (
+                        <Callout tone="error" title="读取任务详情失败">
+                            {getErrorMessage(detailQuery.error, "请关闭后重试。")}
+                        </Callout>
+                    ) : null}
 
-                        <div className="flex flex-col gap-1">
-                            <div className="text-[12px] font-medium text-[var(--admin-text-secondary)]">{detail.kind === "run" ? "运行配置 (configJson)" : "分析结果 (resultJson)"}</div>
-                            <pre className="m-0 max-h-[360px] overflow-auto whitespace-pre-wrap rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 font-mono text-[11px] leading-relaxed text-[var(--admin-text-primary)]">
-                                {formatVideoAgentJson(detail.kind === "run" ? detail.item.configJson : detail.item.resultJson)}
-                            </pre>
-                        </div>
-                    </div>
-                ) : null}
+                    {detail ? (
+                        <>
+                            <div className="grid grid-cols-2 gap-2.5 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 text-[12px]">
+                                <div>
+                                    <div className="text-[var(--admin-text-muted)]">用户 ID</div>
+                                    <div className="font-mono text-[var(--admin-text-primary)]">{detail.task.userId}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[var(--admin-text-muted)]">项目 ID</div>
+                                    <div className="font-mono text-[var(--admin-text-primary)]">{detail.task.projectId}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[var(--admin-text-muted)]">创建时间</div>
+                                    <div className="tabular-nums text-[var(--admin-text-primary)]">{formatVideoAgentDateTime(detail.task.createdAt)}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[var(--admin-text-muted)]">完成时间</div>
+                                    <div className="tabular-nums text-[var(--admin-text-primary)]">{formatVideoAgentDateTime(detail.task.finishedAt)}</div>
+                                </div>
+                                {detail.kind === "clip" ? (
+                                    <>
+                                        <div>
+                                            <div className="text-[var(--admin-text-muted)]">渲染进度</div>
+                                            <div className="tabular-nums text-[var(--admin-text-primary)]">{detail.task.progress}%</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[var(--admin-text-muted)]">输出资源</div>
+                                            <div className="font-mono text-[var(--admin-text-primary)]">{detail.task.outputResourceId || "—"}</div>
+                                        </div>
+                                    </>
+                                ) : null}
+                            </div>
+
+                            {detail.task.errorMessage ? (
+                                <Callout tone="error" title={`错误 (${detail.task.errorCode || "ERROR"})`}>
+                                    {detail.task.errorMessage}
+                                </Callout>
+                            ) : null}
+
+                            <section className="flex flex-col gap-2">
+                                <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">关联账单（{detail.billingOrders.length}）</div>
+                                {detail.billingOrders.length === 0 ? (
+                                    <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] px-3 py-2 text-[12px] text-[var(--admin-text-muted)]">暂无关联计费订单</div>
+                                ) : (
+                                    <div className="flex flex-col gap-2">
+                                        {detail.billingOrders.map((order) => {
+                                            const meta = getBillingStatusMeta(order.status);
+                                            const canResolve = order.uncertain || order.status === "reserved" || order.status === "running";
+                                            return (
+                                                <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 text-[12px]">
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="font-mono font-medium text-[var(--admin-text-primary)]">{order.id}</span>
+                                                            <AdminStatusBadge label={meta.label} tone={meta.tone} />
+                                                        </div>
+                                                        <div className="mt-1 text-[11px] text-[var(--admin-text-muted)] tabular-nums">
+                                                            预授权 {formatCredits(order.reservedMicrocredits)} · 实扣 {formatCredits(order.actualMicrocredits)} · 退款 {formatCredits(order.refundedMicrocredits)}
+                                                        </div>
+                                                    </div>
+                                                    {canResolve ? (
+                                                        <div className="flex items-center gap-1.5">
+                                                            <Button
+                                                                size="small"
+                                                                icon={<CheckCircle2 className="size-3.5" aria-hidden="true" />}
+                                                                onClick={() => {
+                                                                    setResolveTarget({ orderId: order.id, reservedMicrocredits: order.reservedMicrocredits, action: "settle" });
+                                                                    setResolveNote("");
+                                                                    setResolveError("");
+                                                                }}
+                                                            >
+                                                                结算
+                                                            </Button>
+                                                            <Button
+                                                                size="small"
+                                                                danger
+                                                                icon={<RotateCcw className="size-3.5" aria-hidden="true" />}
+                                                                onClick={() => {
+                                                                    setResolveTarget({ orderId: order.id, reservedMicrocredits: order.reservedMicrocredits, action: "refund" });
+                                                                    setResolveNote("");
+                                                                    setResolveError("");
+                                                                }}
+                                                            >
+                                                                退款
+                                                            </Button>
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </section>
+
+                            {detail.kind === "run" && detail.segments && detail.segments.length > 0 ? (
+                                <section className="flex flex-col gap-2">
+                                    <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">分段列表（{detail.segments.length}）</div>
+                                    <div className="overflow-x-auto rounded-[var(--admin-radius)] border border-[var(--admin-border)]">
+                                        <table className="w-full border-collapse text-[11px]">
+                                            <thead className="bg-[var(--admin-layer-2)] text-[var(--admin-text-muted)]">
+                                                <tr>
+                                                    <th className="px-2.5 py-2 text-left font-medium">段号</th>
+                                                    <th className="px-2.5 py-2 text-left font-medium">状态</th>
+                                                    <th className="px-2.5 py-2 text-left font-medium">模型</th>
+                                                    <th className="px-2.5 py-2 text-right font-medium">时长</th>
+                                                    <th className="px-2.5 py-2 text-right font-medium">费用</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-[var(--admin-divider)]">
+                                                {detail.segments.map((seg) => {
+                                                    const segMeta = getTaskStatusMeta(seg.status);
+                                                    return (
+                                                        <tr key={seg.id}>
+                                                            <td className="px-2.5 py-2 font-mono">
+                                                                #{seg.segmentIndex} v{seg.version}
+                                                            </td>
+                                                            <td className="px-2.5 py-2">
+                                                                <AdminStatusBadge label={segMeta.label} tone={segMeta.tone} />
+                                                            </td>
+                                                            <td className="px-2.5 py-2 font-mono text-[var(--admin-text-secondary)]">{seg.videoModelId || "—"}</td>
+                                                            <td className="px-2.5 py-2 text-right tabular-nums">{(seg.durationMs / 1000).toFixed(1)}s</td>
+                                                            <td className="px-2.5 py-2 text-right tabular-nums">{formatCredits(seg.unitMicrocredits)}</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            ) : null}
+
+                            {detail.events && detail.events.length > 0 ? (
+                                <section className="flex flex-col gap-2">
+                                    <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">运行事件日志（{detail.events.length}）</div>
+                                    <div className="flex max-h-[260px] flex-col gap-1.5 overflow-auto rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                        {detail.events.map((ev) => (
+                                            <div key={ev.id} className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-1)] px-2.5 py-1.5 text-[11px]">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="font-mono font-medium text-[var(--admin-text-primary)]">
+                                                        #{ev.id} {ev.eventType}
+                                                        {typeof ev.segmentIndex === "number" ? ` · seg ${ev.segmentIndex}` : ""}
+                                                    </span>
+                                                    <span className="tabular-nums text-[var(--admin-text-muted)]">{formatVideoAgentDateTime(ev.createdAt)}</span>
+                                                </div>
+                                                {ev.payloadJson ? <pre className="m-0 mt-1 max-h-[120px] overflow-auto whitespace-pre-wrap font-mono text-[10px] text-[var(--admin-text-secondary)]">{formatVideoAgentJson(ev.payloadJson)}</pre> : null}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
+                            ) : null}
+
+                            <div className="flex flex-col gap-1">
+                                <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">{detail.kind === "run" ? "运行配置 (configJson)" : detail.kind === "analysis" ? "分析结果 (resultJson)" : "成片快照 (configSnapshotJson)"}</div>
+                                <pre className="m-0 max-h-[300px] overflow-auto whitespace-pre-wrap rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 font-mono text-[11px] leading-relaxed text-[var(--admin-text-primary)]">
+                                    {formatVideoAgentJson(detail.kind === "run" ? detail.task.configJson : detail.kind === "analysis" ? detail.task.resultJson : detail.task.configSnapshotJson)}
+                                </pre>
+                            </div>
+                        </>
+                    ) : null}
+                </div>
             </AppDrawer>
 
             <AppModal
@@ -556,9 +769,65 @@ export function TasksSection() {
                 }}
             >
                 <p className="py-2 text-[13px] text-[var(--admin-text-secondary)]">
-                    确定要强制终止{cancelTarget?.kind === "run" ? "复刻运行" : "参考分析"}任务 <code className="text-[var(--admin-text-primary)]">{cancelTarget?.id}</code>（用户 <code>{cancelTarget?.userId}</code>，当前状态{" "}
-                    <code>{cancelTarget?.status}</code>）吗？未结算预授权费用将自动进入退款流程。
+                    确定要强制终止{cancelTarget ? TASK_KIND_LABEL[cancelTarget.kind] : "任务"} <code className="text-[var(--admin-text-primary)]">{cancelTarget?.id}</code>（用户 <code>{cancelTarget?.userId}</code>，当前状态{" "}
+                    <code>{cancelTarget?.status}</code>）吗？终止后将按服务端真实处理结果返回 6 项回执。
                 </p>
+            </AppModal>
+
+            <AppModal
+                open={Boolean(cancelReceipt)}
+                title="强制终止执行回执"
+                footer={
+                    <Button type="primary" onClick={() => setCancelReceipt(null)}>
+                        知道了
+                    </Button>
+                }
+                onCancel={() => setCancelReceipt(null)}
+            >
+                {cancelReceipt ? (
+                    <div className="flex flex-col gap-3 py-2 text-[13px]">
+                        <div className="text-[12px] text-[var(--admin-text-muted)]">
+                            任务：{TASK_KIND_LABEL[cancelReceipt.target.kind]} · <code>{cancelReceipt.target.id}</code>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                <div className="text-[11px] text-[var(--admin-text-muted)]">已终止</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.terminatedCount}</div>
+                            </div>
+                            <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                <div className="text-[11px] text-[var(--admin-text-muted)]">终止等待中</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.cancelPendingCount}</div>
+                            </div>
+                            <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                <div className="text-[11px] text-[var(--admin-text-muted)]">终止失败</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-danger,var(--admin-text-primary))]">{cancelReceipt.receipt.cancelFailedCount}</div>
+                            </div>
+                            <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                <div className="text-[11px] text-[var(--admin-text-muted)]">已退款订单</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.refundedOrderCount}</div>
+                            </div>
+                            <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                <div className="text-[11px] text-[var(--admin-text-muted)]">待核对订单</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.uncertainOrderCount}</div>
+                            </div>
+                            <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
+                                <div className="text-[11px] text-[var(--admin-text-muted)]">失败明细项</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.failedItems.length}</div>
+                            </div>
+                        </div>
+                        {cancelReceipt.receipt.failedItems.length > 0 ? (
+                            <Callout tone="error" title="失败项明细">
+                                <ul className="m-0 list-disc pl-4 text-[12px]">
+                                    {cancelReceipt.receipt.failedItems.map((item, idx) => (
+                                        <li key={`${idx}-${item}`} className="font-mono">
+                                            {item}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Callout>
+                        ) : null}
+                    </div>
+                ) : null}
             </AppModal>
 
             <AppModal
@@ -579,7 +848,7 @@ export function TasksSection() {
             >
                 <div className="flex flex-col gap-3 py-2">
                     <p className="m-0 text-[13px] text-[var(--admin-text-secondary)]">
-                        订单 <code className="text-[var(--admin-text-primary)]">{resolveTarget?.order.id}</code>（预授权 {formatCredits(resolveTarget?.order.reservedAmountMicrocredits ?? 0)} 积分），将调用 <code>POST {ADMIN_BILLING_RESOLVE_ROUTE}</code>。
+                        订单 <code className="text-[var(--admin-text-primary)]">{resolveTarget?.orderId}</code>（预授权 {formatCredits(resolveTarget?.reservedMicrocredits ?? 0)} 积分），将调用 <code>POST {ADMIN_BILLING_RESOLVE_ROUTE}</code>。
                     </p>
                     <div className="flex flex-col gap-1">
                         <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">核对依据（必填）</label>

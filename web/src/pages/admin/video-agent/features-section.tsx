@@ -7,7 +7,18 @@ import { useNavigate } from "react-router";
 import { formatCredits } from "@/constant/credits";
 import { AdminStatusBadge, SettingsSectionCard } from "@/pages/admin/components/admin-ui";
 import { AdminSwitch, Callout } from "@/pages/admin/ui/controls";
-import { VIDEO_AGENT_MAX_DURATION_SEC, VIDEO_AGENT_MAX_SEGMENTS, getAdminVideoAgentOverview, getAdminVideoAgentSettings, updateAdminVideoAgentSettings, type VideoAgentComparisonLayout, type VideoAgentSettings } from "@/services/api/admin-video-agent";
+import {
+    VIDEO_AGENT_DEFAULT_CONCURRENT_RUNS,
+    VIDEO_AGENT_MAX_CONCURRENT_RUNS,
+    VIDEO_AGENT_MAX_DURATION_SEC,
+    VIDEO_AGENT_MAX_SEGMENTS,
+    VIDEO_AGENT_MIN_CONCURRENT_RUNS,
+    getAdminVideoAgentOverview,
+    getAdminVideoAgentSettings,
+    updateAdminVideoAgentSettings,
+    type VideoAgentComparisonLayout,
+    type VideoAgentSettings,
+} from "@/services/api/admin-video-agent";
 import { getAdminFeatureAvailability, patchCommerceFeatureAvailability, type CommerceFeaturePatch } from "@/services/api/auth";
 import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
 
@@ -62,6 +73,11 @@ export function FeaturesSection() {
     const [maxDurationSec, setMaxDurationSec] = useState(VIDEO_AGENT_MAX_DURATION_SEC);
     const [maxSegments, setMaxSegments] = useState(VIDEO_AGENT_MAX_SEGMENTS);
     const [analysisFeeMicrocredits, setAnalysisFeeMicrocredits] = useState(0);
+    const [linkParsingEnabled, setLinkParsingEnabled] = useState(true);
+    const [ocrEnabled, setOcrEnabled] = useState(true);
+    const [voiceCloningEnabled, setVoiceCloningEnabled] = useState(true);
+    const [comparisonExportEnabled, setComparisonExportEnabled] = useState(true);
+    const [maxConcurrentRunsPerUser, setMaxConcurrentRunsPerUser] = useState(VIDEO_AGENT_DEFAULT_CONCURRENT_RUNS);
 
     const loadFeatures = useCallback(async () => {
         setFeaturesLoading(true);
@@ -91,20 +107,37 @@ export function FeaturesSection() {
         queryFn: ({ signal }) => getAdminVideoAgentOverview(signal),
     });
 
-    useEffect(() => {
-        const s = settingsQuery.data;
-        if (!s) return;
+    const resetDraft = useCallback((s: VideoAgentSettings) => {
         setComparisonLayout(s.comparisonLayout);
         setMaxDurationSec(s.maxDurationSec);
         setMaxSegments(s.maxSegments);
         setAnalysisFeeMicrocredits(s.analysisFeeMicrocredits);
-    }, [settingsQuery.data]);
+        setLinkParsingEnabled(s.linkParsingEnabled);
+        setOcrEnabled(s.ocrEnabled);
+        setVoiceCloningEnabled(s.voiceCloningEnabled);
+        setComparisonExportEnabled(s.comparisonExportEnabled);
+        setMaxConcurrentRunsPerUser(s.maxConcurrentRunsPerUser);
+    }, []);
+
+    useEffect(() => {
+        if (settingsQuery.data) resetDraft(settingsQuery.data);
+    }, [settingsQuery.data, resetDraft]);
 
     const isDirty = useMemo(() => {
         const s = settingsQuery.data;
         if (!s) return false;
-        return comparisonLayout !== s.comparisonLayout || maxDurationSec !== s.maxDurationSec || maxSegments !== s.maxSegments || analysisFeeMicrocredits !== s.analysisFeeMicrocredits;
-    }, [settingsQuery.data, comparisonLayout, maxDurationSec, maxSegments, analysisFeeMicrocredits]);
+        return (
+            comparisonLayout !== s.comparisonLayout ||
+            maxDurationSec !== s.maxDurationSec ||
+            maxSegments !== s.maxSegments ||
+            analysisFeeMicrocredits !== s.analysisFeeMicrocredits ||
+            linkParsingEnabled !== s.linkParsingEnabled ||
+            ocrEnabled !== s.ocrEnabled ||
+            voiceCloningEnabled !== s.voiceCloningEnabled ||
+            comparisonExportEnabled !== s.comparisonExportEnabled ||
+            maxConcurrentRunsPerUser !== s.maxConcurrentRunsPerUser
+        );
+    }, [settingsQuery.data, comparisonLayout, maxDurationSec, maxSegments, analysisFeeMicrocredits, linkParsingEnabled, ocrEnabled, voiceCloningEnabled, comparisonExportEnabled, maxConcurrentRunsPerUser]);
 
     const handleToggleFeature = useCallback(
         (item: { key: VideoFeatureKey; title: string }, checked: boolean) => {
@@ -141,13 +174,18 @@ export function FeaturesSection() {
                 maxDurationSec,
                 maxSegments,
                 analysisFeeMicrocredits,
+                linkParsingEnabled,
+                ocrEnabled,
+                voiceCloningEnabled,
+                comparisonExportEnabled,
+                maxConcurrentRunsPerUser,
             };
             return updateAdminVideoAgentSettings(payload);
         },
         onSuccess: (updated) => {
             queryClient.setQueryData(VIDEO_AGENT_QUERY_KEYS.settings, updated);
             void queryClient.invalidateQueries({ queryKey: VIDEO_AGENT_QUERY_KEYS.overview });
-            message.success("已保存视频 Agent 运行参数");
+            message.success("已保存视频 Agent 功能参数");
         },
         onError: (cause) => {
             message.error(getErrorMessage(cause, "保存运行参数失败"));
@@ -209,25 +247,90 @@ export function FeaturesSection() {
             </SettingsSectionCard>
 
             <SettingsSectionCard
+                layout="stacked"
+                icon={<ShieldCheck className="size-4" aria-hidden="true" />}
+                title="复刻细粒度开关与并发限额"
+                description="以下 5 项控制真实持久化至 commerce_video_agent_settings，保存后由服务端实时强制执行。"
+                status={isDirty ? <AdminStatusBadge label="有未保存修改" tone="warning" /> : <AdminStatusBadge label="已同步" tone="success" />}
+            >
+                <ul className="m-0 list-none divide-y divide-[var(--admin-divider)] p-0">
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">外链解析（linkParsingEnabled）</strong>
+                                {env ? <AdminStatusBadge label={env.chromiumReady ? "Chromium 就绪" : "Chromium 缺失"} tone={env.chromiumReady ? "success" : "warning"} /> : null}
+                            </div>
+                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许用户通过分享链接解析参考视频；关闭后仅接受本地上传。</p>
+                        </div>
+                        <AdminSwitch size="sm" checked={linkParsingEnabled} disabled={settingsQuery.isLoading} aria-label="切换外链解析" onChange={setLinkParsingEnabled} />
+                    </li>
+
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">包装图 OCR 识别（ocrEnabled）</strong>
+                                {env ? <AdminStatusBadge label={env.tesseractReady ? "Tesseract 就绪" : "Tesseract 缺失"} tone={env.tesseractReady ? "success" : "warning"} /> : null}
+                            </div>
+                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许自动提取商品包装图文字卖点；关闭后用户需手动录入卖点文案。</p>
+                        </div>
+                        <AdminSwitch size="sm" checked={ocrEnabled} disabled={settingsQuery.isLoading} aria-label="切换包装图 OCR" onChange={setOcrEnabled} />
+                    </li>
+
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">声音克隆（voiceCloningEnabled）</strong>
+                                {env ? <AdminStatusBadge label={env.whisperReady ? "Whisper 就绪" : "Whisper 未配置"} tone={env.whisperReady ? "success" : "warning"} /> : null}
+                            </div>
+                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许用户创建授权声音克隆档案；关闭后禁止新增克隆音色。</p>
+                        </div>
+                        <AdminSwitch size="sm" checked={voiceCloningEnabled} disabled={settingsQuery.isLoading} aria-label="切换声音克隆" onChange={setVoiceCloningEnabled} />
+                    </li>
+
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">对比视频导出（comparisonExportEnabled）</strong>
+                                {env ? <AdminStatusBadge label={env.ffmpegReady ? "FFmpeg 就绪" : "FFmpeg 缺失"} tone={env.ffmpegReady ? "success" : "warning"} /> : null}
+                            </div>
+                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许合成与下载原片/复刻成片对比视频；关闭后隐藏并拦截对比导出请求。</p>
+                        </div>
+                        <AdminSwitch size="sm" checked={comparisonExportEnabled} disabled={settingsQuery.isLoading} aria-label="切换对比视频导出" onChange={setComparisonExportEnabled} />
+                    </li>
+
+                    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                        <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">单用户最大并发复刻任务（maxConcurrentRunsPerUser）</div>
+                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">
+                                限制同一账号同时活跃的复刻运行数量（{VIDEO_AGENT_MIN_CONCURRENT_RUNS}–{VIDEO_AGENT_MAX_CONCURRENT_RUNS}），防止单用户占满队列。
+                            </p>
+                        </div>
+                        <InputNumber
+                            min={VIDEO_AGENT_MIN_CONCURRENT_RUNS}
+                            max={VIDEO_AGENT_MAX_CONCURRENT_RUNS}
+                            precision={0}
+                            value={maxConcurrentRunsPerUser}
+                            disabled={settingsQuery.isLoading}
+                            className="w-[120px]"
+                            onChange={(v) => setMaxConcurrentRunsPerUser(typeof v === "number" ? v : VIDEO_AGENT_DEFAULT_CONCURRENT_RUNS)}
+                        />
+                    </li>
+                </ul>
+            </SettingsSectionCard>
+
+            <SettingsSectionCard
                 icon={<SlidersHorizontal className="size-4" aria-hidden="true" />}
                 title="复刻导出与规格限制"
                 description="持久化写入 system_settings['commerce_video_agent_settings']，对全站新建复刻与分析生效。"
                 status={isDirty ? <AdminStatusBadge label="有未保存修改" tone="warning" /> : <AdminStatusBadge label="已同步" tone="success" />}
                 footer={
                     <>
-                        <span className="text-[12px] text-[var(--admin-text-muted)]">单次分析费用当前约 {formatCredits(analysisFeeMicrocredits)} 积分</span>
+                        <span className="text-[12px] text-[var(--admin-text-muted)]">
+                            单次分析费用当前约 {formatCredits(analysisFeeMicrocredits)} 积分 · 并发上限 {maxConcurrentRunsPerUser}
+                        </span>
                         <div className="flex flex-wrap gap-2">
                             {isDirty && settingsQuery.data ? (
-                                <Button
-                                    size="small"
-                                    disabled={saveMutation.isPending}
-                                    onClick={() => {
-                                        setComparisonLayout(settingsQuery.data.comparisonLayout);
-                                        setMaxDurationSec(settingsQuery.data.maxDurationSec);
-                                        setMaxSegments(settingsQuery.data.maxSegments);
-                                        setAnalysisFeeMicrocredits(settingsQuery.data.analysisFeeMicrocredits);
-                                    }}
-                                >
+                                <Button size="small" disabled={saveMutation.isPending} onClick={() => resetDraft(settingsQuery.data)}>
                                     撤销修改
                                 </Button>
                             ) : null}
@@ -260,41 +363,6 @@ export function FeaturesSection() {
                     <div className="flex flex-col gap-1.5 md:col-span-2">
                         <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">单次参考视频分析费用（微积分，1 积分 = 1,000,000 微积分）</label>
                         <InputNumber min={0} step={10000} precision={0} value={analysisFeeMicrocredits} className="w-full max-w-[320px]" onChange={(v) => setAnalysisFeeMicrocredits(typeof v === "number" ? v : 0)} />
-                    </div>
-                </div>
-            </SettingsSectionCard>
-
-            <SettingsSectionCard layout="stacked" icon={<ShieldCheck className="size-4" aria-hidden="true" />} title="依赖工具与并发策略状态" description="以下能力当前由服务端环境探针或全局运行策略控制，避免在后台展示未持久化的假开关。">
-                <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
-                    <div className="flex items-center justify-between gap-3 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] px-3.5 py-3">
-                        <div>
-                            <div className="text-[13px] font-medium text-[var(--admin-text-primary)]">外链解析（Chromium）</div>
-                            <div className="text-[11px] text-[var(--admin-text-muted)]">由服务端 CHROME_PATH / chromium 可用性自动决定</div>
-                        </div>
-                        <AdminStatusBadge label={env ? (env.chromiumReady ? "就绪" : "缺失") : "探测中"} tone={!env ? "neutral" : env.chromiumReady ? "success" : "warning"} />
-                    </div>
-                    <div className="flex items-center justify-between gap-3 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] px-3.5 py-3">
-                        <div>
-                            <div className="text-[13px] font-medium text-[var(--admin-text-primary)]">包装图 OCR（Tesseract）</div>
-                            <div className="text-[11px] text-[var(--admin-text-muted)]">由服务端 tesseract 可执行文件自动决定</div>
-                        </div>
-                        <AdminStatusBadge label={env ? (env.tesseractReady ? "就绪" : "缺失") : "探测中"} tone={!env ? "neutral" : env.tesseractReady ? "success" : "warning"} />
-                    </div>
-                    <div className="flex items-center justify-between gap-3 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] px-3.5 py-3">
-                        <div>
-                            <div className="text-[13px] font-medium text-[var(--admin-text-primary)]">口播转写 / 声音克隆（Whisper）</div>
-                            <div className="text-[11px] text-[var(--admin-text-muted)]">由服务端 WHISPER_BIN / whisper 可用性决定；克隆需用户勾选授权</div>
-                        </div>
-                        <AdminStatusBadge label={env ? (env.whisperReady ? "就绪" : "缺失") : "探测中"} tone={!env ? "neutral" : env.whisperReady ? "success" : "warning"} />
-                    </div>
-                    <div className="flex items-center justify-between gap-3 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] px-3.5 py-3">
-                        <div>
-                            <div className="text-[13px] font-medium text-[var(--admin-text-primary)]">单用户并发上限</div>
-                            <div className="text-[11px] text-[var(--admin-text-muted)]">由电商隔离调度器与全局运行策略统一控制</div>
-                        </div>
-                        <Button size="small" icon={<ArrowUpRight className="size-3.5" aria-hidden="true" />} iconPlacement="end" onClick={() => navigate("/admin/settings/runtime-policy")}>
-                            资源与策略
-                        </Button>
                     </div>
                 </div>
             </SettingsSectionCard>
