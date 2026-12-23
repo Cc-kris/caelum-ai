@@ -213,7 +213,7 @@ func TestCommerceResourceDeletePurgeAfterRunVersionSwitch(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.repo.UpdateVideoReplicationRun("old", map[string]any{"status": model.VideoReplicationStatusCompleted}); err != nil {
+	if err := db.Model(&model.VideoReplicationRun{}).Where("id = ?", "old").Update("status", model.VideoReplicationStatusCompleted).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.PurgeUserAsset("user-1", "a"); err != nil {
