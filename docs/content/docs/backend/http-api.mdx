@@ -17,15 +17,16 @@ description: 信封、错误码与 OpenAPI
 
 ### 商业生图、详情页、封面与批量调度
 
-- 商业生图与详情页（`handler/shop_commerce.go`）：`POST /api/shop/quote`、`POST /api/shop/image/tasks`、`GET /api/shop/image/records`、`POST /api/shop/detail/research`、`POST /api/shop/detail/plan`、`POST /api/shop/detail/projects/:id/generate`、`POST /api/shop/detail/pages/:pageId/regenerate`、`POST /api/shop/detail/export/long-image`、`GET /api/shop/covers/templates`、`GET/POST /api/shop/covers/drafts`、`GET/PUT/DELETE /api/shop/covers/drafts/:id`。
+- 商业生图与详情页（`handler/shop_commerce.go`）：`POST /api/shop/quote`、`POST /api/shop/image/tasks`、`GET /api/shop/image/records`、`POST /api/shop/detail/research`、`POST /api/shop/detail/plan`、`GET /api/shop/detail/projects/:id/executions`、`POST /api/shop/detail/projects/:id/generate`、`POST /api/shop/detail/pages/:pageId/regenerate`、`POST /api/shop/detail/export/long-image`、`GET /api/shop/covers/templates`、`GET/POST /api/shop/covers/drafts`、`GET/PUT/DELETE /api/shop/covers/drafts/:id`。详情页 Execution 查询校验项目归属，并在返回前对账关联 Task 状态。
 - 批量生图（`handler/shop_batch.go`）：`POST /api/shop/batch/tasks`、`GET /api/shop/batch`、`GET /api/shop/batch/:batchId`、`POST /api/shop/batch/:batchId/retry-failed`、`POST /api/shop/batch/:batchId/cancel`、`GET /api/shop/batch/:batchId/download`。批任务通过 `app/commerce_runtime.go` 的有界 FIFO 调度器分发，按用户动态预留低于 `ActiveTaskLimit`（默认 `5`）的并发余量，防止阻塞单次创作任务。
 
 ### 电商画布工作流
 
 受 `shopWorkflowsEnabled` 开关控制（`handler/shop_workflow_routes.go`）：
 
-- 用户端：`GET /api/shop/workflows`（120 套官方清单与已过审投稿）、`POST /api/shop/workflows/:key/clone`、`POST /api/shop/workflows/submissions`、`GET /api/shop/workflows/my-submissions`、`GET /api/shop/workflows/submissions/:id`。
-- 管理端：`GET /api/admin/shop/workflows`、`PATCH /api/admin/shop/workflows/catalog/:key`、`POST /api/admin/shop/workflows/submissions/:id/review`（支持 `approve` / `reject` / `offline`）。
+- 用户端：`GET /api/shop/workflows`（120 套官方清单与已过审投稿）、`POST /api/shop/workflows/:key/clone`、`POST /api/shop/workflows/submissions`、`GET /api/shop/workflows/my-submissions`、`GET /api/shop/workflows/submissions/:id`、`GET /api/shop/workflows/submissions/:id/cover`。
+- 工作流封面经服务端流式读取，不向广场访客返回投稿人的私有资源 ID；已审核投稿封面可匿名读取，其他状态仅投稿本人或管理员可读，支持 `variant=thumbnail` 和 `Range`。
+- 管理端：`GET /api/admin/shop/workflows`、`PATCH /api/admin/shop/workflows/catalog/:key`、`POST /api/admin/shop/workflows/submissions/:id/review`（支持 `approve` / `reject` / `offline`）、`GET /api/admin/ecommerce/agent-readiness`（仅管理员，返回工具、搜索与模型配置状态，不返回密钥）。
 
 ### 爆款视频 1:1 换品复刻与后台视频 Agent
 

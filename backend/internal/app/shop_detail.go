@@ -25,6 +25,7 @@ import (
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/outbound"
+	"yingce/backend/internal/repository"
 )
 
 const (
@@ -96,6 +97,10 @@ type ShopDetailGenerateResult struct {
 	UnitMicrocredits  int64                      `json:"unitMicrocredits"`
 	TotalMicrocredits int64                      `json:"totalMicrocredits"`
 	Sufficient        bool                       `json:"sufficient"`
+}
+
+type ShopDetailExecutionListResult struct {
+	Executions []model.EcommerceExecution `json:"executions"`
 }
 
 type ShopDetailRegenerateRequest struct {
@@ -184,10 +189,129 @@ func (s *Service) ResearchShopDetail(ctx context.Context, userID string, req Sho
 	snippets, provider, searchUsed := s.searchShopDetailWeb(ctx, query)
 
 	kbRefs, kbHints := matchBuiltinDetailKnowledge(category, productName, sellingPoints)
+	if !searchUsed {
+		generated, err := s.researchShopDetailWithTextModel(ctx, userID, productName, sellingPoints, category, platform, language, kbHints, kbRefs)
+		if err != nil {
+			return nil, err
+		}
+		if generated != nil {
+			generated.SearchUsed = false
+			generated.SearchProvider = "local_fallback"
+			if len(generated.KnowledgeRefs) == 0 {
+				generated.KnowledgeRefs = kbRefs
+			}
+			return generated, nil
+		}
+	}
 	result := synthesizeShopDetailResearch(productName, sellingPoints, category, platform, snippets, kbHints, kbRefs)
 	result.SearchUsed = searchUsed
 	result.SearchProvider = provider
 	return result, nil
+}
+
+func (s *Service) researchShopDetailWithTextModel(ctx context.Context, userID, productName, sellingPoints, category, platform, language string, kbHints, kbRefs []string) (*ShopDetailResearchResult, error) {
+	cfg := ecommerceConfig()
+	if cfg.Mode == "live" && cfg.TextKey == "" {
+		resolved, err := s.ecommerceConfiguredText(userID, cfg)
+		if err != nil {
+			return nil, nil
+		}
+		cfg = resolved
+	}
+	if cfg.TextKey == "" && cfg.TextProvider == nil {
+		return nil, nil
+	}
+
+	const maxResearchOutputTokens = 768
+	cfg.TextMaxOutputTokens = maxResearchOutputTokens
+	prompt := fmt.Sprintf("为商品详情页生成研究结果。只返回 JSON，不要 Markdown，字段必须是 highlights、painPoints、competitorAngles，每个字段是 2 到 5 条简洁中文字符串。商品：%s；卖点：%s；类目：%s；平台：%s；语言：%s；内置知识提示：%s；知识引用：%s。不得虚构具体品牌、销量、检测或法规结论。", productName, sellingPoints, category, platform, language, strings.Join(kbHints, "；"), strings.Join(kbRefs, "、"))
+	const system = "你是电商详情页研究助手。严格输出可解析 JSON，内容必须基于用户商品参数和给定内置知识，不能把推测写成事实。"
+	const scene = "shop_detail_research"
+	credits, err := s.FeatureEnabled(FeatureCredits)
+	if err != nil {
+		return nil, err
+	}
+	var order *model.BillingOrder
+	if credits {
+		provider := cfg.TextProvider
+		if provider == nil {
+			// Direct endpoints may only use a price for the same upstream model.
+			lookup := cfg
+			lookup.TextKey = ""
+			resolved, err := s.ecommerceConfiguredText(userID, lookup)
+			if err != nil || resolved.TextProvider == nil || resolved.TextModel != cfg.TextModel {
+				return nil, nil
+			}
+			provider = resolved.TextProvider
+		}
+		estimate := tokenBillingEstimate{InputTokens: estimatedTokens([]byte(system + "\n\n" + prompt)), OutputTokens: maxResearchOutputTokens}
+		order, err = s.newBillingOrderWithPriceTier(userID, "", "shop-detail-research:"+newID(), provider.ChannelID, provider.ChannelModelKey, "text", scene, 1, estimate, "")
+		if err != nil {
+			return nil, err
+		}
+		order.ChargeLimitSet = true
+		order.ChargeLimitMicrocredits = order.AmountMicrocredits
+		if err := s.repo.ReserveBillingOrder(order); err != nil {
+			if errors.Is(err, repository.ErrInsufficientCredits) {
+				available, _, balanceErr := s.commerceAvailableCredits(userID, "text")
+				if balanceErr != nil {
+					return nil, balanceErr
+				}
+				return nil, insufficientCreditsAppError(CommerceQuoteResult{TotalMicrocredits: order.AmountMicrocredits, AvailableCredits: available})
+			}
+			return nil, err
+		}
+		if err := s.repo.MarkBillingRunning(order.ID); err != nil {
+			return nil, errors.Join(err, s.repo.RefundBillingOrder(order.ID, "详情页调研启动失败"))
+		}
+		analytics := providerAnalyticsContext{Service: s, Billing: s.taskBilling(), UserID: userID, ChannelID: order.ChannelID, Model: order.Model,
+			BillingOrderID: order.ID, BillingMode: order.BillingMode, Capability: "text", Operation: scene, RequestKind: "create"}
+		if cfg.TextProvider != nil {
+			if channel, err := s.SystemChannel(order.ChannelID); err == nil && channel != nil {
+				analytics.ProxyURL = channel.ProxyURL
+			}
+		}
+		ctx = context.WithValue(ctx, providerAnalyticsKey{}, analytics)
+	}
+
+	var generated ShopDetailResearchResult
+	runErr := s.ecommerceChatJSON(ctx, cfg, "shop-detail-research", system, prompt, nil, &generated)
+	generated.Highlights = compactStrings(generated.Highlights, 5)
+	generated.PainPoints = compactStrings(generated.PainPoints, 5)
+	generated.CompetitorAngles = compactStrings(generated.CompetitorAngles, 5)
+	if runErr != nil || len(generated.Highlights) == 0 || len(generated.PainPoints) == 0 || len(generated.CompetitorAngles) == 0 {
+		if order != nil {
+			if runErr != nil && billingFailureUncertain(runErr) {
+				return nil, s.repo.MarkBillingUncertain(order.ID, "详情页调研上游调用结果不确定，待核对")
+			}
+			if err := s.repo.RefundBillingOrder(order.ID, "详情页调研失败或返回内容无效"); err != nil {
+				return nil, errors.Join(err, s.repo.MarkBillingUncertain(order.ID, "详情页调研退款失败，待核对"))
+			}
+		}
+		return nil, nil
+	}
+	if order != nil {
+		if err := s.repo.SettleBillingOrder(order.ID, ""); err != nil {
+			return nil, errors.Join(err, s.repo.MarkBillingUncertain(order.ID, "详情页调研结算失败或缺少上游用量，待核对"))
+		}
+	}
+	generated.KnowledgeRefs = kbRefs
+	return &generated, nil
+}
+
+func compactStrings(values []string, limit int) []string {
+	out := make([]string, 0, min(len(values), limit))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		out = append(out, value)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
 }
 
 func (s *Service) searchShopDetailWeb(ctx context.Context, query string) ([]string, string, bool) {
@@ -655,6 +779,33 @@ func buildShopDetailPlanPages(productName string, req ShopDetailPlanRequest, pla
 		})
 	}
 	return pages
+}
+
+// ListShopDetailExecutions validates project ownership, reconciles linked Task
+// states, and returns the execution history used by the detail page.
+func (s *Service) ListShopDetailExecutions(userID, projectID string) (*ShopDetailExecutionListResult, error) {
+	userID = strings.TrimSpace(userID)
+	projectID = strings.TrimSpace(projectID)
+	if userID == "" {
+		return nil, Unauthorized("请先登录")
+	}
+	if projectID == "" {
+		return nil, BadAuthRequest("缺少详情页项目 ID")
+	}
+	if _, err := s.repo.EcommerceProject(userID, projectID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, NotFound("详情页项目不存在")
+		}
+		return nil, err
+	}
+	rows, err := s.repo.EcommerceExecutionsByProject(userID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.syncShopImageExecutionRows(userID, rows); err != nil {
+		return nil, err
+	}
+	return &ShopDetailExecutionListResult{Executions: rows}, nil
 }
 
 // GenerateShopDetailProject enqueues 5..15 pending ecommerce_executions for a planned

@@ -56,26 +56,30 @@ type (
 
 // CE-032: 商业报价、商业生图 5 模式、详情页调研/规划/重绘/长图导出、封面工作室
 type (
-	CommerceQuoteRequest        = app.CommerceQuoteRequest
-	CommerceQuoteResult         = app.CommerceQuoteResult
-	ShopImageTaskRequest        = app.ShopImageTaskRequest
-	ShopImageTaskResult         = app.ShopImageTaskResult
-	ShopImageRecordPage         = app.ShopImageRecordPage
-	ShopDetailResearchRequest   = app.ShopDetailResearchRequest
-	ShopDetailResearchResult    = app.ShopDetailResearchResult
-	ShopDetailPlanRequest       = app.ShopDetailPlanRequest
-	ShopDetailPlanResult        = app.ShopDetailPlanResult
-	ShopDetailGenerateRequest   = app.ShopDetailGenerateRequest
-	ShopDetailGenerateResult    = app.ShopDetailGenerateResult
-	ShopDetailRegenerateRequest = app.ShopDetailRegenerateRequest
-	ShopDetailRegenerateResult  = app.ShopDetailRegenerateResult
-	ShopDetailLongImageRequest  = app.ShopDetailLongImageRequest
-	ShopCoverSafeArea           = app.ShopCoverSafeArea
-	ShopCoverLayerPreset        = app.ShopCoverLayerPreset
-	ShopCoverTemplate           = app.ShopCoverTemplate
-	ShopCoverTemplatesResponse  = app.ShopCoverTemplatesResponse
-	ShopCoverDraftRequest       = app.ShopCoverDraftRequest
-	ShopCoverDraftPage          = app.ShopCoverDraftPage
+	CommerceQuoteRequest          = app.CommerceQuoteRequest
+	CommerceQuoteResult           = app.CommerceQuoteResult
+	ShopImageTaskRequest          = app.ShopImageTaskRequest
+	ShopImageTaskResult           = app.ShopImageTaskResult
+	ShopImageRecordPage           = app.ShopImageRecordPage
+	ShopDetailResearchRequest     = app.ShopDetailResearchRequest
+	ShopDetailResearchResult      = app.ShopDetailResearchResult
+	ShopDetailPlanRequest         = app.ShopDetailPlanRequest
+	ShopDetailPlanResult          = app.ShopDetailPlanResult
+	ShopDetailGenerateRequest     = app.ShopDetailGenerateRequest
+	ShopDetailGenerateResult      = app.ShopDetailGenerateResult
+	ShopDetailExecutionListResult = app.ShopDetailExecutionListResult
+	CommerceWebSearchStatus       = app.CommerceWebSearchStatus
+	CommerceReadinessComponent    = app.CommerceReadinessComponent
+	CommerceAgentReadiness        = app.CommerceAgentReadiness
+	ShopDetailRegenerateRequest   = app.ShopDetailRegenerateRequest
+	ShopDetailRegenerateResult    = app.ShopDetailRegenerateResult
+	ShopDetailLongImageRequest    = app.ShopDetailLongImageRequest
+	ShopCoverSafeArea             = app.ShopCoverSafeArea
+	ShopCoverLayerPreset          = app.ShopCoverLayerPreset
+	ShopCoverTemplate             = app.ShopCoverTemplate
+	ShopCoverTemplatesResponse    = app.ShopCoverTemplatesResponse
+	ShopCoverDraftRequest         = app.ShopCoverDraftRequest
+	ShopCoverDraftPage            = app.ShopCoverDraftPage
 )
 
 // CE-023: 抖音爆款视频中心

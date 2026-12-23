@@ -31,6 +31,7 @@ type ecommerceProviderConfig struct {
 	TextProvider                       *providerConfig
 	ImageProvider                      *providerConfig
 	TextThinkingLevel                  string
+	TextMaxOutputTokens                int
 }
 
 func ecommerceDuration(name string, fallback int) time.Duration {
@@ -205,10 +206,14 @@ func ecommerceRequest(ctx context.Context, endpoint, key string, timeout time.Du
 		}
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Authorization", "Bearer "+key)
+		started := time.Now()
 		resp, err := (&http.Client{Timeout: timeout}).Do(req)
 		if err == nil {
 			data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 			resp.Body.Close()
+			if meta, ok := callCtx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok && meta.BillingOrderID != "" {
+				recordProviderRequest(req, started, resp.StatusCode, data, readErr)
+			}
 			cancel()
 			if readErr != nil {
 				return nil, resp.StatusCode, readErr
@@ -247,7 +252,11 @@ func (s *Service) ecommerceChatJSON(ctx context.Context, cfg ecommerceProviderCo
 		defer cancel()
 		provider := *cfg.TextProvider
 		provider.SystemPrompt = system
-		input := canvasGenerationInput{Mode: "text", Prompt: prompt, Config: provider, TextOptions: canvasTextOptions{ThinkingLevel: cfg.TextThinkingLevel}}
+		input := canvasGenerationInput{
+			Mode: "text", Prompt: prompt, Config: provider,
+			MaxOutputTokens: cfg.TextMaxOutputTokens,
+			TextOptions:     canvasTextOptions{ThinkingLevel: cfg.TextThinkingLevel, MaxOutputTokens: cfg.TextMaxOutputTokens},
+		}
 		for _, imageURL := range images {
 			input.ReferenceImages = append(input.ReferenceImages, providerMedia{DataURL: imageURL})
 		}
@@ -287,6 +296,9 @@ func (s *Service) ecommerceChatJSON(ctx context.Context, cfg ecommerceProviderCo
 	payload := map[string]any{"model": cfg.TextModel, "messages": []any{map[string]any{"role": "user", "content": content}}}
 	if !isAnthropic && system != "" {
 		payload["messages"] = []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": content}}
+	}
+	if cfg.TextMaxOutputTokens > 0 {
+		payload["max_tokens"] = cfg.TextMaxOutputTokens
 	}
 	if isAnthropic && system != "" {
 		payload["system"] = system

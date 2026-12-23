@@ -38,6 +38,21 @@ func RegisterCaelumCommerceRoutes(api *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"features": setting})
 	})
 
+	api.GET("/admin/ecommerce/agent-readiness", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		readiness, err := svc.CommerceAgentReadiness(user)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		ok(c, readiness)
+	})
+
 	// 2. Phase 3~5 业务域路由挂接：
 	//    - 组 1：电商工作台与批量调度（/shop/*）
 	registerShopCommerceRoutes(api, svc)

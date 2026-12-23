@@ -14,6 +14,8 @@ const commerceResourceChunkSize = 400
 
 // CommerceResourceReferences scans all commerce, shop workflow, video replication,
 // script, clip, Douyin hot library, and marketing tables for references to resourceIDs.
+// VideoReplicationRunEvent.payload_json is intentionally excluded: it is an
+// append-only audit log, not a live ownership/reference document.
 // Passing an empty userID scans across all users (used by admin/orphan checks).
 func (r *Repository) CommerceResourceReferences(userID string, resourceIDs []string) ([]ResourceDirectReference, []ResourceReferenceDocument, error) {
 	return r.CommerceResourceReferencesExcluding(userID, resourceIDs, ShopWorkSelfExclude{})
@@ -323,6 +325,28 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 		}
 	}
 
+	// Video replication analysis results and voice metadata can carry resource IDs
+	// produced by asynchronous providers.
+	var vrAnalyses []model.VideoReplicationAnalysis
+	q = applyCommerceUserScope(r.db.Select("id", "project_id", "result_json"), "user_id", userID).
+		Where("result_json IS NOT NULL AND result_json <> ''")
+	if err := q.Find(&vrAnalyses).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range vrAnalyses {
+		docs = append(docs, ResourceReferenceDocument{Kind: "视频复刻分析结果", ID: row.ID, Title: row.ProjectID, PrimaryJSON: row.ResultJSON})
+	}
+
+	var vrVoices []model.VideoReplicationVoice
+	q = applyCommerceUserScope(r.db.Select("id", "name", "metadata_json"), "user_id", userID).
+		Where("metadata_json IS NOT NULL AND metadata_json <> ''")
+	if err := q.Find(&vrVoices).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range vrVoices {
+		docs = append(docs, ResourceReferenceDocument{Kind: "视频复刻音色", ID: row.ID, Title: row.Name, PrimaryJSON: row.MetadataJSON})
+	}
+
 	// Shop workflow submissions: snapshot_json.
 	var wfSubs []model.ShopWorkflowSubmission
 	q = r.db.Select("id", "title", "snapshot_json").Where("snapshot_json IS NOT NULL AND snapshot_json <> ''")
@@ -408,8 +432,8 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 
 	// Shop script projects: product_info_json, character_snapshot_json, shots_json.
 	var scriptProjects []model.ShopScriptProject
-	q = applyCommerceUserScope(r.db.Select("id", "title", "product_info_json", "character_snapshot_json", "shots_json"), "user_id", userID).
-		Where("(product_info_json IS NOT NULL AND product_info_json <> '') OR (character_snapshot_json IS NOT NULL AND character_snapshot_json <> '') OR (shots_json IS NOT NULL AND shots_json <> '')")
+	q = applyCommerceUserScope(r.db.Select("id", "title", "product_info_json", "selected_skills_json", "character_snapshot_json", "shots_json"), "user_id", userID).
+		Where("(product_info_json IS NOT NULL AND product_info_json <> '') OR (selected_skills_json IS NOT NULL AND selected_skills_json <> '') OR (character_snapshot_json IS NOT NULL AND character_snapshot_json <> '') OR (shots_json IS NOT NULL AND shots_json <> '')")
 	if err := q.Find(&scriptProjects).Error; err != nil {
 		return nil, nil, err
 	}
@@ -420,6 +444,19 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 		if row.ProductInfoJSON != "" {
 			docs = append(docs, ResourceReferenceDocument{Kind: "电商脚本", ID: row.ID, Title: row.Title, PrimaryJSON: row.ProductInfoJSON})
 		}
+		if row.SelectedSkillsJSON != "" {
+			docs = append(docs, ResourceReferenceDocument{Kind: "电商脚本技能", ID: row.ID, Title: row.Title, PrimaryJSON: row.SelectedSkillsJSON})
+		}
+	}
+
+	var scriptCharacters []model.ShopScriptCharacter
+	q = applyCommerceUserScope(r.db.Select("id", "name", "metadata_json"), "user_id", userID).
+		Where("metadata_json IS NOT NULL AND metadata_json <> ''")
+	if err := q.Find(&scriptCharacters).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range scriptCharacters {
+		docs = append(docs, ResourceReferenceDocument{Kind: "电商脚本角色", ID: row.ID, Title: row.Name, PrimaryJSON: row.MetadataJSON})
 	}
 
 	// Shop clip projects: config_json.
@@ -436,6 +473,19 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 		docs = append(docs, ResourceReferenceDocument{Kind: "抖音成片配置", ID: row.ID, Title: row.Title, PrimaryJSON: row.ConfigJSON})
 	}
 
+	var clipResources []model.ShopClipResource
+	q = applyCommerceUserScope(r.db.Select("id", "project_id", "params_json"), "user_id", userID).
+		Where("params_json IS NOT NULL AND params_json <> ''")
+	if err := q.Find(&clipResources).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range clipResources {
+		if exclude.SourceType == "shop_clip" && exclude.ID == row.ProjectID {
+			continue
+		}
+		docs = append(docs, ResourceReferenceDocument{Kind: "抖音成片素材参数", ID: row.ID, Title: row.ProjectID, PrimaryJSON: row.ParamsJSON})
+	}
+
 	// Shop clip attempts: config_snapshot_json.
 	var clipAttempts []model.ShopClipAttempt
 	q = applyCommerceUserScope(r.db.Select("project_id", "status", "config_snapshot_json"), "user_id", userID).
@@ -448,6 +498,36 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 			continue
 		}
 		docs = append(docs, ResourceReferenceDocument{Kind: "抖音成片渲染", ID: row.ProjectID, Title: row.Status, PrimaryJSON: row.ConfigSnapshotJSON})
+	}
+
+	var campaigns []model.MarketingCampaign
+	q = applyCommerceUserScope(r.db.Select("id", "title", "source_json"), "user_id", userID).
+		Where("source_json IS NOT NULL AND source_json <> ''")
+	if err := q.Find(&campaigns).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range campaigns {
+		docs = append(docs, ResourceReferenceDocument{Kind: "营销活动来源", ID: row.ID, Title: row.Title, PrimaryJSON: row.SourceJSON})
+	}
+
+	var marketingAssets []model.MarketingAsset
+	q = applyCommerceUserScope(r.db.Select("campaign_id", "metadata_json"), "user_id", userID).
+		Where("metadata_json <> ''")
+	if err := q.Find(&marketingAssets).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range marketingAssets {
+		docs = append(docs, ResourceReferenceDocument{Kind: "营销排期素材", ID: row.CampaignID, PrimaryJSON: row.MetadataJSON})
+	}
+
+	var drafts []model.MarketingPlatformDraft
+	q = applyCommerceUserScope(r.db.Select("campaign_id", "title", "extra_json"), "user_id", userID).
+		Where("extra_json <> ''")
+	if err := q.Find(&drafts).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range drafts {
+		docs = append(docs, ResourceReferenceDocument{Kind: "营销平台草稿", ID: row.CampaignID, Title: row.Title, PrimaryJSON: row.ExtraJSON})
 	}
 
 	// Marketing publish schedules: payload_json.
@@ -579,7 +659,10 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	}
 	activeVRProjectIDs := map[string]struct{}{}
 	activeVoiceIDs := map[string]struct{}{}
+	activeVRRunIDs := map[string]struct{}{}
 	for _, run := range activeRuns {
+		// Switching the displayed version does not stop an older run from merging segments.
+		activeVRRunIDs[run.ID] = struct{}{}
 		if run.ProjectID != "" {
 			activeVRProjectIDs[run.ProjectID] = struct{}{}
 		}
@@ -654,19 +737,29 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	}
 
 	var activeSegs []model.VideoReplicationSegment
-	if err := applyCommerceUserScope(
-		r.db.Select("reference_resource_id", "padded_resource_id", "output_resource_id", "audio_resource_id", "params_json"),
+	activeSegQuery := applyCommerceUserScope(
+		r.db.Select("run_id", "is_active", "status", "reference_resource_id", "padded_resource_id", "output_resource_id", "audio_resource_id", "params_json"),
 		"user_id", userID,
-	).Where("status IN ?", activeVRStatuses).Find(&activeSegs).Error; err != nil {
+	)
+	if len(activeVRRunIDs) > 0 {
+		activeSegQuery = activeSegQuery.Where("(status IN ? OR (run_id IN ? AND is_active = ? AND status = ?))", activeVRStatuses, sortedKeySlice(activeVRRunIDs), true, model.VideoReplicationStatusSucceeded)
+	} else {
+		activeSegQuery = activeSegQuery.Where("status IN ?", activeVRStatuses)
+	}
+	if err := activeSegQuery.Find(&activeSegs).Error; err != nil {
 		return nil, err
 	}
 	for _, seg := range activeSegs {
+		reason := "进行中的视频复刻分镜"
+		if seg.Status == model.VideoReplicationStatusSucceeded && seg.IsActive {
+			reason = "活跃视频复刻任务中的已完成分镜"
+		}
 		for _, rid := range []string{seg.ReferenceResourceID, seg.PaddedResourceID, seg.OutputResourceID, seg.AudioResourceID} {
-			record(rid, "进行中的视频复刻分镜")
+			record(rid, reason)
 		}
 		if strings.TrimSpace(seg.ParamsJSON) != "" {
 			for rid := range assets.DocumentReferencedIDs(seg.ParamsJSON, wanted) {
-				record(rid, "进行中的视频复刻分镜")
+				record(rid, reason)
 			}
 		}
 	}
@@ -836,18 +929,44 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	}
 
 	var activeBatchItems []model.ShopBatchItem
-	if err := applyCommerceUserScope(r.db.Select("source_resource_id", "output_resource_id", "override_json"), "user_id", userID).
+	if err := applyCommerceUserScope(r.db.Select("batch_id", "source_resource_id", "output_resource_id", "override_json"), "user_id", userID).
 		Where("status IN ?", activeExecStatuses).
 		Find(&activeBatchItems).Error; err != nil {
 		return nil, err
 	}
+	activeBatchIDs := map[string]struct{}{}
 	for _, item := range activeBatchItems {
+		if item.BatchID != "" {
+			activeBatchIDs[item.BatchID] = struct{}{}
+		}
 		record(item.SourceResourceID, "进行中的批量生图任务")
 		record(item.OutputResourceID, "进行中的批量生图任务")
 		if strings.TrimSpace(item.OverrideJSON) != "" {
 			for rid := range assets.DocumentReferencedIDs(item.OverrideJSON, wanted) {
 				record(rid, "进行中的批量生图任务")
 			}
+		}
+	}
+
+	// Protect shared inputs before dispatch and while any item outlives its job.
+	jobQuery := applyCommerceUserScope(r.db.Select("id", "title", "common_config_json"), "user_id", userID)
+	activeJobStatuses := []string{model.ShopBatchStatusPending, model.ShopBatchStatusRunning}
+	if len(activeBatchIDs) > 0 {
+		jobQuery = jobQuery.Where("(status IN ? OR id IN ?)", activeJobStatuses, sortedKeySlice(activeBatchIDs))
+	} else {
+		jobQuery = jobQuery.Where("status IN ?", activeJobStatuses)
+	}
+	var activeBatchJobs []model.ShopBatchJob
+	if err := jobQuery.Find(&activeBatchJobs).Error; err != nil {
+		return nil, err
+	}
+	for _, job := range activeBatchJobs {
+		reason := "进行中的批量生图任务"
+		if title := strings.TrimSpace(job.Title); title != "" {
+			reason += "「" + title + "」"
+		}
+		for rid := range assets.DocumentReferencedIDs(job.CommonConfigJSON, wanted) {
+			record(rid, reason)
 		}
 	}
 

@@ -8,6 +8,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,6 +195,163 @@ func TestShopImageTryonValidation(t *testing.T) {
 	}
 	if records.Total != 2 || len(records.Records) != 2 {
 		t.Fatalf("tryon records total = %d len = %d, want 2", records.Total, len(records.Records))
+	}
+}
+
+func TestShopDetailResearchUsesTextModelWithoutSearchKeys(t *testing.T) {
+	s, _ := setupShopTestService(t)
+	t.Setenv("VOLC_WEB_SEARCH_API_KEY", "")
+	t.Setenv("BRAVE_SEARCH_API_KEY", "")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var requested map[string]any
+		if r.URL.Path != "/chat/completions" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&requested); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		if requested["max_tokens"] != float64(768) {
+			t.Errorf("max_tokens = %v, want 768", requested["max_tokens"])
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"highlights\":[\"耐热使用\",\"易清洗\"],\"painPoints\":[\"担心奶嘴难清洁\"],\"competitorAngles\":[\"突出宽口易清洗\"]}"}}]}`))
+	}))
+	defer upstream.Close()
+	t.Setenv("AI_MODE", "live")
+	t.Setenv("TEXT_BASE_URL", upstream.URL)
+	t.Setenv("TEXT_API_KEY", "test-key")
+	t.Setenv("TEXT_MODEL", "test-text")
+
+	result, err := s.ResearchShopDetail(context.Background(), "user", ShopDetailResearchRequest{
+		ProductName: "PPSU奶瓶", SellingPoints: "耐热、宽口", Category: "母婴", Platform: "taobao", Language: "zh-CN",
+	})
+	if err != nil {
+		t.Fatalf("ResearchShopDetail() error = %v", err)
+	}
+	if result.SearchUsed || result.SearchProvider != "local_fallback" || len(result.Highlights) != 2 || len(result.PainPoints) != 1 || len(result.CompetitorAngles) != 1 {
+		t.Fatalf("research = %+v", result)
+	}
+}
+
+func TestShopDetailResearchBilling(t *testing.T) {
+	t.Setenv("VOLC_WEB_SEARCH_API_KEY", "")
+	t.Setenv("BRAVE_SEARCH_API_KEY", "")
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	t.Setenv("AI_MODE", "live")
+	const initial = 1000000
+	for _, tc := range []struct {
+		name   string
+		direct bool
+		status model.BillingStatus
+	}{
+		{"configured", false, model.BillingStatusSettled},
+		{"direct", true, model.BillingStatusSettled},
+		{"failure", false, model.BillingStatusRefunded},
+		{"invalid response", true, model.BillingStatusRefunded},
+		{"missing usage", false, model.BillingStatusUncertain},
+		{"insufficient", false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, db := setupShopScriptTestService(t)
+			features := defaultFeatureAvailability()
+			features.EcommerceEnabled, features.CreditsEnabled = true, true
+			saveAdmissionFeatures(t, s, features)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == "" {
+					t.Error("called upstream with insufficient balance")
+				}
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["max_tokens"] != float64(768) {
+					t.Errorf("max_tokens=%v, err=%v", body["max_tokens"], err)
+				}
+				var order model.BillingOrder
+				if err := db.First(&order, "user_id = ? AND scene = ?", "user", "shop_detail_research").Error; err != nil || order.Status != model.BillingStatusRunning || order.ReservedAmountMicrocredits <= 0 || !order.ChargeLimitSet || order.ChargeLimitMicrocredits != order.ReservedAmountMicrocredits {
+					t.Errorf("missing precharge: %+v err=%v", order, err)
+				}
+				if tc.name == "failure" {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				content := `{"highlights":["model highlight"],"painPoints":["pain"],"competitorAngles":["angle"]}`
+				if tc.name == "invalid response" {
+					content = `{"highlights":[" "]}`
+				}
+				response := map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": content}}}}
+				if tc.status != model.BillingStatusUncertain {
+					response["usage"] = map[string]int{"prompt_tokens": 120, "completion_tokens": 80}
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(response)
+			}))
+			defer upstream.Close()
+			t.Setenv("TEXT_API_KEY", "")
+			if tc.direct {
+				t.Setenv("TEXT_API_KEY", "fixture")
+				t.Setenv("TEXT_BASE_URL", upstream.URL)
+				t.Setenv("TEXT_MODEL", "gpt-detail")
+			}
+			if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Updates(map[string]any{"base_url": upstream.URL, "api_format": "openai", "api_key": "fixture", "enabled": true}).Error; err != nil {
+				t.Fatal(err)
+			}
+			profile := DefaultModelCapabilityConfigForModel("chat-completion", "gpt-detail")
+			profile.Text.References.MaxImages = 1
+			balance := int64(initial)
+			if tc.status == "" {
+				balance = 1
+			}
+			for _, row := range []any{
+				&model.ChannelModel{ID: "cm-detail", ChannelID: "channel", ModelKey: "gpt-detail", Capability: "text", Protocol: model.ChannelInterfaceChatCompletion, CapabilityConfigJSON: mustEncodeModelCapabilityConfig(t, profile), BillingMode: "token", InputTokenPriceMicrocredits: 10000000, OutputTokenPriceMicrocredits: 20000000, PriceConfigured: true, Enabled: true},
+				&model.ChannelModelPriceTier{ID: "tier-detail", ChannelModelID: "cm-detail", SelectorKey: "{}", SelectorJSON: "{}", BillingMode: "token", InputTokenPriceMicrocredits: 10000000, OutputTokenPriceMicrocredits: 20000000, PriceConfigured: true, Enabled: true},
+			} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.Model(&model.CreditAccount{}).Where("user_id = ?", "user").Updates(map[string]any{
+				"available_microcredits": balance,
+				"reserved_microcredits":  0,
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := s.repo.SaveSystemSetting(&model.SystemSetting{Key: ecommerceAgentSettingKey, ValueJSON: `{"channelModelId":"cm-detail","channelId":"channel","modelKey":"gpt-detail"}`}); err != nil {
+				t.Fatal(err)
+			}
+			result, err := s.ResearchShopDetail(context.Background(), "user", ShopDetailResearchRequest{ProductName: "奶瓶"})
+			if tc.status == "" {
+				var appErr *AppError
+				if !errors.As(err, &appErr) || appErr.Status != http.StatusPaymentRequired {
+					t.Fatalf("expected 402, got %v", err)
+				}
+				return
+			}
+			if (err != nil) != (tc.status == model.BillingStatusUncertain) {
+				t.Fatalf("research err=%v", err)
+			}
+			var orders []model.BillingOrder
+			if err := db.Find(&orders).Error; err != nil || len(orders) != 1 || orders[0].Status != tc.status {
+				t.Fatalf("orders=%+v, err=%v", orders, err)
+			}
+			order := orders[0]
+			account, err := s.repo.CreditAccount("user")
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch tc.status {
+			case model.BillingStatusSettled:
+				const cost = 120*10 + 80*20
+				if result.Highlights[0] != "model highlight" || order.InputTokens != 120 || order.OutputTokens != 80 || order.RefundedAmountMicrocredits != order.ReservedAmountMicrocredits-cost || account.AvailableMicrocredits != initial-cost || account.ReservedMicrocredits != 0 {
+					t.Fatalf("settlement: %+v, %+v", order, account)
+				}
+			case model.BillingStatusRefunded:
+				if result == nil || len(result.Highlights) == 0 || result.Highlights[0] == "model highlight" || order.RefundedAmountMicrocredits != order.ReservedAmountMicrocredits || account.AvailableMicrocredits != initial || account.ReservedMicrocredits != 0 {
+					t.Fatalf("refund: %+v, %+v", order, account)
+				}
+			case model.BillingStatusUncertain:
+				if account.ReservedMicrocredits != order.ReservedAmountMicrocredits {
+					t.Fatalf("lost reservation: %+v", account)
+				}
+			}
+		})
 	}
 }
 

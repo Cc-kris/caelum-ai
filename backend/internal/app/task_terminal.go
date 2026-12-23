@@ -15,13 +15,14 @@ import (
 // 任务执行本身仍由 Service 编排，但失败、取消和成功收尾必须保持一致，
 // 不能散落在 provider/worker 分支中。
 type taskTerminalCoordinator struct {
-	repo              taskTerminalRepository
-	billing           taskBillingLifecycle
-	replay            taskReplayLifecycle
-	logger            taskLifecycleLogger
-	outputs           taskOutputLifecycle
-	userFacingMessage func(error) string
-	logFailedAttempt  func(model.Task, error)
+	repo                  taskTerminalRepository
+	billing               taskBillingLifecycle
+	replay                taskReplayLifecycle
+	logger                taskLifecycleLogger
+	outputs               taskOutputLifecycle
+	userFacingMessage     func(error) string
+	logFailedAttempt      func(model.Task, error)
+	syncCommerceExecution func(*model.Task) error
 }
 
 type taskTerminalRepository interface {
@@ -66,13 +67,14 @@ type videoProcessingTaskSettlement interface {
 
 func newTaskTerminalCoordinator(s *Service) *taskTerminalCoordinator {
 	return &taskTerminalCoordinator{
-		repo:              s.repo,
-		billing:           s.taskBilling(),
-		replay:            s,
-		logger:            s,
-		outputs:           s,
-		userFacingMessage: s.UserFacingErrorMessage,
-		logFailedAttempt:  s.ensureFailedProviderAttemptLogged,
+		repo:                  s.repo,
+		billing:               s.taskBilling(),
+		replay:                s,
+		logger:                s,
+		outputs:               s,
+		userFacingMessage:     s.UserFacingErrorMessage,
+		logFailedAttempt:      s.ensureFailedProviderAttemptLogged,
+		syncCommerceExecution: s.syncCommerceExecutionFromTask,
 	}
 }
 
@@ -247,6 +249,11 @@ func (c *taskTerminalCoordinator) handleSuccessWithSettlement(task *model.Task, 
 			completionErr = fmt.Errorf("任务成功后的项目产物登记失败：%w", registerErr)
 		}
 	}
+	if completedTask != nil && c.syncCommerceExecution != nil {
+		if syncErr := c.syncCommerceExecution(completedTask); syncErr != nil {
+			_ = c.logger.log(task.UserID, task.ID, "warn", "同步电商 execution 成功态失败，继续任务收尾", syncErr.Error())
+		}
+	}
 	settleBilling := func() error {
 		// 视频处理（画质增强等）按秒订单按实际输出时长结算；拿不到时长时返回错误进入待核对。
 		if processing, ok := c.outputs.(videoProcessingTaskSettlement); ok && completedTask != nil && capabilityFromTaskType(task.Type) == "video" {
@@ -306,6 +313,11 @@ func (c *taskTerminalCoordinator) markTerminalState(task *model.Task) error {
 	}
 	if !updated {
 		return repository.ErrTaskStateConflict
+	}
+	if c.syncCommerceExecution != nil {
+		if syncErr := c.syncCommerceExecution(task); syncErr != nil {
+			_ = c.logger.log(task.UserID, task.ID, "warn", "同步电商 execution 终态失败，继续任务收尾", syncErr.Error())
+		}
 	}
 	if leases, ok := c.repo.(interface {
 		ReleaseCloudAgentResourceLeases(string, string) error

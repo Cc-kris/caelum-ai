@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -141,13 +142,93 @@ func TestCommerceResourceDeleteBlockedWhenReferencedByVideoReplicationOrMarketin
 	}
 }
 
+func TestCommerceResourceDeleteJSONReferences(t *testing.T) {
+	const raw = `{"nested":{"resourceId":"res-json"}}`
+	for _, tc := range []struct {
+		column, reason string
+		row            any
+	}{
+		{"shop_clip_resources.params_json", "抖音成片素材参数", &model.ShopClipResource{ID: "clip", ProjectID: "p", UserID: "user-1", ResourceID: "other", ParamsJSON: raw}},
+		{"shop_script_characters.metadata_json", "电商脚本角色", &model.ShopScriptCharacter{ID: "char", UserID: "user-1", MetadataJSON: raw}},
+		{"video_replication_voices.metadata_json", "视频复刻音色", &model.VideoReplicationVoice{ID: "voice", UserID: "user-1", MetadataJSON: raw}},
+		{"marketing_campaigns.source_json", "营销活动来源", &model.MarketingCampaign{ID: "campaign", UserID: "user-1", SourceJSON: raw}},
+		{"marketing_assets.metadata_json", "营销排期素材", &model.MarketingAsset{ID: "ma", CampaignID: "campaign", UserID: "user-1", ResourceID: "other", MetadataJSON: raw}},
+		{"marketing_platform_drafts.extra_json", "营销平台草稿", &model.MarketingPlatformDraft{ID: "draft", CampaignID: "campaign", UserID: "user-1", ExtraJSON: raw}},
+	} {
+		t.Run(tc.column, func(t *testing.T) {
+			svc, db, dir := newResourceDeletionTestService(t)
+			key := "users/user-1/image/json.png"
+			path := writeLocalResourceFile(t, dir, key)
+			for _, row := range []any{
+				&model.Resource{ID: "res-json", UserID: "user-1", Provider: "local", ObjectKey: key, Status: model.ResourceStatusReady},
+				&model.Asset{ID: "a", UserID: "user-1", Status: model.AssetVersionStatusConfirmed, PayloadJSON: `{"storageKey":"resource:res-json"}`}, tc.row,
+			} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := svc.DeleteUserAsset("user-1", "a"); err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("ordinary delete: %v", err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.PurgeUserAsset("user-1", "a"); err != nil {
+				t.Fatalf("historical reference blocked purge: %v", err)
+			}
+			svc.drainResourceDeletionJobs(16)
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("expected physical deletion, stat: %v", err)
+			}
+		})
+	}
+}
+
+func TestCommerceResourceDeletePurgeAfterRunVersionSwitch(t *testing.T) {
+	svc, db, dir := newResourceDeletionTestService(t)
+	key := "users/user-1/video/segment.mp4"
+	path := writeLocalResourceFile(t, dir, key)
+	for _, row := range []any{
+		&model.Resource{ID: "segment-video", UserID: "user-1", Provider: "local", ObjectKey: key, Status: model.ResourceStatusReady},
+		&model.Asset{ID: "a", UserID: "user-1", Status: model.AssetVersionStatusConfirmed, PayloadJSON: `{"storageKey":"resource:segment-video"}`},
+		&model.VideoReplicationProject{ID: "p", UserID: "user-1", Status: model.VideoReplicationStatusRunning},
+		&model.VideoReplicationRun{ID: "old", UserID: "user-1", ProjectID: "p", IdempotencyKey: "old", IsActive: true, Status: model.VideoReplicationStatusRunning},
+		&model.VideoReplicationRun{ID: "new", UserID: "user-1", ProjectID: "p", IdempotencyKey: "new", Version: 2, Status: model.VideoReplicationStatusCompleted},
+		&model.VideoReplicationSegment{ID: "seg", UserID: "user-1", ProjectID: "p", RunID: "old", IsActive: true, Status: model.VideoReplicationStatusSucceeded, OutputResourceID: "segment-video"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.repo.SwitchActiveVideoReplicationRun("p", "new"); err != nil {
+		t.Fatal(err)
+	}
+	old, err := svc.repo.VideoReplicationRunForUser("user-1", "old")
+	if err != nil || old.IsActive || old.Status != model.VideoReplicationStatusRunning {
+		t.Fatalf("old run = %+v, err=%v", old, err)
+	}
+	if err := svc.PurgeUserAsset("user-1", "a"); err == nil || !strings.Contains(err.Error(), "已完成分镜") {
+		t.Fatalf("purge running version: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.repo.UpdateVideoReplicationRun("old", map[string]any{"status": model.VideoReplicationStatusCompleted}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PurgeUserAsset("user-1", "a"); err != nil {
+		t.Fatalf("purge completed version: %v", err)
+	}
+}
+
 func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *testing.T) {
-	cases := []struct {
+	type purgeCase struct {
 		name      string
 		wantBlock bool
 		wantText  string
 		setupRefs func(resID string, dbCreate func(any))
-	}{
+	}
+	cases := []purgeCase{
 		{
 			name:      "approved workflow cover",
 			wantBlock: true,
@@ -242,6 +323,31 @@ func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *te
 				})
 			},
 		},
+		{
+			name:      "failed batch with a pending item protects shared style",
+			wantBlock: true,
+			wantText:  "进行中的批量生图任务「待处理批次」",
+			setupRefs: func(resID string, create func(any)) {
+				create(&model.ShopBatchJob{
+					ID: "job", UserID: "user-1", IdempotencyKey: "job", Title: "待处理批次", Status: model.ShopBatchStatusFailed,
+					CommonConfigJSON: `{"styleResourceId":"` + resID + `"}`,
+				})
+				create(&model.ShopBatchItem{
+					ID: "item", BatchID: "job", UserID: "user-1", Status: model.ShopBatchStatusPending,
+				})
+			},
+		},
+		{
+			name: "historical execution JSON does not block purge",
+			setupRefs: func(resID string, create func(any)) {
+				create(&model.EcommerceExecution{ID: "exec", UserID: "user-1", Status: model.EcommerceExecutionStatusSucceeded, ParamsJSON: `{"resourceId":"` + resID + `"}`})
+			},
+		},
+	}
+	for _, status := range []string{model.ShopBatchStatusPending, model.ShopBatchStatusRunning, model.ShopBatchStatusCompleted} {
+		cases = append(cases, purgeCase{"batch without items: " + status, status != model.ShopBatchStatusCompleted, "进行中的批量生图任务", func(resID string, create func(any)) {
+			create(&model.ShopBatchJob{ID: "job", UserID: "user-1", IdempotencyKey: "job", Status: status, CommonConfigJSON: `{"styleResourceId":"` + resID + `"}`})
+		}})
 	}
 
 	for _, tc := range cases {
@@ -282,6 +388,81 @@ func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *te
 				t.Fatalf("expected PurgeUserAsset to succeed for %s, got: %v", tc.name, err)
 			}
 		})
+	}
+}
+
+func TestCommerceProtectedResourceIDsCoversActiveRunBatchAndJSONDocuments(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	create := func(value any) {
+		t.Helper()
+		if err := db.Create(value).Error; err != nil {
+			t.Fatalf("create %T: %v", value, err)
+		}
+	}
+	resourceIDs := []string{
+		"res-segment-reference", "res-segment-padded", "res-segment-output", "res-segment-audio", "res-segment-param",
+		"res-batch-style", "res-analysis-json", "res-voice-json", "res-skills-json", "res-character-json", "res-clip-json", "res-campaign-json",
+	}
+	create(&model.VideoReplicationRun{
+		ID: "vr-active-success-run", ProjectID: "vr-active-success-project", UserID: "user-1", IdempotencyKey: "vr-active-success-key",
+		IsActive: true, Status: model.VideoReplicationStatusRunning,
+	})
+	create(&model.VideoReplicationSegment{
+		ID: "vr-active-success-segment", RunID: "vr-active-success-run", ProjectID: "vr-active-success-project", UserID: "user-1",
+		SegmentIndex: 0, Version: 1, IsActive: true, Status: model.VideoReplicationStatusSucceeded,
+		ReferenceResourceID: resourceIDs[0], PaddedResourceID: resourceIDs[1], OutputResourceID: resourceIDs[2], AudioResourceID: resourceIDs[3],
+		ParamsJSON: `{"storageKey":"resource:` + resourceIDs[4] + `"}`,
+	})
+	create(&model.ShopBatchItem{
+		ID: "active-batch-item", BatchID: "active-batch-job", UserID: "user-1", RowIndex: 0, Status: model.ShopBatchStatusRunning,
+	})
+	create(&model.ShopBatchJob{
+		ID: "active-batch-job", UserID: "user-1", IdempotencyKey: "active-batch-key", Title: "活跃批量任务", Status: model.ShopBatchStatusRunning,
+		CommonConfigJSON: `{"styleResourceId":"` + resourceIDs[5] + `"}`,
+	})
+	create(&model.VideoReplicationAnalysis{ID: "analysis-json", ProjectID: "vr-project", UserID: "user-1", Status: model.VideoReplicationStatusCompleted, ResultJSON: `{"storageKey":"resource:` + resourceIDs[6] + `"}`})
+	create(&model.VideoReplicationVoice{ID: "voice-json", UserID: "user-1", Name: "JSON音色", MetadataJSON: `{"resourceId":"` + resourceIDs[7] + `"}`})
+	create(&model.ShopScriptProject{ID: "script-json", UserID: "user-1", Title: "JSON脚本", SelectedSkillsJSON: `{"storageKey":"resource:` + resourceIDs[8] + `"}`})
+	create(&model.ShopScriptCharacter{ID: "character-json", UserID: "user-1", Name: "JSON角色", MetadataJSON: `{"resourceId":"` + resourceIDs[9] + `"}`})
+	create(&model.ShopClipResource{ID: "clip-json", ProjectID: "clip-project", UserID: "user-1", ResourceID: "unrelated", ParamsJSON: `{"storageKey":"resource:` + resourceIDs[10] + `"}`})
+	create(&model.MarketingCampaign{ID: "campaign-json", UserID: "user-1", Title: "JSON营销", SourceJSON: `{"resourceId":"` + resourceIDs[11] + `"}`})
+
+	protected, err := svc.repo.CommerceProtectedResourceIDs("user-1", resourceIDs)
+	if err != nil {
+		t.Fatalf("CommerceProtectedResourceIDs() error = %v", err)
+	}
+	for _, resourceID := range resourceIDs[:6] {
+		if protected[resourceID] == "" {
+			t.Fatalf("resource %s was not protected: %#v", resourceID, protected)
+		}
+	}
+	for _, resourceID := range resourceIDs[6:] {
+		if protected[resourceID] != "" {
+			t.Fatalf("historical JSON unexpectedly blocked purge: %s", resourceID)
+		}
+	}
+
+	_, documents, err := svc.repo.CommerceResourceReferences("user-1", resourceIDs[6:])
+	if err != nil {
+		t.Fatalf("CommerceResourceReferences() error = %v", err)
+	}
+	seen := map[string]bool{}
+	for _, document := range documents {
+		wanted := make(map[string]struct{}, len(resourceIDs)-6)
+		for _, id := range resourceIDs[6:] {
+			wanted[id] = struct{}{}
+		}
+		for resourceID := range assets.DocumentReferencedIDs(document.PrimaryJSON, wanted) {
+			seen[resourceID] = true
+		}
+		for resourceID := range assets.DocumentReferencedIDs(document.SecondaryJSON, wanted) {
+			seen[resourceID] = true
+		}
+	}
+	for _, resourceID := range resourceIDs[6:] {
+		if !seen[resourceID] {
+			t.Fatalf("JSON resource %s was absent from reference documents: %#v", resourceID, documents)
+		}
 	}
 }
 

@@ -326,6 +326,9 @@ func (s *Service) ShopImageRecords(userID, mode string, page, pageSize int) (*Sh
 	if err != nil {
 		return nil, err
 	}
+	if err := s.syncShopImageExecutionRows(userID, rows); err != nil {
+		return nil, err
+	}
 	return &ShopImageRecordPage{
 		Records:  rows,
 		Total:    total,

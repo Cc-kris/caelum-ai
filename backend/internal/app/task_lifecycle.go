@@ -227,6 +227,9 @@ func (w *taskLifecycleCoordinator) cancelTaskWithCommit(userID, id string, inten
 	task.Error = "任务已取消"
 	task.CompletedAt = &now
 	task.CancellationSource, task.CancellationActorID, task.CancellationRequestedAt = intent.Source, intent.ActorID, &intent.RequestedAt
+	if syncErr := s.syncCommerceExecutionFromTask(task); syncErr != nil {
+		_ = s.log(task.UserID, task.ID, "error", "取消任务后同步电商 execution 失败", syncErr.Error())
+	}
 	s.cancelActiveTask(task.ID)
 
 	// 这些收尾操作必须幂等；任何单项失败都记录日志，但不能让已经落库的

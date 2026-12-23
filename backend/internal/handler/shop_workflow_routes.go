@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"yingce/backend/internal/assets"
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -78,6 +80,32 @@ func RegisterShopWorkflowRoutes(api *gin.RouterGroup, svc *service.Service) {
 		}
 		c.Header("Cache-Control", "no-store")
 		ok(c, gin.H{"items": rows})
+	})
+
+	shop.GET("/submissions/:id/cover", func(c *gin.Context) {
+		if c.Query("access") == "1" {
+			fail(c, http.StatusBadRequest, errors.New("工作流封面仅支持图片流读取"))
+			return
+		}
+		var actor *model.User
+		if user, err := svc.CurrentUser(sessionCookie(c)); err == nil {
+			actor = user
+		}
+		variant := assets.ResourceVariant(strings.TrimSpace(c.Query("variant")))
+		if variant == "" {
+			variant = assets.VariantOriginal
+		}
+		if variant != assets.VariantOriginal && variant != assets.VariantThumbnail {
+			fail(c, http.StatusBadRequest, errors.New("封面变体无效"))
+			return
+		}
+		delivery, err := svc.PrepareShopWorkflowSubmissionCover(actor, c.Param("id"), variant, c.GetHeader("Range"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		serveResourceDelivery(c, delivery, "private, no-store", "inline")
 	})
 
 	shop.GET("/submissions/:id", func(c *gin.Context) {
