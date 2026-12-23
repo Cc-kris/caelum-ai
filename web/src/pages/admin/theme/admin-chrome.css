@@ -445,15 +445,7 @@
     line-height: 18px;
 }
 
-[data-admin-root] .admin-mobile-agent-entry {
-    display: none;
-}
-
 @media (max-width: 767px) {
-    [data-admin-root] .admin-mobile-agent-entry {
-        display: inline-flex;
-    }
-
     .admin-overlays .canvas-agent-launcher,
     .admin-overlays .canvas-agent-launcher-toggle {
         display: none;
@@ -565,10 +557,14 @@
 [data-admin-root] .admin-list-toolbar .ant-select-selector,
 [data-admin-root] .admin-list-toolbar .ant-btn,
 [data-admin-root] .admin-page-actions .ant-btn {
-    flex: 0 0 auto;
     height: var(--admin-control-h) !important;
     min-height: var(--admin-control-h) !important;
     border-radius: var(--admin-radius-lg) !important;
+}
+
+/* 顶栏操作按钮固定尺寸不折行，避免挤压列表工具栏的输入和选择器收缩契约。 */
+[data-admin-root] .admin-page-actions .ant-btn {
+    flex: 0 0 auto;
     white-space: nowrap;
 }
 

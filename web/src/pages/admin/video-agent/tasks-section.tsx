@@ -55,7 +55,7 @@ const TASK_STATUS_OPTIONS = [
 ];
 
 const BILLING_STATUS_OPTIONS = [
-    { value: "uncertain", label: "待人工核对 (uncertain)" },
+    { value: "uncertain", label: "待人工核对" },
     { value: "review", label: "全部待复核" },
     { value: "all", label: "全部订单" },
 ];
@@ -535,7 +535,7 @@ export function TasksSection() {
             ) : (
                 <>
                     <Callout tone="info" title="复用系统管理员账单人工核对接口">
-                        对 <code>uncertain</code> 等异常订单的结算与退款直接调用 <code>POST {ADMIN_BILLING_RESOLVE_ROUTE}</code>，要求填写核对依据（<code>note</code>）并记录管理员审计日志。
+                        对待人工核对异常结算单的结算与退款直接调用 <code>POST {ADMIN_BILLING_RESOLVE_ROUTE}</code>，要求填写核对依据（<code>note</code>）并记录管理员审计日志。
                     </Callout>
                     {billingQuery.isError ? (
                         <Callout tone="error" title="读取计费订单失败">

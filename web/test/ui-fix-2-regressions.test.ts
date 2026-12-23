@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 
 import { AppDrawer } from "../src/components/ui/product/app-drawer/app-drawer";
 import { AppModal } from "../src/components/ui/product/app-modal/app-modal";
+import { AGENT_PANEL_DOCK_KEY, restoreAgentPanelDock } from "../src/lib/canvas/agent-panel-dock";
+import { useGlobalAgentStore } from "../src/stores/use-global-agent-store";
 
 const webRoot = resolve(import.meta.dir, "..");
 const readWebFile = (relativePath: string) => readFileSync(resolve(webRoot, relativePath), "utf8");
@@ -93,9 +95,105 @@ test("admin header prevents density/refresh wrapping and keeps global search inp
 
     expect(shell).toContain("admin-page-actions-slot");
     expect(shell).toContain("admin-density-toggle shrink-0 whitespace-nowrap");
-    expect(chrome).toContain("white-space: nowrap;");
-    expect(chrome).toContain("flex: 0 0 auto;");
+    expect(shell).not.toContain("admin-mobile-agent-entry");
+    expect(shell).not.toContain("useGlobalAgentStore");
+    expect(chrome).not.toContain("admin-mobile-agent-entry");
+    expect(chrome).toContain("[data-admin-root] .admin-page-actions .ant-btn {\n    flex: 0 0 auto;\n    white-space: nowrap;\n}");
+    expect(chrome).not.toMatch(
+        /\.admin-list-toolbar \.ant-input-affix-wrapper,\s*\[data-admin-root\] \.admin-list-toolbar \.ant-select-selector,\s*\[data-admin-root\] \.admin-list-toolbar \.ant-btn,\s*\[data-admin-root\] \.admin-page-actions \.ant-btn\s*\{\s*flex:\s*0 0 auto;/,
+    );
     expect(searchCss).toContain("padding-block: 0;");
     expect(searchCss).toContain("height: 100%;");
     expect(searchCss).not.toContain("calc(var(--admin-control-h) - 2px)");
+});
+
+test("video-agent billing filters and hints use Chinese labels without raw uncertain identifier", () => {
+    const src = readWebFile("src/pages/admin/video-agent/tasks-section.tsx");
+    expect(src).toContain('{ value: "uncertain", label: "待人工核对" }');
+    expect(src).not.toContain("待人工核对 (uncertain)");
+    expect(src).not.toContain("<code>uncertain</code>");
+    expect(src).toContain("待人工核对异常结算单");
+});
+
+test("agent dock preference and localStorage survive canvas -> hidden/admin -> canvas transitions", async () => {
+    const storage = new Map<string, string>();
+    const previousStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const mockLocalStorage = {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+            storage.set(key, String(value));
+        },
+        removeItem: (key: string) => {
+            storage.delete(key);
+        },
+        clear: () => {
+            storage.clear();
+        },
+        key: (index: number) => Array.from(storage.keys())[index] ?? null,
+        get length() {
+            return storage.size;
+        },
+    };
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: mockLocalStorage });
+
+    const previousState = useGlobalAgentStore.getState();
+    const previousDock = { ...previousState.dock };
+    const canvasContext = {
+        canvasId: "dock-persist-canvas",
+        hasCloudRevision: true,
+        nodeCount: 2,
+        selectedNodeIds: [],
+        references: [],
+    };
+    const waitForPersist = () => new Promise((resolvePromise) => setTimeout(resolvePromise, 200));
+
+    try {
+        // 1. 在画布中启用停靠并持久化到 localStorage
+        useGlobalAgentStore.getState().setCanvas(canvasContext);
+        useGlobalAgentStore.getState().openAgent();
+        useGlobalAgentStore.getState().setDocked(true);
+        useGlobalAgentStore.getState().setDockWidth(468);
+        await waitForPersist();
+
+        expect(useGlobalAgentStore.getState().dock).toEqual({ docked: true, width: 468 });
+        expect(restoreAgentPanelDock(storage.get(AGENT_PANEL_DOCK_KEY) ?? null)).toEqual({ docked: true, width: 468 });
+
+        // 2. 进入后台 / 隐藏路由：离开画布上下文并重置非持久化状态
+        useGlobalAgentStore.getState().setCanvas(null);
+        useGlobalAgentStore.getState().closeAgent();
+        useGlobalAgentStore.getState().reset();
+        await waitForPersist();
+
+        expect(useGlobalAgentStore.getState().dock).toEqual({ docked: true, width: 468 });
+        expect(restoreAgentPanelDock(storage.get(AGENT_PANEL_DOCK_KEY) ?? null)).toEqual({ docked: true, width: 468 });
+
+        // 3. 返回画布：停靠偏好与持久化内容仍保持 true / 468
+        useGlobalAgentStore.getState().setCanvas(canvasContext);
+        useGlobalAgentStore.getState().openAgent();
+        await waitForPersist();
+
+        expect(useGlobalAgentStore.getState().open).toBe(true);
+        expect(useGlobalAgentStore.getState().dock).toEqual({ docked: true, width: 468 });
+        expect(restoreAgentPanelDock(storage.get(AGENT_PANEL_DOCK_KEY) ?? null)).toEqual({ docked: true, width: 468 });
+    } finally {
+        useGlobalAgentStore.setState({
+            open: previousState.open,
+            canvas: previousState.canvas,
+            page: previousState.page,
+            pageActivity: previousState.pageActivity,
+            prefillRequest: previousState.prefillRequest,
+            dock: previousDock,
+        });
+        await waitForPersist();
+        if (previousStorageDescriptor) Object.defineProperty(globalThis, "localStorage", previousStorageDescriptor);
+        else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+});
+
+test("CanvasCloudAgentPanel does not mutate dock preference or attach shortcut while hidden", () => {
+    const src = readWebFile("src/components/canvas/canvas-cloud-agent-panel.tsx");
+    expect(src).not.toContain("if (hidden && useGlobalAgentStore.getState().dock.docked)");
+    expect(src).not.toMatch(/if\s*\(hidden[\s\S]{0,80}setDocked\(false\)/);
+    expect(src).toMatch(/useEffect\(\(\) => \{\s*if \(hidden\) return;\s*const focusComposer =/);
+    expect(src).toMatch(/window\.removeEventListener\("keydown", onKeyDown\);\s*\}, \[hidden\]\);/);
 });
