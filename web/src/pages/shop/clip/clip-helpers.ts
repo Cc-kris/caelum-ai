@@ -53,13 +53,28 @@ export const FLOWER_FONT_COLOR_OPTIONS: Array<{ value: string; label: string }> 
     { value: "black", label: "纯黑" },
 ];
 
+export const DEFAULT_FLOWER_STROKE_WIDTH = 4;
+export const DEFAULT_FLOWER_STROKE_COLOR = "black@0.85";
+
 export const FLOWER_BOX_COLOR_OPTIONS: Array<{ value: string; label: string }> = [
-    { value: "", label: "仅黑边描边" },
+    { value: "", label: "无底框" },
     { value: "black@0.45", label: "半透黑底（45%）" },
     { value: "black@0.65", label: "深透黑底（65%）" },
     { value: "black@0.85", label: "实感黑底（85%）" },
     { value: "red@0.65", label: "促销红底（65%）" },
     { value: "orange@0.65", label: "暖橙底（65%）" },
+];
+
+export const FLOWER_STROKE_COLOR_OPTIONS: Array<{ value: string; label: string }> = [
+    { value: "black@0.85", label: "深黑描边（85%）" },
+    { value: "black", label: "纯黑描边" },
+    { value: "black@0.55", label: "半透黑边（55%）" },
+    { value: "white@0.85", label: "柔白描边（85%）" },
+    { value: "white", label: "纯白描边" },
+    { value: "red@0.85", label: "促销红边（85%）" },
+    { value: "orange@0.85", label: "活力橙边（85%）" },
+    { value: "gold@0.85", label: "暖金描边（85%）" },
+    { value: "yellow@0.85", label: "亮黄描边（85%）" },
 ];
 
 export const ASPECT_MODE_OPTIONS: Array<{ value: ShopClipAspectMode; label: string; desc: string }> = [
@@ -89,7 +104,7 @@ export function validateClipLimits(segments: ClipSegmentDraft[]): ClipLimitsChec
     } else if (overDuration) {
         blockReason = `总时长超过 ${DOUYIN_MAX_TOTAL_DURATION_MS / 1000} 秒限制（当前 ${(totalDurationMs / 1000).toFixed(1)} 秒）`;
     } else if (invalidDuration) {
-        blockReason = "每段视频的有效时长必须大于 0 秒";
+        blockReason = "存在时长待探测的视频片段，请等待加载或手动填写大于 0 秒的时长";
     }
 
     return {

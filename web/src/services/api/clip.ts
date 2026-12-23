@@ -23,6 +23,8 @@ export interface ShopClipFlowerTextOverlay {
     fontSize?: number;
     fontColor?: string;
     boxColor?: string;
+    strokeWidth?: number;
+    strokeColor?: string;
     marginY?: number;
 }
 
@@ -35,6 +37,7 @@ export interface ShopClipRenderConfig {
     aiComplianceEnabled?: boolean;
     aiComplianceText?: string;
     bgmResourceId?: string;
+    clearBgm?: boolean;
 }
 
 export interface ShopClipProject {
@@ -109,6 +112,7 @@ export interface ShopClipResourceInput {
 export interface ShopClipProjectInput {
     title: string;
     bgmResourceId?: string;
+    clearBgm?: boolean;
     subtitlesJson?: string;
     configJson?: string;
     resources: ShopClipResourceInput[];

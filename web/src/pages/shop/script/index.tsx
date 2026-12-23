@@ -8,6 +8,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
+import { createShopClipProject } from "@/services/api/clip";
 import { getDouyinAnalysis, parseDouyinAnalysis } from "@/services/api/douyin";
 import { listVoiceProfiles } from "@/services/api/projects";
 import { applyRemoteCanvasOperations } from "@/services/api/user-data";
@@ -15,7 +16,6 @@ import { listVideoReplicationVoices } from "@/services/api/video-replication";
 import {
     calculateTotalDurationSec,
     createEmptyShot,
-    createShopClipDraft,
     createShopScriptProject,
     deleteShopScriptProject,
     getShopScriptCatalog,
@@ -358,7 +358,7 @@ export default function ShopScriptPage() {
         productInfo: currentProductInfo,
         directorMethod: directorMethod || undefined,
         selectedSkillIds,
-        characterId: selectedCharacterId || undefined,
+        characterId: selectedCharacterId || "",
         shots: reindexShots(shots),
         status: shots.length > 0 ? "generated" : "draft",
     });
@@ -413,7 +413,7 @@ export default function ShopScriptPage() {
                     productInfo: currentProductInfo,
                     directorMethod: directorMethod || undefined,
                     selectedSkillIds,
-                    characterId: selectedCharacterId || undefined,
+                    ...(selectedCharacterId ? { characterId: selectedCharacterId } : activeProject?.id ? { characterId: "", clearCharacter: true } : {}),
                     targetDurationSec,
                     aspectRatio,
                     language,
@@ -518,7 +518,7 @@ export default function ShopScriptPage() {
                     productInfo: currentProductInfo,
                     directorMethod: directorMethod || undefined,
                     selectedSkillIds,
-                    characterId: selectedCharacterId || undefined,
+                    ...(selectedCharacterId ? { characterId: selectedCharacterId } : activeProject?.id ? { characterId: "", clearCharacter: true } : {}),
                     shots: reindexShots(shots),
                     targetDurationSec,
                     aspectRatio,
@@ -728,7 +728,7 @@ export default function ShopScriptPage() {
                     bgmMood: shot.audio || "",
                 };
             });
-            const clip = await createShopClipDraft({
+            const detail = await createShopClipProject({
                 title: title.trim() || "电商带货成片草稿",
                 subtitlesJson: JSON.stringify(subtitles),
                 configJson: JSON.stringify({
@@ -737,14 +737,14 @@ export default function ShopScriptPage() {
                     directorMethod: directorMethod || "",
                     aspectRatio,
                 }),
-                totalDurationMs: cursorMs,
-                status: "draft",
+                resources: [],
             });
-            if (!clip?.id) {
+            const clipId = detail?.project?.id;
+            if (!clipId) {
                 throw new Error("未返回成片草稿 ID");
             }
             message.success("已创建抖音直发包装草稿");
-            navigate(`/shop/works?clipId=${encodeURIComponent(clip.id)}`);
+            navigate(`/shop/works?clipId=${encodeURIComponent(clipId)}`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "创建抖音直发包装草稿失败");
         } finally {

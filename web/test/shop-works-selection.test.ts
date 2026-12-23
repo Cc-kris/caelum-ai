@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { parseIncomingMarketingMedia } from "../src/lib/marketing-navigation";
 import { buildMarketingHandoffUrl, validateClipSelection, validateMarketingSelection, type ShopWorkSelectionCandidate } from "../src/pages/shop/works/selection-guard";
 
 function makeImage(index: number): ShopWorkSelectionCandidate {
@@ -34,7 +35,15 @@ describe("CE-047 shop works marketing handoff selection guard", () => {
         assert.equal(result.imageCount, 9);
         assert.equal(result.videoCount, 0);
         assert.equal(result.mediaResourceIds.length, 9);
-        assert.equal(buildMarketingHandoffUrl(result.mediaResourceIds), `/marketing?mediaResourceIds=${encodeURIComponent(result.mediaResourceIds.join(","))}`);
+        const url = buildMarketingHandoffUrl(result.mediaResourceIds, { kind: "image", source: "shop_works" });
+        const parsedUrl = new URL(url, "http://local");
+        assert.equal(parsedUrl.searchParams.has("mediaResourceIds"), false);
+        const incoming = parseIncomingMarketingMedia(parsedUrl.searchParams, null);
+        assert.ok(incoming);
+        assert.equal(incoming.kind, "image");
+        assert.deepEqual(incoming.resourceIds, result.mediaResourceIds);
+        assert.equal(incoming.source, "shop_works");
+        assert.equal(incoming.truncatedCount, 0);
     });
 
     it("blocks 10 images", () => {
@@ -51,6 +60,15 @@ describe("CE-047 shop works marketing handoff selection guard", () => {
         assert.equal(result.code, "ok");
         assert.equal(result.mediaKind, "video");
         assert.deepEqual(result.mediaResourceIds, ["res-vid-1"]);
+        const url = buildMarketingHandoffUrl(result.mediaResourceIds, { kind: "video", source: "shop_works" });
+        const parsedUrl = new URL(url, "http://local");
+        assert.equal(parsedUrl.searchParams.has("mediaResourceIds"), false);
+        const incoming = parseIncomingMarketingMedia(parsedUrl.searchParams, null);
+        assert.ok(incoming);
+        assert.equal(incoming.kind, "video");
+        assert.deepEqual(incoming.resourceIds, ["res-vid-1"]);
+        assert.equal(incoming.source, "shop_works");
+        assert.equal(incoming.truncatedCount, 0);
     });
 
     it("blocks 2 videos", () => {
@@ -79,9 +97,22 @@ describe("CE-047 shop works marketing handoff selection guard", () => {
         assert.deepEqual(result.mediaResourceIds, ["res-merged-1"]);
     });
 
-    it("validates clip studio import selection", () => {
+    it("validates clip studio import selection and preserves real or pending durationMs", () => {
         assert.equal(validateClipSelection([]).allowed, true);
-        assert.equal(validateClipSelection([makeVideo(1), makeVideo(2)]).allowed, true);
+        const withDuration = validateClipSelection([makeVideo(1), makeVideo(2)]);
+        assert.equal(withDuration.allowed, true);
+        assert.equal(withDuration.clips[0]?.durationMs, 12_000);
+        const missingDuration = validateClipSelection([
+            {
+                id: "vid-unknown",
+                sourceType: "video_replication",
+                workType: "replication",
+                resourceId: "res-vid-unknown",
+                title: "待探测时长视频",
+            },
+        ]);
+        assert.equal(missingDuration.allowed, true);
+        assert.equal(missingDuration.clips[0]?.durationMs, 0);
         assert.equal(validateClipSelection([makeImage(1)]).allowed, false);
         assert.equal(validateClipSelection(Array.from({ length: 11 }, (_, i) => makeVideo(i + 1))).allowed, false);
     });
