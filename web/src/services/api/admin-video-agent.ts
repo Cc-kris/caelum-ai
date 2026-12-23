@@ -55,7 +55,7 @@ export const VIDEO_AGENT_ENV_PROBES: readonly VideoAgentEnvProbeMeta[] = [
         key: "chromiumReady",
         id: "chromium",
         label: "Chromium",
-        envHint: "CANVAS_CHROMIUM_PATH / CHROME_BIN",
+        envHint: "CANVAS_CHROMIUM_PATH / CANVAS_VIDEO_PARSER_CHROMIUM / CHROME_BIN / CHROMIUM_PATH",
         role: "无头浏览器解析外链与动态视频页元信息",
         missingImpact: "缺失后抖音/小红书等动态外链解析不可用，用户需改为本地上传视频。",
     },

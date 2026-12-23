@@ -39,6 +39,10 @@ describe("admin video-agent API helpers and contract (GAP-F4)", () => {
             VIDEO_AGENT_ENV_PROBES.map((probe) => probe.id),
             ["ffmpeg", "chromium", "tesseract", "whisper", "sandbase", "webSearch"],
         );
+        const chromiumProbe = VIDEO_AGENT_ENV_PROBES.find((probe) => probe.id === "chromium");
+        for (const envVar of ["CANVAS_CHROMIUM_PATH", "CANVAS_VIDEO_PARSER_CHROMIUM", "CHROME_BIN", "CHROMIUM_PATH"]) {
+            assert.ok(chromiumProbe?.envHint.includes(envVar), `chromium probe envHint missing ${envVar}`);
+        }
         const whisperProbe = VIDEO_AGENT_ENV_PROBES.find((probe) => probe.id === "whisper");
         assert.ok(whisperProbe?.envHint.includes("CANVAS_WHISPER_BASE_URL"));
         for (const probe of VIDEO_AGENT_ENV_PROBES) {
@@ -210,6 +214,15 @@ describe("admin video-agent API helpers and contract (GAP-F4)", () => {
         assert.ok(overviewSrc.includes("overview?.last7Days"));
 
         const tasksSrc = readWebFile("src/pages/admin/video-agent/tasks-section.tsx");
+        assert.ok(tasksSrc.includes('useState<TasksViewTab>("run")'));
+        assert.equal(tasksSrc.includes("Math.max(runsTotal"), false);
+        assert.equal(tasksSrc.includes("页内上限"), false);
+        assert.equal(tasksSrc.includes('value: "all", label: `全部'), false);
+        assert.ok(tasksSrc.includes("kind: activeTaskKind"));
+        assert.ok(tasksSrc.includes("复刻运行 (${runsTotal})"));
+        assert.ok(tasksSrc.includes("参考分析 (${analysesTotal})"));
+        assert.ok(tasksSrc.includes("抖音成片 (${clipsTotal})"));
+        assert.ok(tasksSrc.includes('itemLabel="条"'));
         assert.ok(tasksSrc.includes("getAdminVideoAgentTask"));
         assert.ok(tasksSrc.includes("billingOrders"));
         assert.ok(tasksSrc.includes("resolveAdminBillingOrder"));

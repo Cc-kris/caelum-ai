@@ -19,7 +19,6 @@ import {
     type ShopClipAttemptSummary,
     type VideoAgentCancelReceipt,
     type VideoAgentTaskKind,
-    type VideoAgentTasksKindFilter,
     type VideoReplicationAnalysis,
     type VideoReplicationRun,
 } from "@/services/api/admin-video-agent";
@@ -27,12 +26,12 @@ import { listAdminBillingOrders, resolveAdminBillingOrder } from "@/services/api
 
 import { TASK_KIND_LABEL, VIDEO_AGENT_QUERY_KEYS, formatVideoAgentDateTime, formatVideoAgentJson, getBillingStatusMeta, getErrorMessage, getTaskStatusMeta } from "./shared";
 
-type TasksViewTab = VideoAgentTasksKindFilter | "billing";
+type TasksViewTab = VideoAgentTaskKind | "billing";
 type CancelTarget = { kind: VideoAgentTaskKind; id: string; userId: string; status: string };
 type DrawerTarget = { kind: VideoAgentTaskKind; id: string };
 type ResolveTarget = { orderId: string; reservedMicrocredits: number; action: "settle" | "refund" };
 
-interface UnifiedTaskRow {
+interface TaskTableRow {
     rowKey: string;
     kind: VideoAgentTaskKind;
     id: string;
@@ -61,7 +60,7 @@ const BILLING_STATUS_OPTIONS = [
     { value: "all", label: "全部订单" },
 ];
 
-function toUnifiedRun(row: VideoReplicationRun): UnifiedTaskRow {
+function toTaskRowFromRun(row: VideoReplicationRun): TaskTableRow {
     return {
         rowKey: `run:${row.id}`,
         kind: "run",
@@ -75,7 +74,7 @@ function toUnifiedRun(row: VideoReplicationRun): UnifiedTaskRow {
     };
 }
 
-function toUnifiedAnalysis(row: VideoReplicationAnalysis): UnifiedTaskRow {
+function toTaskRowFromAnalysis(row: VideoReplicationAnalysis): TaskTableRow {
     return {
         rowKey: `analysis:${row.id}`,
         kind: "analysis",
@@ -89,7 +88,7 @@ function toUnifiedAnalysis(row: VideoReplicationAnalysis): UnifiedTaskRow {
     };
 }
 
-function toUnifiedClip(row: ShopClipAttemptSummary): UnifiedTaskRow {
+function toTaskRowFromClip(row: ShopClipAttemptSummary): TaskTableRow {
     return {
         rowKey: `clip:${row.id}`,
         kind: "clip",
@@ -107,7 +106,7 @@ export function TasksSection() {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
 
-    const [activeTab, setActiveTab] = useState<TasksViewTab>("all");
+    const [activeTab, setActiveTab] = useState<TasksViewTab>("run");
     const [taskStatus, setTaskStatus] = useState("all");
     const [userIdInput, setUserIdInput] = useState("");
     const [taskUserId, setTaskUserId] = useState("");
@@ -155,14 +154,31 @@ export function TasksSection() {
         return () => window.clearTimeout(timer);
     }, [billingSearchInput]);
 
-    const taskKindParam: VideoAgentTasksKindFilter = activeTab === "billing" ? "all" : activeTab;
+    const activeTaskKind: VideoAgentTaskKind | null = activeTab === "billing" ? null : activeTab;
 
-    const tasksQuery = useQuery({
-        queryKey: [...VIDEO_AGENT_QUERY_KEYS.tasks, taskKindParam, taskStatus, taskUserId, taskKeyword, page, pageSize],
+    const countsQuery = useQuery({
+        queryKey: [...VIDEO_AGENT_QUERY_KEYS.tasks, "counts", taskStatus, taskUserId, taskKeyword],
         queryFn: ({ signal }) =>
             listAdminVideoAgentTasks(
                 {
-                    kind: taskKindParam,
+                    kind: "all",
+                    status: taskStatus,
+                    userId: taskUserId || undefined,
+                    keyword: taskKeyword || undefined,
+                    page: 1,
+                    pageSize: 1,
+                },
+                signal,
+            ),
+    });
+
+    const tasksQuery = useQuery({
+        queryKey: [...VIDEO_AGENT_QUERY_KEYS.tasks, "list", activeTaskKind, taskStatus, taskUserId, taskKeyword, page, pageSize],
+        queryFn: ({ signal }) => {
+            if (!activeTaskKind) throw new Error("missing task kind");
+            return listAdminVideoAgentTasks(
+                {
+                    kind: activeTaskKind,
                     status: taskStatus,
                     userId: taskUserId || undefined,
                     keyword: taskKeyword || undefined,
@@ -170,7 +186,9 @@ export function TasksSection() {
                     pageSize,
                 },
                 signal,
-            ),
+            );
+        },
+        enabled: activeTaskKind !== null,
     });
 
     const detailQuery = useQuery({
@@ -229,28 +247,28 @@ export function TasksSection() {
         },
     });
 
-    const runs = tasksQuery.data?.runs ?? [];
-    const analyses = tasksQuery.data?.analyses ?? [];
-    const clips = tasksQuery.data?.clips ?? [];
-    const runsTotal = tasksQuery.data?.runsTotal ?? 0;
-    const analysesTotal = tasksQuery.data?.analysesTotal ?? 0;
-    const clipsTotal = tasksQuery.data?.clipsTotal ?? 0;
+    const runsTotal = activeTaskKind === "run" && tasksQuery.data ? tasksQuery.data.runsTotal : (countsQuery.data?.runsTotal ?? 0);
+    const analysesTotal = activeTaskKind === "analysis" && tasksQuery.data ? tasksQuery.data.analysesTotal : (countsQuery.data?.analysesTotal ?? 0);
+    const clipsTotal = activeTaskKind === "clip" && tasksQuery.data ? tasksQuery.data.clipsTotal : (countsQuery.data?.clipsTotal ?? 0);
+    const runsTotalLoading = activeTaskKind === "run" ? tasksQuery.isLoading && !countsQuery.data : countsQuery.isLoading;
+    const analysesTotalLoading = activeTaskKind === "analysis" ? tasksQuery.isLoading && !countsQuery.data : countsQuery.isLoading;
+    const clipsTotalLoading = activeTaskKind === "clip" ? tasksQuery.isLoading && !countsQuery.data : countsQuery.isLoading;
 
-    const unifiedRows = useMemo<UnifiedTaskRow[]>(() => {
-        if (activeTab === "run") return runs.map(toUnifiedRun);
-        if (activeTab === "analysis") return analyses.map(toUnifiedAnalysis);
-        if (activeTab === "clip") return clips.map(toUnifiedClip);
-        const merged = [...runs.map(toUnifiedRun), ...analyses.map(toUnifiedAnalysis), ...clips.map(toUnifiedClip)];
-        return merged.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-    }, [activeTab, runs, analyses, clips]);
+    const taskRows = useMemo<TaskTableRow[]>(() => {
+        if (!tasksQuery.data) return [];
+        if (activeTaskKind === "run") return tasksQuery.data.runs.map(toTaskRowFromRun);
+        if (activeTaskKind === "analysis") return tasksQuery.data.analyses.map(toTaskRowFromAnalysis);
+        if (activeTaskKind === "clip") return tasksQuery.data.clips.map(toTaskRowFromClip);
+        return [];
+    }, [activeTaskKind, tasksQuery.data]);
 
-    const currentTaskTotal = activeTab === "run" ? runsTotal : activeTab === "analysis" ? analysesTotal : activeTab === "clip" ? clipsTotal : Math.max(runsTotal, analysesTotal, clipsTotal);
+    const currentTaskTotal = activeTaskKind === "run" ? runsTotal : activeTaskKind === "analysis" ? analysesTotal : activeTaskKind === "clip" ? clipsTotal : 0;
     const hasTaskFilters = taskStatus !== "all" || Boolean(taskUserId) || Boolean(taskKeyword);
 
     const orders = billingQuery.data?.orders ?? [];
     const ordersTotal = billingQuery.data?.total ?? 0;
 
-    const taskColumns: ColumnsType<UnifiedTaskRow> = [
+    const taskColumns: ColumnsType<TaskTableRow> = [
         {
             title: "类型",
             key: "kind",
@@ -421,9 +439,9 @@ export function TasksSection() {
     return (
         <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <AdminStatTile label="复刻运行" value={tasksQuery.isLoading ? "—" : runsTotal} detail="VideoReplicationRun" />
-                <AdminStatTile label="参考分析" value={tasksQuery.isLoading ? "—" : analysesTotal} detail="VideoReplicationAnalysis" />
-                <AdminStatTile label="抖音成片" value={tasksQuery.isLoading ? "—" : clipsTotal} detail="ShopClipAttempt" />
+                <AdminStatTile label="复刻运行" value={runsTotalLoading ? "—" : runsTotal} detail="VideoReplicationRun" />
+                <AdminStatTile label="参考分析" value={analysesTotalLoading ? "—" : analysesTotal} detail="VideoReplicationAnalysis" />
+                <AdminStatTile label="抖音成片" value={clipsTotalLoading ? "—" : clipsTotal} detail="ShopClipAttempt" />
                 <AdminStatTile
                     label="待核对账单"
                     value={billingQuery.isLoading ? "—" : ordersTotal}
@@ -439,7 +457,6 @@ export function TasksSection() {
                     setPage(1);
                 }}
                 options={[
-                    { value: "all", label: `全部 (${runsTotal + analysesTotal + clipsTotal})` },
                     { value: "run", label: `复刻运行 (${runsTotal})` },
                     { value: "analysis", label: `参考分析 (${analysesTotal})` },
                     { value: "clip", label: `抖音成片 (${clipsTotal})` },
@@ -454,7 +471,7 @@ export function TasksSection() {
                             {getErrorMessage(tasksQuery.error, "请刷新重试。")}
                         </Callout>
                     ) : null}
-                    <AdminDataTable<UnifiedTaskRow>
+                    <AdminDataTable<TaskTableRow>
                         toolbar={
                             <div className="flex flex-wrap items-center gap-2">
                                 <AdminSelect<string>
@@ -487,11 +504,11 @@ export function TasksSection() {
                             setTaskKeyword("");
                             setPage(1);
                         }}
-                        trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">{activeTab === "all" ? `复刻 ${runsTotal} · 分析 ${analysesTotal} · 成片 ${clipsTotal}` : `共 ${currentTaskTotal} 条任务`}</span>}
+                        trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">共 {currentTaskTotal} 条任务</span>}
                         table={{
                             rowKey: "rowKey",
                             columns: taskColumns,
-                            dataSource: unifiedRows,
+                            dataSource: taskRows,
                             loading: tasksQuery.isLoading || tasksQuery.isFetching,
                             pagination: false,
                             size: "middle",
@@ -504,7 +521,7 @@ export function TasksSection() {
                                     current={page}
                                     pageSize={pageSize}
                                     total={currentTaskTotal}
-                                    itemLabel={activeTab === "all" ? "页内上限" : "条"}
+                                    itemLabel="条"
                                     onChange={(nextPage, nextSize) => {
                                         setPage(nextSize !== pageSize ? 1 : nextPage);
                                         setPageSize(nextSize);
