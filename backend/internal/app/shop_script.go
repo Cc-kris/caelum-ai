@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"log"
 	"math"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -25,8 +28,11 @@ var shopScriptSkillFiles embed.FS
 
 const (
 	// CommerceVideoKnowledgeOverridesKey stores admin enable/disable/content overrides
-	// for commerce script skills and director methods in system_settings.
+	// for the video replication agent in system_settings.
 	CommerceVideoKnowledgeOverridesKey = "commerce_video_knowledge_overrides"
+	// CommerceShopScriptKnowledgeOverridesKey stores admin enable/disable/content overrides
+	// for commerce script skills and director methods in system_settings.
+	CommerceShopScriptKnowledgeOverridesKey = "commerce_shop_script_knowledge_overrides"
 
 	ShopScriptModeGenerate   = "generate"
 	ShopScriptModePolishShot = "polish_shot"
@@ -204,8 +210,9 @@ type ShopScriptGenerateRequest struct {
 	ProductInfoJSON   string                `json:"productInfoJson,omitempty"`
 	DirectorMethod    string                `json:"directorMethod,omitempty"`
 	Format            string                `json:"format,omitempty"`
-	SelectedSkillIDs  []string              `json:"selectedSkillIds,omitempty"`
-	CharacterID       string                `json:"characterId,omitempty"`
+	SelectedSkillIDs  *[]string             `json:"selectedSkillIds,omitempty"`
+	CharacterID       *string               `json:"characterId,omitempty"`
+	ClearCharacter    bool                  `json:"clearCharacter,omitempty"`
 	Shots             []ShopScriptShot      `json:"shots,omitempty"`
 	TargetDurationSec int                   `json:"targetDurationSec,omitempty"`
 	AspectRatio       string                `json:"aspectRatio,omitempty"`
@@ -384,12 +391,26 @@ func (s *Service) loadShopScriptKnowledgeOverrides() ShopScriptKnowledgeOverride
 	if s == nil || s.repo == nil {
 		return overrides
 	}
-	setting, err := s.repo.SystemSettingOptional(CommerceVideoKnowledgeOverridesKey)
-	if err != nil || setting == nil || strings.TrimSpace(setting.ValueJSON) == "" {
+
+	setting, err := s.repo.SystemSettingOptional(CommerceShopScriptKnowledgeOverridesKey)
+	if err != nil {
+		log.Printf("shop script knowledge overrides read failed: key=%s error=%v", CommerceShopScriptKnowledgeOverridesKey, err)
+		return overrides
+	}
+	if setting == nil || strings.TrimSpace(setting.ValueJSON) == "" {
+		// Read the old shared key only as a compatibility fallback. A malformed
+		// value must never be copied or used to overwrite another configuration.
+		setting, err = s.repo.SystemSettingOptional(CommerceVideoKnowledgeOverridesKey)
+		if err != nil {
+			log.Printf("shop script knowledge overrides compatibility read failed: key=%s error=%v", CommerceVideoKnowledgeOverridesKey, err)
+			return overrides
+		}
+	}
+	if setting == nil || strings.TrimSpace(setting.ValueJSON) == "" {
 		return overrides
 	}
 	if err := json.Unmarshal([]byte(setting.ValueJSON), &overrides); err != nil {
-		// Ignore malformed optional override JSON rather than breaking the catalog.
+		log.Printf("shop script knowledge overrides JSON malformed: key=%s error=%v", setting.Key, err)
 		return ShopScriptKnowledgeOverrides{}
 	}
 	return overrides
@@ -427,7 +448,7 @@ func shopScriptItemDisabled(id, label, prefix string, disabledList []string, map
 
 // GetShopScriptCatalog returns the enabled commerce script skills (33 built-in
 // studio skills) and 16 director methods after applying admin overrides from
-// system_settings["commerce_video_knowledge_overrides"].
+// system_settings["commerce_shop_script_knowledge_overrides"].
 func (s *Service) GetShopScriptCatalog() (*ShopScriptCatalog, error) {
 	rawSkills, err := loadBuiltinShopScriptSkills()
 	if err != nil {
@@ -973,36 +994,44 @@ func calculateShopScriptDurationFromJSON(raw string) int {
 }
 
 type shopScriptResolvedGeneration struct {
-	mode            string
-	scene           string
-	project         *model.ShopScriptProject
-	existingShots   []ShopScriptShot
-	shotIndex       *int
-	title           string
-	productInfo     ShopScriptProductInfo
-	productInfoJSON string
-	selectedSkills  []string
-	ignoredSkills   []string
-	skillBlocks     []ShopScriptSkill
-	directorMethod  *ShopScriptDirectorMethod
-	formatID        string
-	characterID     string
-	characterSnap   *ShopScriptCharacterSnapshot
-	characterJSON   string
-	targetDuration  int
-	aspectRatio     string
-	language        string
-	maxOutputTokens int
-	systemPrompt    string
-	userPrompt      string
-	channelID       string
-	channelModelID  string
-	logicalModelID  string
-	logicalModelRev string
-	routeID         string
-	modelKey        string
-	provider        providerConfig
-	thinkingLevel   string
+	mode             string
+	scene            string
+	project          *model.ShopScriptProject
+	existingShots    []ShopScriptShot
+	shotIndex        *int
+	title            string
+	productInfo      ShopScriptProductInfo
+	productInfoJSON  string
+	selectedSkills   []string
+	ignoredSkills    []string
+	skillBlocks      []ShopScriptSkill
+	directorMethod   *ShopScriptDirectorMethod
+	formatID         string
+	characterID      string
+	characterSnap    *ShopScriptCharacterSnapshot
+	characterJSON    string
+	characterCleared bool
+	targetDuration   int
+	aspectRatio      string
+	language         string
+	maxOutputTokens  int
+	systemPrompt     string
+	userPrompt       string
+	channelID        string
+	channelModelID   string
+	logicalModelID   string
+	logicalModelRev  string
+	routeID          string
+	modelKey         string
+	provider         providerConfig
+	thinkingLevel    string
+}
+
+func characterIDFromShopScriptRequest(req ShopScriptGenerateRequest) string {
+	if req.ClearCharacter || req.CharacterID == nil {
+		return ""
+	}
+	return strings.TrimSpace(*req.CharacterID)
 }
 
 func (s *Service) prepareShopScriptGeneration(userID string, req ShopScriptGenerateRequest) (*shopScriptResolvedGeneration, error) {
@@ -1058,16 +1087,24 @@ func (s *Service) prepareShopScriptGeneration(userID string, req ShopScriptGener
 		if plan.productInfoJSON == "" && existing.ProductInfoJSON != "" {
 			plan.productInfoJSON = existing.ProductInfoJSON
 		}
-		if len(req.SelectedSkillIDs) == 0 && existing.SelectedSkillsJSON != "" {
-			_ = json.Unmarshal([]byte(existing.SelectedSkillsJSON), &req.SelectedSkillIDs)
+		if req.SelectedSkillIDs == nil && existing.SelectedSkillsJSON != "" {
+			var selectedSkillIDs []string
+			if json.Unmarshal([]byte(existing.SelectedSkillsJSON), &selectedSkillIDs) == nil {
+				req.SelectedSkillIDs = &selectedSkillIDs
+			}
 		}
 		if strings.TrimSpace(req.DirectorMethod) == "" {
 			req.DirectorMethod = existing.DirectorMethod
 		}
-		if strings.TrimSpace(req.CharacterID) == "" && existing.CharacterID != "" {
-			req.CharacterID = existing.CharacterID
+		if req.ClearCharacter || (req.CharacterID != nil && strings.TrimSpace(*req.CharacterID) == "") {
+			plan.characterCleared = true
+			emptyCharacterID := ""
+			req.CharacterID = &emptyCharacterID
+		} else if req.CharacterID == nil && existing.CharacterID != "" {
+			characterID := existing.CharacterID
+			req.CharacterID = &characterID
 		}
-		if existing.CharacterSnapshotJSON != "" {
+		if !plan.characterCleared && existing.CharacterSnapshotJSON != "" {
 			var snap ShopScriptCharacterSnapshot
 			if json.Unmarshal([]byte(existing.CharacterSnapshotJSON), &snap) == nil {
 				plan.characterSnap = &snap
@@ -1109,7 +1146,11 @@ func (s *Service) prepareShopScriptGeneration(userID string, req ShopScriptGener
 	}
 
 	// Validate / filter skill IDs safely (unknown or disabled IDs are ignored, never panic).
-	usedSkills, ignoredSkills := filterShopScriptSkillIDs(req.SelectedSkillIDs, catalog.Skills)
+	requestedSkillIDs := []string(nil)
+	if req.SelectedSkillIDs != nil {
+		requestedSkillIDs = *req.SelectedSkillIDs
+	}
+	usedSkills, ignoredSkills := filterShopScriptSkillIDs(requestedSkillIDs, catalog.Skills)
 	plan.selectedSkills = usedSkills
 	plan.ignoredSkills = ignoredSkills
 	skillByID := make(map[string]ShopScriptSkill, len(catalog.Skills))
@@ -1125,8 +1166,15 @@ func (s *Service) prepareShopScriptGeneration(userID string, req ShopScriptGener
 	// Resolve director method safely (disabled or unknown ignored cleanly).
 	plan.directorMethod = resolveShopScriptDirectorMethod(req.DirectorMethod, plan.formatID, catalog.DirectorMethods)
 
-	// Resolve character snapshot if characterId is provided.
-	if charID := strings.TrimSpace(req.CharacterID); charID != "" {
+	// Resolve character snapshot if characterId is provided. An explicit empty
+	// characterId or clearCharacter keeps the project detached from its old role.
+	if req.ClearCharacter {
+		plan.characterCleared = true
+	}
+	if req.CharacterID != nil && strings.TrimSpace(*req.CharacterID) == "" {
+		plan.characterCleared = true
+	}
+	if charID := characterIDFromShopScriptRequest(req); charID != "" {
 		ch, err := s.repo.ShopScriptCharacterForUser(userID, charID)
 		if err != nil {
 			if repository.ShopScriptErrNotFound(err) {
@@ -1198,14 +1246,25 @@ func (s *Service) resolveShopScriptModel(userID string, req ShopScriptGenerateRe
 	var channelID, modelKey string
 
 	if logicalModelID == "" && channelModelID == "" {
-		// Fall back to the administrator's configured ecommerce planning text model.
-		if setting, err := s.EcommerceAgentSetting(); err == nil {
-			ref := setting.planningRef()
-			logicalModelID = ref.LogicalModelID
-			channelModelID = ref.ChannelModelID
-			channelID = ref.ChannelID
-			modelKey = ref.ModelKey
-			plan.thinkingLevel = setting.ThinkingLevel
+		// The video Agent may provide a dedicated script model. Use it only when
+		// the current user can actually route text through that logical model.
+		if configuredID := s.shopScriptVideoAgentLogicalModelID(); configuredID != "" {
+			if _, routeErr := s.ResolveLogicalModel(access, configuredID, ModelRequestIntent{Capability: "text"}); routeErr == nil {
+				logicalModelID = configuredID
+			} else {
+				log.Printf("shop script video Agent script model unavailable: logical_model_id=%s error=%v", configuredID, routeErr)
+			}
+		}
+		if logicalModelID == "" {
+			// Fall back to the administrator's configured ecommerce planning text model.
+			if setting, err := s.EcommerceAgentSetting(); err == nil {
+				ref := setting.planningRef()
+				logicalModelID = ref.LogicalModelID
+				channelModelID = ref.ChannelModelID
+				channelID = ref.ChannelID
+				modelKey = ref.ModelKey
+				plan.thinkingLevel = setting.ThinkingLevel
+			}
 		}
 	}
 
@@ -1247,6 +1306,24 @@ func (s *Service) resolveShopScriptModel(userID string, req ShopScriptGenerateRe
 	plan.modelKey = modelKey
 	plan.provider = resolved
 	return nil
+}
+
+func (s *Service) shopScriptVideoAgentLogicalModelID() string {
+	if s == nil || s.repo == nil {
+		return ""
+	}
+	setting, err := s.repo.SystemSettingOptional(commerceVideoAgentSettingsKey)
+	if err != nil || setting == nil || strings.TrimSpace(setting.ValueJSON) == "" {
+		return ""
+	}
+	var cfg struct {
+		ScriptLogicalModelID string `json:"scriptLogicalModelId"`
+	}
+	if err := json.Unmarshal([]byte(setting.ValueJSON), &cfg); err != nil {
+		log.Printf("shop script video Agent settings JSON malformed: key=%s error=%v", commerceVideoAgentSettingsKey, err)
+		return ""
+	}
+	return strings.TrimSpace(cfg.ScriptLogicalModelID)
 }
 
 func buildShopScriptPrompts(plan *shopScriptResolvedGeneration, instruction string) (systemPrompt, userPrompt string) {
@@ -1366,6 +1443,22 @@ func (s *Service) StreamShopScript(
 	onDelta func(chunk string),
 ) (*ShopScriptGenerateResult, error) {
 	return s.executeShopScriptGeneration(ctx, userID, req, true, onStart, onDelta)
+}
+
+func shopScriptBillingFailureUncertain(err error) bool {
+	var upstream providerHTTPError
+	if errors.As(err, &upstream) {
+		switch upstream.StatusCode {
+		case 524, http.StatusGatewayTimeout:
+			return true
+		default:
+			// An explicit HTTP response is a known upstream failure. Its body may
+			// contain words such as "timeout" without making the billing state
+			// uncertain.
+			return false
+		}
+	}
+	return billingFailureUncertain(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func (s *Service) executeShopScriptGeneration(
@@ -1508,7 +1601,11 @@ func (s *Service) executeShopScriptGeneration(
 	rawResult, runErr := runTextTask(callCtx, input)
 	if runErr != nil {
 		if billingOrder != nil {
-			_ = s.repo.RefundBillingOrder(billingOrder.ID, runErr.Error())
+			if shopScriptBillingFailureUncertain(runErr) {
+				_ = s.repo.MarkBillingUncertain(billingOrder.ID, runErr.Error())
+			} else {
+				_ = s.repo.RefundBillingOrder(billingOrder.ID, runErr.Error())
+			}
 		}
 		return nil, runErr
 	}
@@ -1551,7 +1648,81 @@ func (s *Service) executeShopScriptGeneration(
 		finalShots = normalizeShopScriptShots(shots)
 	}
 
-	// Settle billing order from recorded ApiCallLog usage (and refund difference).
+	// Persist the generated project before settling billing. A successful upstream
+	// call with a failed project write must refund the reservation completely.
+	refundPersistenceFailure := func(cause error) error {
+		if billingOrder == nil {
+			return cause
+		}
+		if refundErr := s.repo.RefundBillingOrder(billingOrder.ID, "剧本结果保存失败："+cause.Error()); refundErr != nil {
+			return errors.Join(cause, fmt.Errorf("剧本结果保存失败后的退款失败：%w", refundErr))
+		}
+		return cause
+	}
+	totalDuration := calculateShopScriptDurationSec(finalShots)
+	shotsBytes, err := json.Marshal(finalShots)
+	if err != nil {
+		return nil, refundPersistenceFailure(err)
+	}
+	skillsBytes, err := json.Marshal(plan.selectedSkills)
+	if err != nil {
+		return nil, refundPersistenceFailure(err)
+	}
+	directorID := ""
+	if plan.directorMethod != nil {
+		directorID = plan.directorMethod.ID
+	}
+
+	characterID := plan.characterID
+	characterSnapshotJSON := plan.characterJSON
+	if plan.project != nil && !plan.characterCleared {
+		characterID = firstNonEmpty(characterID, plan.project.CharacterID)
+		characterSnapshotJSON = firstNonEmpty(characterSnapshotJSON, plan.project.CharacterSnapshotJSON)
+	}
+	now := time.Now()
+	var project *model.ShopScriptProject
+	if plan.project != nil {
+		project = &model.ShopScriptProject{
+			ID:                    plan.project.ID,
+			UserID:                userID,
+			Title:                 finalTitle,
+			ProductInfoJSON:       plan.productInfoJSON,
+			DirectorMethod:        firstNonEmpty(directorID, plan.project.DirectorMethod),
+			SelectedSkillsJSON:    string(skillsBytes),
+			CharacterID:           characterID,
+			CharacterSnapshotJSON: characterSnapshotJSON,
+			ShotsJSON:             string(shotsBytes),
+			TotalDurationSec:      totalDuration,
+			Status:                ShopScriptStatusGenerated,
+			CreatedAt:             plan.project.CreatedAt,
+			UpdatedAt:             now,
+		}
+		if err := s.repo.UpdateShopScriptProject(project); err != nil {
+			return nil, refundPersistenceFailure(err)
+		}
+	} else {
+		project = &model.ShopScriptProject{
+			ID:                    newID(),
+			UserID:                userID,
+			Title:                 finalTitle,
+			ProductInfoJSON:       plan.productInfoJSON,
+			DirectorMethod:        directorID,
+			SelectedSkillsJSON:    string(skillsBytes),
+			CharacterID:           characterID,
+			CharacterSnapshotJSON: characterSnapshotJSON,
+			ShotsJSON:             string(shotsBytes),
+			TotalDurationSec:      totalDuration,
+			Status:                ShopScriptStatusGenerated,
+			CreatedAt:             now,
+			UpdatedAt:             now,
+		}
+		if err := s.repo.CreateShopScriptProject(project); err != nil {
+			return nil, refundPersistenceFailure(err)
+		}
+	}
+
+	// Settle billing order from recorded ApiCallLog usage only after the project
+	// is durable. A settlement failure leaves the saved result for reconciliation.
 	var usage ShopScriptTokenUsage
 	if billingOrder != nil {
 		if err := s.repo.SettleBillingOrder(billingOrder.ID, ""); err != nil {
@@ -1572,63 +1743,6 @@ func (s *Service) executeShopScriptGeneration(
 				RefundMicrocredit:  settled.RefundedAmountMicrocredits,
 				ReservedMicrocred:  settled.ReservedAmountMicrocredits,
 			}
-		}
-	}
-
-	// Persist project with recomputed total_duration_sec.
-	totalDuration := calculateShopScriptDurationSec(finalShots)
-	shotsBytes, err := json.Marshal(finalShots)
-	if err != nil {
-		return nil, err
-	}
-	skillsBytes, err := json.Marshal(plan.selectedSkills)
-	if err != nil {
-		return nil, err
-	}
-	directorID := ""
-	if plan.directorMethod != nil {
-		directorID = plan.directorMethod.ID
-	}
-
-	now := time.Now()
-	var project *model.ShopScriptProject
-	if plan.project != nil {
-		project = &model.ShopScriptProject{
-			ID:                    plan.project.ID,
-			UserID:                userID,
-			Title:                 finalTitle,
-			ProductInfoJSON:       plan.productInfoJSON,
-			DirectorMethod:        firstNonEmpty(directorID, plan.project.DirectorMethod),
-			SelectedSkillsJSON:    string(skillsBytes),
-			CharacterID:           firstNonEmpty(plan.characterID, plan.project.CharacterID),
-			CharacterSnapshotJSON: firstNonEmpty(plan.characterJSON, plan.project.CharacterSnapshotJSON),
-			ShotsJSON:             string(shotsBytes),
-			TotalDurationSec:      totalDuration,
-			Status:                ShopScriptStatusGenerated,
-			CreatedAt:             plan.project.CreatedAt,
-			UpdatedAt:             now,
-		}
-		if err := s.repo.UpdateShopScriptProject(project); err != nil {
-			return nil, err
-		}
-	} else {
-		project = &model.ShopScriptProject{
-			ID:                    newID(),
-			UserID:                userID,
-			Title:                 finalTitle,
-			ProductInfoJSON:       plan.productInfoJSON,
-			DirectorMethod:        directorID,
-			SelectedSkillsJSON:    string(skillsBytes),
-			CharacterID:           plan.characterID,
-			CharacterSnapshotJSON: plan.characterJSON,
-			ShotsJSON:             string(shotsBytes),
-			TotalDurationSec:      totalDuration,
-			Status:                ShopScriptStatusGenerated,
-			CreatedAt:             now,
-			UpdatedAt:             now,
-		}
-		if err := s.repo.CreateShopScriptProject(project); err != nil {
-			return nil, err
 		}
 	}
 

@@ -190,6 +190,8 @@ func RegisterShopScriptRoutes(api *gin.RouterGroup, svc *service.Service) {
 	})
 
 	// Synchronous JSON script generation / single-shot polish.
+	// The service DTO preserves omitted fields separately from explicit [] / ""
+	// so callers can clear inherited skills and character snapshots.
 	write.POST("/generate", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

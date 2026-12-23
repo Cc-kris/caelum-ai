@@ -11,11 +11,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
 )
+
+func shopScriptStringPtr(value string) *string { return &value }
+
+func shopScriptSkillIDsPtr(ids ...string) *[]string { return &ids }
 
 func setupShopScriptTestService(t *testing.T) (*Service, *gorm.DB) {
 	t.Helper()
@@ -50,7 +55,7 @@ func setupShopScriptTestService(t *testing.T) (*Service, *gorm.DB) {
 }
 
 func TestShopScriptCatalogLoads33SkillsAnd16Methods(t *testing.T) {
-	s, _ := setupShopScriptTestService(t)
+	s, db := setupShopScriptTestService(t)
 
 	// Default catalog: 33 skills + 16 director methods, all enabled.
 	cat, err := s.GetShopScriptCatalog()
@@ -131,7 +136,43 @@ func TestShopScriptCatalogLoads33SkillsAnd16Methods(t *testing.T) {
 		}
 	}
 
-	// Malformed override JSON must not crash catalog loading.
+	// The dedicated shop-script key takes precedence over the legacy shared key.
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       CommerceShopScriptKnowledgeOverridesKey,
+		ValueJSON: `{"disabledSkills":["hook-lab"]}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	priority, err := s.GetShopScriptCatalog()
+	if err != nil {
+		t.Fatalf("priority GetShopScriptCatalog() error = %v", err)
+	}
+	if len(priority.Skills) != 32 || priority.TotalSkills != 33 || len(priority.DirectorMethods) != 16 {
+		t.Fatalf("dedicated key did not take precedence: skills=%d total=%d methods=%d", len(priority.Skills), priority.TotalSkills, len(priority.DirectorMethods))
+	}
+	for _, skill := range priority.Skills {
+		if skill.ID == "hook-lab" {
+			t.Fatal("dedicated shop-script override should disable hook-lab")
+		}
+	}
+
+	// Malformed override JSON must not crash catalog loading and is logged.
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       CommerceShopScriptKnowledgeOverridesKey,
+		ValueJSON: "{not-valid-json",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	malformedDedicated, err := s.GetShopScriptCatalog()
+	if err != nil {
+		t.Fatalf("malformed dedicated override GetShopScriptCatalog() error = %v", err)
+	}
+	if len(malformedDedicated.Skills) != 33 || len(malformedDedicated.DirectorMethods) != 16 {
+		t.Fatalf("expected full catalog fallback on malformed dedicated JSON, got skills=%d methods=%d", len(malformedDedicated.Skills), len(malformedDedicated.DirectorMethods))
+	}
+	if err := db.Where("key = ?", CommerceShopScriptKnowledgeOverridesKey).Delete(&model.SystemSetting{}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
 		Key:       CommerceVideoKnowledgeOverridesKey,
 		ValueJSON: "{not-valid-json",
@@ -144,6 +185,132 @@ func TestShopScriptCatalogLoads33SkillsAnd16Methods(t *testing.T) {
 	}
 	if len(fallback.Skills) != 33 || len(fallback.DirectorMethods) != 16 {
 		t.Fatalf("expected full catalog fallback on malformed JSON, got skills=%d methods=%d", len(fallback.Skills), len(fallback.DirectorMethods))
+	}
+}
+
+func TestShopScriptCatalogReadsLegacyKnowledgeOverrideKey(t *testing.T) {
+	s, _ := setupShopScriptTestService(t)
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       CommerceVideoKnowledgeOverridesKey,
+		ValueJSON: `{"disabledSkills":["hook-lab"]}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	catalog, err := s.GetShopScriptCatalog()
+	if err != nil {
+		t.Fatalf("GetShopScriptCatalog() with legacy key error = %v", err)
+	}
+	if len(catalog.Skills) != 32 || catalog.TotalSkills != 33 {
+		t.Fatalf("legacy override was not applied: skills=%d total=%d", len(catalog.Skills), catalog.TotalSkills)
+	}
+	for _, skill := range catalog.Skills {
+		if skill.ID == "hook-lab" {
+			t.Fatal("legacy override should disable hook-lab")
+		}
+	}
+}
+
+func TestShopScriptBillingFailureUncertainClassificationMatrix(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "gateway timeout 504", err: providerHTTPError{StatusCode: http.StatusGatewayTimeout}, want: true},
+		{name: "timeout 524", err: providerHTTPError{StatusCode: 524}, want: true},
+		{name: "bad gateway 502", err: providerHTTPError{StatusCode: http.StatusBadGateway}, want: false},
+		{name: "service unavailable 503", err: providerHTTPError{StatusCode: http.StatusServiceUnavailable}, want: false},
+		{name: "bad request 400", err: providerHTTPError{StatusCode: http.StatusBadRequest}, want: false},
+		{name: "rate limited 429", err: providerHTTPError{StatusCode: http.StatusTooManyRequests}, want: false},
+		{name: "EOF", err: io.EOF, want: true},
+		{name: "deadline exceeded", err: context.DeadlineExceeded, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := shopScriptBillingFailureUncertain(tt.err); got != tt.want {
+				t.Fatalf("shopScriptBillingFailureUncertain(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestShopScriptUsesVideoAgentScriptLogicalModel(t *testing.T) {
+	s, db := setupShopScriptTestService(t)
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Updates(map[string]any{
+		"base_url":   "http://127.0.0.1:1",
+		"api_format": "openai",
+		"enabled":    true,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Create(&model.ChannelModel{
+		ID:                   "cm-video-script",
+		ChannelID:            "channel",
+		ModelKey:             "gpt-video-script",
+		Capability:           "text",
+		Protocol:             model.ChannelInterfaceType("chat-completion"),
+		CapabilityConfigJSON: mustEncodeModelCapabilityConfig(t, DefaultModelCapabilityConfigForModel("chat-completion", "gpt-video-script")),
+		Enabled:              true,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       commerceVideoAgentSettingsKey,
+		ValueJSON: `{"scriptLogicalModelId":"logical-video-script"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	textSpec := CapabilitySpec{Capability: "text"}
+	s.routeCatalogTTL = time.Hour
+	s.routeCatalog = &routeCatalogSnapshot{
+		LoadedAt:       time.Now(),
+		CatalogVersion: s.currentRouteCatalogVersion(),
+		Models: map[string]cachedLogicalModel{
+			"logical-video-script": {
+				Model:       model.LogicalModel{ID: "logical-video-script", Capability: "text", Enabled: true, PricePolicy: "unified"},
+				Revision:    model.LogicalModelRevision{ID: "revision-video-script", LogicalModelID: "logical-video-script", Version: 1},
+				ProductSpec: textSpec,
+				Routes: []cachedLogicalRoute{{
+					Route:          model.LogicalModelRoute{ID: "route-video-script", Enabled: true, Weight: 1},
+					CapabilitySpec: textSpec,
+					ChannelModel:   model.ChannelModel{ID: "cm-video-script", ChannelID: "channel", ModelKey: "gpt-video-script", Capability: "text", Enabled: true},
+				}},
+			},
+		},
+	}
+
+	plan := &shopScriptResolvedGeneration{}
+	if err := s.resolveShopScriptModel("user", ShopScriptGenerateRequest{}, plan); err != nil {
+		t.Fatalf("resolveShopScriptModel() error = %v", err)
+	}
+	if plan.logicalModelID != "logical-video-script" || plan.channelModelID != "cm-video-script" {
+		t.Fatalf("video Agent script model was not selected: logical=%q channel=%q", plan.logicalModelID, plan.channelModelID)
+	}
+
+	// An unavailable video Agent logical model safely falls back to the
+	// administrator's ecommerce planning model.
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       commerceVideoAgentSettingsKey,
+		ValueJSON: `{"scriptLogicalModelId":"logical-unavailable"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{
+		Key:       ecommerceAgentSettingKey,
+		ValueJSON: `{"logicalModelId":"","channelModelId":"cm-video-script","channelId":"channel","modelKey":"gpt-video-script"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fallbackPlan := &shopScriptResolvedGeneration{}
+	if err := s.resolveShopScriptModel("user", ShopScriptGenerateRequest{}, fallbackPlan); err != nil {
+		t.Fatalf("resolveShopScriptModel() with unavailable video model error = %v", err)
+	}
+	if fallbackPlan.channelModelID != "cm-video-script" || fallbackPlan.modelKey != "gpt-video-script" {
+		t.Fatalf("expected ecommerce planning model fallback, got channel=%q model=%q logical=%q", fallbackPlan.channelModelID, fallbackPlan.modelKey, fallbackPlan.logicalModelID)
 	}
 }
 
@@ -292,7 +459,7 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 		mu             sync.Mutex
 		lastBody       string
 		responseStatus = http.StatusOK
-		responseMode   = "json" // json | sse | bad_json
+		responseMode   = "json" // json | sse | bad_json | connection_reset
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -303,6 +470,16 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 		mode := responseMode
 		mu.Unlock()
 
+		if mode == "connection_reset" {
+			hijacker, ok := w.(http.Hijacker)
+			if ok {
+				conn, _, hijackErr := hijacker.Hijack()
+				if hijackErr == nil {
+					_ = conn.Close()
+				}
+			}
+			return
+		}
 		if status != http.StatusOK {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
@@ -446,8 +623,8 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 		Title:             "咖啡机脚本",
 		DirectorMethod:    "creator-talking",
 		Format:            "talking-sell",
-		SelectedSkillIDs:  []string{"hook-lab", "ab", "missing-skill"},
-		CharacterID:       ch.ID,
+		SelectedSkillIDs:  shopScriptSkillIDsPtr("hook-lab", "ab", "missing-skill"),
+		CharacterID:       shopScriptStringPtr(ch.ID),
 		ChannelModelID:    "cm-text-script",
 		TargetDurationSec: 30,
 		MaxOutputTokens:   2048,
@@ -492,6 +669,30 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 	}
 	if acctAfterGen.ReservedMicrocredits != 0 || acctAfterGen.AvailableMicrocredits != initialBalance-order.ActualAmountMicrocredits {
 		t.Fatalf("account after settle = avail:%d reserved:%d, want avail:%d reserved:0", acctAfterGen.AvailableMicrocredits, acctAfterGen.ReservedMicrocredits, initialBalance-order.ActualAmountMicrocredits)
+	}
+
+	// Subtest B2: full generate mode honors explicit empty skill and character
+	// selections when updating an existing project.
+	emptySkillsForGenerate := []string{}
+	emptyCharacterForGenerate := ""
+	clearedGenerate, err := s.GenerateShopScript(context.Background(), "user", ShopScriptGenerateRequest{
+		ProjectID:        genRes.Project.ID,
+		Mode:             ShopScriptModeGenerate,
+		SelectedSkillIDs: &emptySkillsForGenerate,
+		CharacterID:      &emptyCharacterForGenerate,
+		ClearCharacter:   true,
+		ChannelModelID:   "cm-text-script",
+		MaxOutputTokens:  1024,
+	})
+	if err != nil {
+		t.Fatalf("GenerateShopScript() explicit clear error = %v", err)
+	}
+	if clearedGenerate.Project.CharacterID != "" || clearedGenerate.Project.CharacterSnapshotJSON != "" {
+		t.Fatalf("generate mode did not clear character snapshot: %+v", clearedGenerate.Project)
+	}
+	var generateClearedSkills []string
+	if err := json.Unmarshal([]byte(clearedGenerate.Project.SelectedSkillsJSON), &generateClearedSkills); err != nil || len(generateClearedSkills) != 0 {
+		t.Fatalf("generate mode did not clear skill snapshot: json=%q skills=%v err=%v", clearedGenerate.Project.SelectedSkillsJSON, generateClearedSkills, err)
 	}
 
 	// Subtest C: SSE Stream single-shot polish (passes ONLY target shot + adjacent context).
@@ -552,7 +753,120 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 		t.Fatalf("unexpected polish billing order: %+v err=%v", polishOrder, err)
 	}
 
-	// Subtest D: Upstream HTTP 500 -> full refund!
+	// Subtest D: explicit empty skill and character selections clear the old snapshots.
+	emptySkills := []string{}
+	emptyCharacter := ""
+	clearRes, err := s.StreamShopScript(
+		context.Background(),
+		"user",
+		ShopScriptGenerateRequest{
+			ProjectID:        genRes.Project.ID,
+			Mode:             ShopScriptModePolishShot,
+			ShotIndex:        &shotIdx,
+			SelectedSkillIDs: &emptySkills,
+			CharacterID:      &emptyCharacter,
+			ChannelModelID:   "cm-text-script",
+			MaxOutputTokens:  1024,
+		},
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("explicit clear StreamShopScript() error = %v", err)
+	}
+	if clearRes.Project.CharacterID != "" || clearRes.Project.CharacterSnapshotJSON != "" {
+		t.Fatalf("explicit character clear was not persisted: %+v", clearRes.Project)
+	}
+	var clearedSkills []string
+	if err := json.Unmarshal([]byte(clearRes.Project.SelectedSkillsJSON), &clearedSkills); err != nil || len(clearedSkills) != 0 {
+		t.Fatalf("explicit skill clear was not persisted: json=%q skills=%v err=%v", clearRes.Project.SelectedSkillsJSON, clearedSkills, err)
+	}
+
+	// Subtest E: project insert failure -> full refund and unchanged balance.
+	acctBeforeSaveFailure, err := s.repo.CreditAccount("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`CREATE TRIGGER fail_shop_script_insert BEFORE INSERT ON shop_script_projects BEGIN SELECT RAISE(ABORT, 'injected project save failure'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	responseMode = "json"
+	responseStatus = http.StatusOK
+	mu.Unlock()
+	_, err = s.GenerateShopScript(context.Background(), "user", ShopScriptGenerateRequest{
+		ChannelModelID:  "cm-text-script",
+		MaxOutputTokens: 1024,
+		ProductInfo:     ShopScriptProductInfo{Name: "保存失败测试商品"},
+	})
+	if err == nil {
+		t.Fatal("expected error when project insert fails")
+	}
+	if err := db.Exec(`DROP TRIGGER fail_shop_script_insert`).Error; err != nil {
+		t.Fatal(err)
+	}
+	var saveFailureOrder model.BillingOrder
+	if err := db.Order("created_at desc, id desc").First(&saveFailureOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	if saveFailureOrder.Status != model.BillingStatusRefunded || saveFailureOrder.RefundedAmountMicrocredits != saveFailureOrder.ReservedAmountMicrocredits {
+		t.Fatalf("expected full refund after project insert failure, got %+v", saveFailureOrder)
+	}
+	acctAfterSaveFailure, err := s.repo.CreditAccount("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acctAfterSaveFailure.AvailableMicrocredits != acctBeforeSaveFailure.AvailableMicrocredits || acctAfterSaveFailure.ReservedMicrocredits != acctBeforeSaveFailure.ReservedMicrocredits {
+		t.Fatalf("balance changed after project insert failure: before=%+v after=%+v", acctBeforeSaveFailure, acctAfterSaveFailure)
+	}
+
+	// Subtest F: project update failure during polish -> full refund and unchanged balance.
+	acctBeforeUpdateFailure, err := s.repo.CreditAccount("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`CREATE TRIGGER fail_shop_script_update BEFORE UPDATE ON shop_script_projects BEGIN SELECT RAISE(ABORT, 'injected project update failure'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	responseMode = "sse"
+	responseStatus = http.StatusOK
+	mu.Unlock()
+	_, err = s.StreamShopScript(
+		context.Background(),
+		"user",
+		ShopScriptGenerateRequest{
+			ProjectID:       fourShotsProj.ID,
+			Mode:            ShopScriptModePolishShot,
+			ShotIndex:       &shotIdx,
+			ChannelModelID:  "cm-text-script",
+			MaxOutputTokens: 1024,
+		},
+		nil,
+		nil,
+	)
+	if err == nil {
+		t.Fatal("expected error when project update fails")
+	}
+	if err := db.Exec(`DROP TRIGGER fail_shop_script_update`).Error; err != nil {
+		t.Fatal(err)
+	}
+	var updateFailureOrder model.BillingOrder
+	if err := db.Order("created_at desc, id desc").First(&updateFailureOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updateFailureOrder.Status != model.BillingStatusRefunded || updateFailureOrder.RefundedAmountMicrocredits != updateFailureOrder.ReservedAmountMicrocredits {
+		t.Fatalf("expected full refund after project update failure, got %+v", updateFailureOrder)
+	}
+	acctAfterUpdateFailure, err := s.repo.CreditAccount("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acctAfterUpdateFailure.AvailableMicrocredits != acctBeforeUpdateFailure.AvailableMicrocredits || acctAfterUpdateFailure.ReservedMicrocredits != acctBeforeUpdateFailure.ReservedMicrocredits {
+		t.Fatalf("balance changed after project update failure: before=%+v after=%+v", acctBeforeUpdateFailure, acctAfterUpdateFailure)
+	}
+
+	// Subtest G: Upstream HTTP 500 -> full refund!
 	acctBeforeFail, _ := s.repo.CreditAccount("user")
 	mu.Lock()
 	responseMode = "json"
@@ -603,5 +917,57 @@ func TestShopScriptGenerateBillingSettleAndRefund(t *testing.T) {
 	acctAfterBad, _ := s.repo.CreditAccount("user")
 	if acctAfterBad.AvailableMicrocredits != acctBeforeFail.AvailableMicrocredits || acctAfterBad.ReservedMicrocredits != 0 {
 		t.Fatalf("balance not restored after malformed JSON: before=%+v after=%+v", acctBeforeFail, acctAfterBad)
+	}
+
+	// Subtest I: an upstream 524 leaves billing uncertain and keeps the reservation.
+	acctBefore524, _ := s.repo.CreditAccount("user")
+	mu.Lock()
+	responseMode = "json"
+	responseStatus = 524
+	mu.Unlock()
+	_, err = s.GenerateShopScript(context.Background(), "user", ShopScriptGenerateRequest{
+		ChannelModelID:  "cm-text-script",
+		MaxOutputTokens: 1024,
+		ProductInfo:     ShopScriptProductInfo{Name: "524测试商品"},
+	})
+	if err == nil {
+		t.Fatal("expected error on upstream HTTP 524")
+	}
+	var uncertain524Order model.BillingOrder
+	if err := db.Order("created_at desc, id desc").First(&uncertain524Order).Error; err != nil {
+		t.Fatal(err)
+	}
+	if uncertain524Order.Status != model.BillingStatusUncertain {
+		t.Fatalf("expected uncertain billing on upstream 524, got %+v", uncertain524Order)
+	}
+	acctAfter524, _ := s.repo.CreditAccount("user")
+	if acctAfter524.AvailableMicrocredits+acctAfter524.ReservedMicrocredits != acctBefore524.AvailableMicrocredits+acctBefore524.ReservedMicrocredits || acctAfter524.ReservedMicrocredits <= acctBefore524.ReservedMicrocredits {
+		t.Fatalf("524 should preserve total balance and keep reservation frozen: before=%+v after=%+v", acctBefore524, acctAfter524)
+	}
+
+	// Subtest J: a connection interruption also leaves billing uncertain.
+	acctBeforeReset, _ := s.repo.CreditAccount("user")
+	mu.Lock()
+	responseMode = "connection_reset"
+	responseStatus = http.StatusOK
+	mu.Unlock()
+	_, err = s.GenerateShopScript(context.Background(), "user", ShopScriptGenerateRequest{
+		ChannelModelID:  "cm-text-script",
+		MaxOutputTokens: 1024,
+		ProductInfo:     ShopScriptProductInfo{Name: "连接中断测试商品"},
+	})
+	if err == nil {
+		t.Fatal("expected error on connection interruption")
+	}
+	var uncertainResetOrder model.BillingOrder
+	if err := db.Order("created_at desc, id desc").First(&uncertainResetOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	if uncertainResetOrder.Status != model.BillingStatusUncertain {
+		t.Fatalf("expected uncertain billing on connection interruption, got %+v", uncertainResetOrder)
+	}
+	acctAfterReset, _ := s.repo.CreditAccount("user")
+	if acctAfterReset.AvailableMicrocredits+acctAfterReset.ReservedMicrocredits != acctBeforeReset.AvailableMicrocredits+acctBeforeReset.ReservedMicrocredits || acctAfterReset.ReservedMicrocredits <= acctBeforeReset.ReservedMicrocredits {
+		t.Fatalf("connection interruption should preserve total balance and keep reservation frozen: before=%+v after=%+v", acctBeforeReset, acctAfterReset)
 	}
 }
