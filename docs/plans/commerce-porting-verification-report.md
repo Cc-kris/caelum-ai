@@ -84,6 +84,7 @@
 - [x] 主工作区（`main @ ea55d171f`）未受任何修改或污染
 - [x] 全部 5 份专题文档与本验收报告已同步入库
 - [x] 完成一轮「研发模式」跨模型独立验尸、先后端后前端 8 张细粒度补齐卡（`GAP-B1`~`B4` + `GAP-F1`~`F4`）与 `Deepseek轮回组 high` 全量自动化 + 真实隔离后端 E2E 冒烟验收
+- [x] 完成本机真机 Google Chrome 159 全路由（后台 13 页 + 前台 15 页 + 暗色模式 + 熔断只读态 + 30 张 1440×900 截帧视觉审查）UI 级别验收与 `UI-FIX-1`/`UI-FIX-2` 闭环回归
 - [ ] 待用户审查确认后：先 `git fetch` 并将 `feat/caelum-commerce` rebase 到最新 `origin/main`，重跑 `bun scripts/verify-before-push.mjs` 后再由用户授权推送与触发 CI
 
 ---
@@ -102,4 +103,30 @@
      - 后端：`gofmt -l .` 空、`golangci-lint` `0 issues`、15 个非 `app` 核心/域包全部 PASS、`internal/handler` 电商套测 PASS（10.98s）、`internal/app -race -timeout 40m` 电商/计费/资源/复刻全集 **`180 PASS / 0 FAIL / 1 SKIP`**（607.47s，零数据竞争）。
    - **QA-B（隔离真实后端全链路 HTTP + 落库冒烟，`QA_B_VERDICT: PASS`）**：
      - 在隔离数据目录与端口 `18089` 真实编译启动 `cmd/server`，执行 **90 项实时 HTTP + SQLite 落库校验，`hardFailures=0`**：覆盖 `GET /api/health`（`127/5/7, ready=true`）、`commerce-health` CLI、首位管理员注册与登录、7 项开关默认全关→热切全开且原生工具箱保持关闭解耦、`agent-readiness`、视频 Agent 后台 6 子区读写与 `/capabilities` 实时联动、3 知识库键（`model` 10 / `replication` 9 / `script` 49）覆写隔离与还原、120 工作流克隆、抖音爆款无 Key 静默降级、详情页规划与 execution 查询、剧本目录（33 技能 + 16 导演法）与角色落库、统一作品库与顶栏活跃作业、成片 `clearBgm: true` 持久化清空、营销活动/设备配对码/扩展 ZIP（魔数 `PK`）与扩展 CORS 禁 `ACAC` / 主站拒扩展 Origin、紧急关闭 5 开关实时 403 拦截与历史只读存活；结束时已彻底停机并清理全部临时目录。
-   - **透明披露边界**：`ttsLogicalModelId` 与 `voiceCloneChannelModelId` 已完成后台读写持久化，因当前尚无独立外部 TTS/声音克隆供应商接入，执行链暂不消费该两字段；真机 Chrome 浏览器交互视觉抽检与 Linux 容器内 `libass`/`drawtext` + Noto Sans CJK SC 字幕抽帧仍保留在 `pending-test.mdx` 供预发环境复核。
+   - **透明披露边界**：`ttsLogicalModelId` 与 `voiceCloneChannelModelId` 已完成后台读写持久化，因当前尚无独立外部 TTS/声音克隆供应商接入，执行链暂不消费该两字段；Linux 容器内 `libass`/`drawtext` + Noto Sans CJK SC 字幕抽帧与真实上游 API Key 联调仍保留在 `pending-test.mdx` 供预发环境复核。
+
+---
+
+## 8. 本地真机 Chrome UI 级别验收与视觉缺陷闭环（`@ b4a49c5b9`）
+
+在隔离编译后端（`127.0.0.1:18089`，SQLite 隔离目录）+ 同源代理前端（`127.0.0.1:15173`，Vite）上，严格按「研发模式」由 `Deepseek轮回组 high` 驱动本机真实 Google Chrome 159（CDP，1440×900）执行全量 UI 验收，并由只读视觉审查子代理逐帧审阅全部 30 张真实截图：
+
+1. **首轮真机 Chrome UI + 30 帧视觉巡检发现**：
+   - 功能、网络与写操作刷新持久化全绿（后台 13 页 157 次 API + 前台 15 页 207 次 API 全部 200/304，0 破图、0 白屏、0 ErrorBoundary、0px 水平溢出），但视觉审查与控制台监听精准捕获 **2 项 P1 真实 UI 缺陷**、**8 项 P2 视觉/排版缺陷** 及 **14 条 AntD v6 弃用 `console.error`**：
+     - **P1-1**：浅色模式默认 `<Tag>` 黑底黑字不可读（`/shop/detail` 商品图计数与 `/shop/works` 抖音直发包装抽屉 3 处计数徽章）——实锤根因为 `web/src/lib/app-theme.ts` 在 classic 皮肤下显式写入 `colorBgContainer: undefined` 等键，触发 AntD v6.5.1 `FastColor.onBackground(undefined)` 计算出 `#000000`。
+     - **P1-2**：`/shop/covers` 默认主标题不可见 + 红色安全区文字压蓝框 + 封面导出 `leafer.export()` 因未装 `@leafer-in/export` 返回 `undefined` —— 独立 Review 揪出真实根因：`leafer-ui` 的 `lineHeight: { type: "percent", value: 120 }` 按倍率算成 `120 × 30px = 3600px` 将标题推出画布外。
+     - **P2**：后台顶栏折行与搜索框偏位、右下角悬浮 Agent 遮挡后台操作按钮、任务页 KPI 暴露英文表名、前台 4 页卡片/切换条间距与弹窗 `showCount` 重叠、商业化前后台 5 类 AntD v6 弃用告警。
+2. **研发模式闭环修复（`Gemini Helium (High)` 开发 × 独立 `gpt-6.3-astra high` 只读 Review）**：
+   - **`UI-FIX-2`（后台 + 全局主题，2 轮 Review `APPROVE` 后合并）**：修复 `web/src/lib/app-theme.ts` 条件展开根治全站浅色 `<Tag>`；在 `/admin` 路由隐藏 `GlobalAgentPanel` 且不改写 `localStorage` 停靠偏好（补充真实 store 状态回归测试）；移除移动端后台无效 Agent 入口、中文化任务 KPI 与筛选文案、修复顶栏与搜索框对齐；`AppModal`/`AppDrawer` 兼容转换并清理后台 AntD v6 弃用属性。
+   - **`UI-FIX-1`（前台 P1/P2，3 轮 Review `APPROVE` 后合并）**：修复 Leafer `lineHeight: 1.2` + `strokeAlign: "outside"`；新增离屏 Canvas 2D 封面导出（`cover-export.ts`，等待字体就绪、无辅助线、已配置图片加载失败拒绝导出不静默缺图）；8 种内置比例按安全区重算默认布局并保留草稿默认布局识别（零重叠零越界）；详情/剪辑计数徽章改用双主题高对比度语义 token（超限态 WCAG AA `5.91:1`/`8.78:1`）；修复首页/生图/视频/剧本 4 处间距重叠与前台 AntD v6 弃用属性。
+   - 同步 6 语种词条（`13402/13402, missing=0, stale=0`）。
+3. **最终回归复测（`Deepseek轮回组 high` + 只读视觉回归审查）**：
+   - **静态与单测**：`i18n:check`（13402/13402）、变更格式、`tsc --noEmit`、`eslint`、`vite build`（11.44s）5/5 通过；全量 `bun run test` **`4038 pass / 0 fail`**（608 文件，新增 22 项回归用例）。
+   - **Track 1（后台 13 页 + 写操作持久化 + 暗色）**：`ok: true, failures: 0`，**0 条 `console.error`**（原 7 条告警全部清零）。
+   - **Track 2（前台 15 页 + 暗色 + 熔断只读锁 + 写操作持久化）**：`ok: true, failures: 0`，**50/50 断言全过**（SectionA 27/27、SectionB 6/6、SectionC 17/17，220 次 API 全 200/304），商业化代码 0 条 `console.error`。
+   - **封面真实导出专项（`/shop/covers`）**：切换抖音 9:16（`1080×1920`）→ 点击「导出无辅助线 PNG」→ 弹出 `已导出无辅助线PNG封面（1080×1920）`，`problems=[]`、`bodyHasUndefined=false`。
+   - **19 张修复后真机截图逐帧视觉回归**：前台 10/10 全 PASS（2 项 P1 100% 解决），后台 8/9 PASS（悬浮 Agent 遮挡全页消除）。
+   - **透明记录残余极轻微 P2**：
+     1. `/shop/canvas` 复用的既有上游自由画布组件（`web/src/components/canvas/art-critique/ai-art-critique-modal.tsx`、`toolbars/toolbar-settings-modal.tsx`）残留 1 条 `Modal destroyOnClose` 弃用告警（非本次商业化新增代码）；
+     2. `03-admin-ecommerce-workflows.png` 在 1440px 宽度下顶栏分段器末尾「官方预置模板管理 (120)」右侧轻微裁切为 `(1`，不影响点击与功能。
+   - 验收完成后已关闭隔离前后端服务进程并清理隔离二进制与临时 SQLite 数据目录。
