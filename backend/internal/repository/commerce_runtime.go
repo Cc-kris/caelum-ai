@@ -1,12 +1,16 @@
 package repository
 
 import (
+	"encoding/json"
+	"errors"
 	"sort"
 	"time"
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 )
+
+var ErrCommerceBindingLost = errors.New("commerce dispatch binding lost")
 
 type CommercePendingKind string
 
@@ -25,6 +29,7 @@ type CommercePendingItem struct {
 	ProjectID           string
 	BatchID             string
 	RunID               string
+	SegmentIndex        int
 	Mode                string
 	Prompt              string
 	NegativePrompt      string
@@ -40,6 +45,11 @@ type CommercePendingItem struct {
 	OverrideJSON        string
 	CommonConfigJSON    string
 	DurationMs          int64
+	StartMs             int64
+	EndMs               int64
+	VoiceID             string
+	ScriptText          string
+	AudioResourceID     string
 	CreatedAt           time.Time
 }
 
@@ -265,12 +275,18 @@ func (r *Repository) ClaimNextPendingCommerceItemForUser(userID string) (*Commer
 			if upd.RowsAffected != 1 {
 				return nil
 			}
+			var run model.VideoReplicationRun
+			if err := tx.Select("voice_id").Where("id = ? AND user_id = ?", best.seg.RunID, best.seg.UserID).First(&run).Error; err != nil {
+				return err
+			}
 			claimed = &CommercePendingItem{
+				VoiceID:             run.VoiceID,
 				Kind:                CommercePendingVideoSegment,
 				ID:                  best.seg.ID,
 				UserID:              best.seg.UserID,
 				ProjectID:           best.seg.ProjectID,
 				RunID:               best.seg.RunID,
+				SegmentIndex:        best.seg.SegmentIndex,
 				Mode:                "video",
 				Prompt:              best.seg.Prompt,
 				LogicalModelID:      best.seg.VideoModelID,
@@ -278,12 +294,32 @@ func (r *Repository) ClaimNextPendingCommerceItemForUser(userID string) (*Commer
 				PaddedResourceID:    best.seg.PaddedResourceID,
 				ParamsJSON:          best.seg.ParamsJSON,
 				DurationMs:          best.seg.DurationMs,
+				StartMs:             best.seg.StartMs,
+				EndMs:               best.seg.EndMs,
+				ScriptText:          best.seg.ScriptText,
+				AudioResourceID:     best.seg.AudioResourceID,
 				CreatedAt:           best.seg.CreatedAt,
+			}
+		}
+		if claimed != nil {
+			if err := appendCommerceVideoSegmentEvent(tx, claimed, "segment.queued", map[string]any{"segmentIndex": claimed.SegmentIndex, "status": model.VideoReplicationStatusQueued}); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
 	return claimed, err
+}
+
+func appendCommerceVideoSegmentEvent(tx *gorm.DB, item *CommercePendingItem, eventType string, payload any) error {
+	if item == nil || item.Kind != CommercePendingVideoSegment || item.RunID == "" {
+		return nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return tx.Create(&model.VideoReplicationRunEvent{RunID: item.RunID, UserID: item.UserID, EventType: eventType, SegmentIndex: &item.SegmentIndex, PayloadJSON: string(raw), CreatedAt: time.Now().UTC()}).Error
 }
 
 func commercePendingModel(kind CommercePendingKind) any {
@@ -308,13 +344,18 @@ func (r *Repository) BindCommercePendingTask(item *CommercePendingItem, taskID s
 	if target == nil {
 		return nil
 	}
-	return r.db.Model(target).
-		Where("id = ? AND status = ?", item.ID, model.EcommerceExecutionStatusQueued).
-		Updates(map[string]any{
-			"task_id":          taskID,
-			"billing_order_id": billingOrderID,
-			"updated_at":       time.Now(),
-		}).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(target).
+			Where("id = ? AND status = ? AND (task_id = '' OR task_id IS NULL)", item.ID, model.EcommerceExecutionStatusQueued).
+			Updates(map[string]any{"task_id": taskID, "billing_order_id": billingOrderID, "updated_at": time.Now()})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrCommerceBindingLost
+		}
+		return appendCommerceVideoSegmentEvent(tx, item, "segment.bound", map[string]any{"segmentIndex": item.SegmentIndex, "taskId": taskID, "billingOrderId": billingOrderID, "status": model.VideoReplicationStatusQueued})
+	})
 }
 
 // RollbackCommercePendingItem transitions a claimed queued item back to pending.
@@ -327,7 +368,7 @@ func (r *Repository) RollbackCommercePendingItem(item *CommercePendingItem) erro
 		return nil
 	}
 	return r.db.Model(target).
-		Where("id = ? AND status = ?", item.ID, model.EcommerceExecutionStatusQueued).
+		Where("id = ? AND status = ? AND (task_id = '' OR task_id IS NULL)", item.ID, model.EcommerceExecutionStatusQueued).
 		Updates(map[string]any{
 			"status":     model.EcommerceExecutionStatusPending,
 			"updated_at": time.Now(),
@@ -344,15 +385,38 @@ func (r *Repository) FailCommercePendingItem(item *CommercePendingItem, errorCod
 		return nil
 	}
 	now := time.Now()
-	return r.db.Model(target).
-		Where("id = ?", item.ID).
-		Updates(map[string]any{
-			"status":        model.EcommerceExecutionStatusFailed,
-			"error_code":    errorCode,
-			"error_message": errorMessage,
-			"finished_at":   now,
-			"updated_at":    now,
-		}).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(target).Where("id = ? AND status = ? AND (task_id = '' OR task_id IS NULL)", item.ID, model.EcommerceExecutionStatusQueued).Updates(map[string]any{"status": model.EcommerceExecutionStatusFailed, "error_code": errorCode, "error_message": errorMessage, "finished_at": now, "updated_at": now})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
+		}
+		return appendCommerceVideoSegmentEvent(tx, item, "segment.failed", map[string]any{"segmentIndex": item.SegmentIndex, "errorCode": errorCode, "errorMessage": errorMessage, "status": model.VideoReplicationStatusFailed})
+	})
+}
+
+func (r *Repository) CanceledVideoReplicationSegmentsWithOpenOrders(limit int) ([]model.VideoReplicationSegment, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	var items []model.VideoReplicationSegment
+	err := r.db.Model(&model.VideoReplicationSegment{}).
+		Joins("JOIN billing_orders ON billing_orders.id = video_replication_segments.billing_order_id").
+		Where("video_replication_segments.status = ? AND (video_replication_segments.task_id = '' OR video_replication_segments.task_id IS NULL) AND billing_orders.status = ?", model.VideoReplicationStatusCanceled, model.BillingStatusReserved).
+		Order("video_replication_segments.updated_at asc").Limit(limit).Find(&items).Error
+	return items, err
+}
+
+// FailedVideoReplicationAnalysesWithReservedOrders returns failed analyses whose refund remains pending.
+func (r *Repository) FailedVideoReplicationAnalysesWithReservedOrders(limit int) ([]model.VideoReplicationAnalysis, error) {
+	if limit < 1 || limit > 500 {
+		limit = 100
+	}
+	var items []model.VideoReplicationAnalysis
+	err := r.db.Model(&model.VideoReplicationAnalysis{}).
+		Joins("JOIN billing_orders ON billing_orders.id = video_replication_analyses.billing_order_id").
+		Where("video_replication_analyses.status IN ? AND billing_orders.status = ?", []string{model.VideoReplicationStatusFailed, model.VideoReplicationStatusCanceled}, model.BillingStatusReserved).
+		Order("video_replication_analyses.updated_at asc").Limit(limit).Find(&items).Error
+	return items, err
 }
 
 // ExpireOrphanedVideoReplicationAnalyses transitions expired queued/running
@@ -376,7 +440,7 @@ func (r *Repository) ExpireOrphanedVideoReplicationAnalyses(now time.Time) ([]mo
 			Updates(map[string]any{
 				"status":        model.VideoReplicationStatusFailed,
 				"error_code":    "lease_expired",
-				"error_message": "视频复刻分析租约已过期，服务启动时自动回收",
+				"error_message": "视频复刻分析租约已过期，后台自动回收",
 				"finished_at":   now,
 				"updated_at":    now,
 			})

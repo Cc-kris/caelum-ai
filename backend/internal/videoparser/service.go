@@ -65,10 +65,19 @@ type Options struct {
 //	CANVAS_VIDEO_PARSER_PLATFORMS            开放的平台，默认 "douyin,kuaishou,xiaohongshu,channels"；"all" 表示全部
 //	CANVAS_VIDEO_PARSER_CHROMIUM             无头浏览器路径（默认在 PATH 中查找 chromium）
 //	CANVAS_VIDEO_PARSER_BROWSER_CONCURRENCY  单个进程同时运行的无头浏览器数（默认 1）
+func firstConfiguredPath(keys ...string) string {
+	for _, key := range keys {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 func OptionsFromEnv() Options {
 	opts := Options{
 		YTDLPPath:          strings.TrimSpace(os.Getenv("CANVAS_VIDEO_PARSER_YTDLP")),
-		ChromiumPath:       strings.TrimSpace(os.Getenv("CANVAS_VIDEO_PARSER_CHROMIUM")),
+		ChromiumPath:       firstConfiguredPath("CANVAS_CHROMIUM_PATH", "CANVAS_VIDEO_PARSER_CHROMIUM", "CHROME_BIN"),
 		OverseasProxy:      strings.TrimSpace(os.Getenv("CANVAS_VIDEO_PARSER_OVERSEAS_PROXY")),
 		Priority:           map[string][]string{},
 		Disabled:           map[string]bool{},

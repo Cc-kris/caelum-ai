@@ -102,23 +102,24 @@ type Service struct {
 	// model-worker path. Runtime availability must not change root task semantics.
 	legacyCloudAgentRootTask bool
 	// cloudAgentModelRetryBase 是模型步骤重试的指数退避基数；零值为 1 秒，只有测试会调小。
-	cloudAgentModelRetryBase time.Duration
-	approvedMediaMu          sync.Mutex
-	approvedMediaWg          sync.WaitGroup
-	approvedMediaWaiters     map[string]context.CancelFunc
-	approvedMediaClosed      bool
-	approvalFollowUpMu       sync.Mutex
-	approvalFollowUpWg       sync.WaitGroup
-	approvalFollowUps        map[string]struct{} // 正在执行批准后收尾的审批（runID:approvalID），见 cloud_agent_approval_followup.go
-	approvalFollowUpClosed   bool
-	providerCatalogOnce      sync.Once
-	providerCatalog          *providercatalog.Source
-	userGroups               userGroupState
-	modelAvailabilityMu      sync.RWMutex
-	modelAvailabilityCache   map[publicModelAvailabilityKey]*PublicModelAvailability
-	modelAvailabilityAt      time.Time
-	adminModelHealthMu       sync.Mutex
-	adminModelHealthCache    *AdminChannelModelHealthReport
+	cloudAgentModelRetryBase       time.Duration
+	videoReplicationAnalysisRunner func(context.Context, string, string, string, string, []string, any) error
+	approvedMediaMu                sync.Mutex
+	approvedMediaWg                sync.WaitGroup
+	approvedMediaWaiters           map[string]context.CancelFunc
+	approvedMediaClosed            bool
+	approvalFollowUpMu             sync.Mutex
+	approvalFollowUpWg             sync.WaitGroup
+	approvalFollowUps              map[string]struct{} // 正在执行批准后收尾的审批（runID:approvalID），见 cloud_agent_approval_followup.go
+	approvalFollowUpClosed         bool
+	providerCatalogOnce            sync.Once
+	providerCatalog                *providercatalog.Source
+	userGroups                     userGroupState
+	modelAvailabilityMu            sync.RWMutex
+	modelAvailabilityCache         map[publicModelAvailabilityKey]*PublicModelAvailability
+	modelAvailabilityAt            time.Time
+	adminModelHealthMu             sync.Mutex
+	adminModelHealthCache          *AdminChannelModelHealthReport
 	// dramaTaskHook 只在测试中替换短剧调度的任务提交，生产路径始终走 CreateTask 准入。
 	dramaTailFrameHook func(userID, resourceID string, contentDurationMs int64) (string, error)
 	dramaTaskHook      func(userID string, req CreateTaskRequest, timeline *renderProject) (*model.Task, error)

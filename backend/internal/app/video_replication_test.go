@@ -3,10 +3,13 @@ package app
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
+	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -57,7 +60,7 @@ func newVideoReplicationTestService(t *testing.T) (*Service, *gorm.DB, *model.Us
 		t.Fatal(err)
 	}
 
-	seedCommerceAdmissionModels(t, db)
+	seedVideoReplicationLogicalModel(t, db)
 	svc := New(repository.New(db), t.TempDir())
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -67,6 +70,25 @@ func newVideoReplicationTestService(t *testing.T) (*Service, *gorm.DB, *model.Us
 	saveAdmissionFeatures(t, svc, features)
 
 	return svc, db, admin, user
+}
+
+func videoTestResource(t *testing.T, svc *Service, userID string, seconds int) string {
+	t.Helper()
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("requires %s: %v", tool, err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "test.mp4")
+	filter := fmt.Sprintf("color=red:s=160x90:r=10:d=%d,drawbox=color=blue:t=fill:enable='gte(t,%d)'", seconds, seconds/2)
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", filter, "-c:v", "libx264", file).CombinedOutput(); err != nil {
+		t.Fatalf("generate reference: %s: %v", out, err)
+	}
+	resource, err := svc.uploadLocalMP4Resource(context.Background(), userID, file, "test.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resource.ID
 }
 
 func makeVRSegments(n int) []VideoReplicationSegmentInput {
@@ -520,6 +542,7 @@ func TestVideoReplicationThreeToOnePaddingAndAnalysisRefund(t *testing.T) {
 
 	if _, err := svc.AdminUpdateVideoAgentSettings(admin, VideoAgentSettings{
 		AnalysisFeeMicrocredits: 8000,
+		OCREnabled:              true,
 		MaxDurationSec:          120,
 		MaxSegments:             15,
 		ComparisonLayout:        "side_by_side",
@@ -529,6 +552,7 @@ func TestVideoReplicationThreeToOnePaddingAndAnalysisRefund(t *testing.T) {
 
 	proj, err := svc.CreateVideoReplicationProject(user.ID, CreateVideoReplicationProjectRequest{
 		Title:            "分析退款与OCR测试",
+		SourceResourceID: videoTestResource(t, svc, user.ID, 15),
 		SourceDurationMs: 15_000,
 	})
 	if err != nil {

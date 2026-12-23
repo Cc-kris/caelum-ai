@@ -22,14 +22,22 @@ type CommerceQuoteRequest struct {
 
 // CommerceQuoteResult reports unit/total microcredits and whether the user's
 // applicable capability pool + general pool can cover the action.
+type CommerceSegmentQuote struct {
+	SegmentIndex     int    `json:"segmentIndex"`
+	VideoModelID     string `json:"videoModelId"`
+	DurationMs       int64  `json:"durationMs"`
+	UnitMicrocredits int64  `json:"unitMicrocredits"`
+}
+
 type CommerceQuoteResult struct {
-	UnitMicrocredits  int64  `json:"unitMicrocredits"`
-	TotalMicrocredits int64  `json:"totalMicrocredits"`
-	TaskCount         int    `json:"taskCount"`
-	OutputCount       int    `json:"outputCount"`
-	CapabilityPool    string `json:"capabilityPool,omitempty"`
-	Sufficient        bool   `json:"sufficient"`
-	AvailableCredits  int64  `json:"availableMicrocredits"`
+	UnitMicrocredits  int64                  `json:"unitMicrocredits"`
+	TotalMicrocredits int64                  `json:"totalMicrocredits"`
+	TaskCount         int                    `json:"taskCount"`
+	OutputCount       int                    `json:"outputCount"`
+	CapabilityPool    string                 `json:"capabilityPool,omitempty"`
+	Sufficient        bool                   `json:"sufficient"`
+	AvailableCredits  int64                  `json:"availableMicrocredits"`
+	SegmentQuotes     []CommerceSegmentQuote `json:"segmentQuotes,omitempty"`
 }
 
 // QuoteCommerceAction resolves real model pricing (including UserGroup
@@ -62,18 +70,6 @@ func (s *Service) QuoteCommerceAction(req CommerceQuoteRequest) (CommerceQuoteRe
 	if err != nil {
 		return CommerceQuoteResult{}, err
 	}
-	if !creditsEnabled {
-		return CommerceQuoteResult{
-			UnitMicrocredits:  0,
-			TotalMicrocredits: 0,
-			TaskCount:         units,
-			OutputCount:       units,
-			CapabilityPool:    capabilityPool,
-			Sufficient:        true,
-			AvailableCredits:  available,
-		}, nil
-	}
-
 	input, err := normalizeTaskInput(req.Params)
 	if err != nil {
 		return CommerceQuoteResult{}, err
@@ -111,6 +107,21 @@ func (s *Service) QuoteCommerceAction(req CommerceQuoteRequest) (CommerceQuoteRe
 	if err != nil {
 		return CommerceQuoteResult{}, err
 	}
+	if logicalModelID != "" && (routed == nil || routed.LogicalModel.Capability != capability) {
+		return CommerceQuoteResult{}, InvalidModelSelection("所选逻辑模型能力不匹配")
+	}
+	if !creditsEnabled {
+		return CommerceQuoteResult{
+			UnitMicrocredits:  0,
+			TotalMicrocredits: 0,
+			TaskCount:         units,
+			OutputCount:       units,
+			CapabilityPool:    capabilityPool,
+			Sufficient:        true,
+			AvailableCredits:  available,
+		}, nil
+	}
+
 	if routed != nil {
 		task.LogicalModelID = routed.LogicalModel.ID
 		task.LogicalModelRevisionID = routed.Revision.ID
@@ -161,8 +172,12 @@ func (s *Service) quoteCommerceBillingOrder(userID string, task *model.Task, inp
 		if err != nil {
 			return nil, BadAuthRequest("所选模型计费配置已失效，请重新选择")
 		}
-		if logicalModel.PricePolicy == "unified" {
+		switch logicalModel.PricePolicy {
+		case "unified":
 			return s.newLogicalModelBillingOrder(userID, task, input)
+		case "channel":
+		default:
+			return nil, BadAuthRequest("逻辑模型计价策略无效，仅支持 unified 或 channel")
 		}
 		channelModel, err := s.repo.ChannelModel(task.ChannelModelID)
 		if err != nil {
@@ -227,39 +242,34 @@ func commerceTaskTypeForCapability(capability string) string {
 }
 
 func applyCommerceQuoteAliases(capability string, input map[string]any, config map[string]any) {
-	copyIfEmpty := func(dstKey string, srcKey string) {
-		if existing := strings.TrimSpace(stringValue(config[dstKey])); existing != "" {
-			return
-		}
-		if raw, ok := input[srcKey]; ok && raw != nil {
-			if text := strings.TrimSpace(fmt.Sprint(raw)); text != "" && text != "<nil>" {
-				config[dstKey] = text
+	copyAliases := func(dstKey string, srcKeys ...string) {
+		for _, srcKey := range srcKeys {
+			if raw, ok := input[srcKey]; ok && raw != nil {
+				if text := strings.TrimSpace(fmt.Sprint(raw)); text != "" && text != "<nil>" {
+					config[dstKey] = text
+					return
+				}
 			}
 		}
 	}
 	switch capability {
 	case "image":
-		copyIfEmpty("size", "size")
-		copyIfEmpty("size", "ratio")
-		copyIfEmpty("quality", "quality")
-		copyIfEmpty("imageResolution", "imageResolution")
-		copyIfEmpty("imageResolution", "resolution")
-		copyIfEmpty("count", "count")
+		copyAliases("size", "size", "ratio")
+		copyAliases("quality", "quality")
+		copyAliases("imageResolution", "imageResolution", "resolution")
+		copyAliases("count", "count")
 	case "video":
-		copyIfEmpty("size", "size")
-		copyIfEmpty("size", "ratio")
-		copyIfEmpty("vquality", "vquality")
-		copyIfEmpty("vquality", "resolution")
-		copyIfEmpty("videoSeconds", "videoSeconds")
-		copyIfEmpty("videoSeconds", "durationSeconds")
+		copyAliases("priceTierId", "priceTierId")
+		copyAliases("size", "size", "ratio")
+		copyAliases("vquality", "vquality", "resolution")
+		copyAliases("videoSeconds", "videoSeconds", "durationSeconds")
 		if strings.TrimSpace(stringValue(config["videoSeconds"])) == "" {
 			if ms, ok := parsePositiveInt64(input["durationMs"]); ok {
 				config["videoSeconds"] = fmt.Sprintf("%d", (ms+999)/1000)
 			}
 		}
 	case "audio":
-		copyIfEmpty("audioSeconds", "audioSeconds")
-		copyIfEmpty("audioSeconds", "durationSeconds")
+		copyAliases("audioSeconds", "audioSeconds", "durationSeconds")
 		if strings.TrimSpace(stringValue(config["audioSeconds"])) == "" {
 			if ms, ok := parsePositiveInt64(input["durationMs"]); ok {
 				config["audioSeconds"] = fmt.Sprintf("%d", (ms+999)/1000)
