@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import { openMarketingPublish } from "@/lib/marketing-navigation";
 import { resourceFileUrl } from "@/services/api/resources";
 import type { ShopWorkItem } from "@/services/api/shop-works";
 
-import { buildMarketingHandoffUrl, classifyShopWorkMedia, resolveShopWorkPrimaryResourceId } from "./selection-guard";
+import { classifyShopWorkMedia, resolveShopWorkPrimaryResourceId } from "./selection-guard";
 
 export interface WorkPreviewModalProps {
     item: ShopWorkItem | null;
@@ -75,7 +76,17 @@ export function WorkPreviewModal({ item, onClose }: WorkPreviewModalProps) {
                         </a>
                     ) : null}
                     {activeResourceId ? (
-                        <Button type="primary" icon={<Send size={14} aria-hidden />} onClick={() => navigate(buildMarketingHandoffUrl([activeResourceId]))}>
+                        <Button
+                            type="primary"
+                            icon={<Send size={14} aria-hidden />}
+                            onClick={() =>
+                                openMarketingPublish(navigate, [activeResourceId], {
+                                    kind: mediaKind === "video" ? "video" : "image",
+                                    source: item.sourceType || "shop_works",
+                                    title: item.title,
+                                })
+                            }
+                        >
                             发送至营销发布工作台
                         </Button>
                     ) : null}

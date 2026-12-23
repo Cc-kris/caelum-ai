@@ -162,6 +162,7 @@ export interface ShopScriptGenerateRequest {
     format?: string;
     selectedSkillIds?: string[];
     characterId?: string;
+    clearCharacter?: boolean;
     shots?: ShopScriptShot[];
     targetDurationSec?: number;
     aspectRatio?: string;
@@ -199,20 +200,6 @@ export interface StreamShopScriptOptions {
     signal?: AbortSignal;
     onMeta?: (meta: ShopScriptStreamMeta) => void;
     onDelta?: (chunk: string, accumulated: string) => void;
-}
-
-export interface ShopClipDraftRequest {
-    title: string;
-    subtitlesJson?: string;
-    configJson?: string;
-    totalDurationMs?: number;
-    status?: string;
-}
-
-export interface ShopClipDraftResult {
-    id: string;
-    title?: string;
-    status?: string;
 }
 
 function safeJsonParse<T>(raw: string | undefined, fallback: T): T {
@@ -362,11 +349,6 @@ export function deleteShopScriptProject(id: string) {
 
 export function generateShopScript(req: ShopScriptGenerateRequest, signal?: AbortSignal) {
     return http.post<ShopScriptGenerateResult>("/shop/script/generate", req, { signal });
-}
-
-/** 创建抖音直发包装草稿（供 /shop/script -> /shop/works 跳转使用）。 */
-export function createShopClipDraft(input: ShopClipDraftRequest) {
-    return http.post<ShopClipDraftResult>("/shop/clips", input);
 }
 
 // ---------- SSE Streaming API (raw fetch) ----------

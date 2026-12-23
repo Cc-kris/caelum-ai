@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
+import { openMarketingPublish } from "@/lib/marketing-navigation";
 import {
     DEFAULT_AI_COMPLIANCE_TEXT,
     DOUYIN_MAX_CLIPS,
@@ -28,12 +29,14 @@ import { ApiError } from "@/services/api/request";
 import { resourceFileUrl, uploadResourceFile } from "@/services/api/resources";
 import { useUserStore } from "@/stores/use-user-store";
 
-import { buildMarketingHandoffUrl } from "../works/selection-guard";
 import {
     ASPECT_MODE_OPTIONS,
+    DEFAULT_FLOWER_STROKE_COLOR,
+    DEFAULT_FLOWER_STROKE_WIDTH,
     FLOWER_BOX_COLOR_OPTIONS,
     FLOWER_FONT_COLOR_OPTIONS,
     FLOWER_POSITION_OPTIONS,
+    FLOWER_STROKE_COLOR_OPTIONS,
     FLOWER_STYLE_PRESETS,
     formatDurationCompact,
     formatSubtitleSRT,
@@ -70,6 +73,13 @@ interface FlowerDraft extends ShopClipFlowerTextOverlay {
 
 function makeDraftKey(prefix: string): string {
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function normalizeStrokeWidth(value: unknown): number {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return Math.max(0, Math.min(12, Math.round(value)));
+    }
+    return DEFAULT_FLOWER_STROKE_WIDTH;
 }
 
 function parseSavedConfig(raw?: string): ShopClipRenderConfig | null {
@@ -112,12 +122,15 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
 
     const [aspectMode, setAspectMode] = useState<ShopClipAspectMode>("crop");
     const [subtitleText, setSubtitleText] = useState("");
+    const [transcribeScope, setTranscribeScope] = useState<string>("all");
     const [whisperNotice, setWhisperNotice] = useState<string | null>(null);
     const [transcribing, setTranscribing] = useState(false);
 
+    const [probeFailedKeys, setProbeFailedKeys] = useState<Record<string, boolean>>({});
     const [flowerTexts, setFlowerTexts] = useState<FlowerDraft[]>([]);
     const [bgmResourceId, setBgmResourceId] = useState("");
     const [bgmFileName, setBgmFileName] = useState("");
+    const [bgmCleared, setBgmCleared] = useState(false);
     const [uploadingBgm, setUploadingBgm] = useState(false);
     const [voiceVolume, setVoiceVolume] = useState(1.0);
     const [bgmVolume, setBgmVolume] = useState(0.35);
@@ -151,6 +164,9 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
         setLoadError(null);
         setWhisperNotice(null);
         setAddVideoId(undefined);
+        setTranscribeScope("all");
+        setProbeFailedKeys({});
+        setBgmCleared(false);
 
         if (clipId) {
             let cancelled = false;
@@ -184,7 +200,14 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                     setAiComplianceText(savedConfig?.aiComplianceText || DEFAULT_AI_COMPLIANCE_TEXT);
 
                     const savedFlowers = Array.isArray(savedConfig?.flowerTexts) ? savedConfig.flowerTexts : [];
-                    setFlowerTexts(savedFlowers.map((ft) => ({ ...ft, key: makeDraftKey("flower") })));
+                    setFlowerTexts(
+                        savedFlowers.map((ft) => ({
+                            ...ft,
+                            strokeWidth: normalizeStrokeWidth(ft.strokeWidth),
+                            strokeColor: ft.strokeColor || DEFAULT_FLOWER_STROKE_COLOR,
+                            key: makeDraftKey("flower"),
+                        })),
+                    );
 
                     const cues = savedConfig?.subtitles?.length ? savedConfig.subtitles : parseSavedSubtitles(proj.subtitlesJson);
                     setSubtitleText(cues.length > 0 ? formatSubtitleSRT(cues) : "");
@@ -205,14 +228,17 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
         setProjectId(null);
         setTitle("抖音直发成片");
         setSegments(
-            (initialSegments ?? []).map((seed) => ({
-                key: makeDraftKey("seg"),
-                resourceId: seed.resourceId,
-                title: seed.title,
-                trimStartMs: 0,
-                trimEndMs: seed.durationMs > 0 ? seed.durationMs : 10_000,
-                durationMs: seed.durationMs > 0 ? seed.durationMs : 10_000,
-            })),
+            (initialSegments ?? []).map((seed) => {
+                const knownDurationMs = seed.durationMs > 0 ? Math.round(seed.durationMs) : 0;
+                return {
+                    key: makeDraftKey("seg"),
+                    resourceId: seed.resourceId,
+                    title: seed.title,
+                    trimStartMs: 0,
+                    trimEndMs: knownDurationMs,
+                    durationMs: knownDurationMs,
+                };
+            }),
         );
         setAspectMode("crop");
         setSubtitleText("");
@@ -227,9 +253,17 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
         setOutputResourceId("");
     }, [open, clipId, initialSegments, availableVideos, userId, stopPolling]);
 
+    useEffect(() => {
+        if (transcribeScope === "all") return;
+        if (!segments.some((seg) => seg.resourceId === transcribeScope)) {
+            setTranscribeScope("all");
+        }
+    }, [segments, transcribeScope]);
+
     const limits = useMemo(() => validateClipLimits(segments), [segments]);
     const parsedCues = useMemo(() => parseSubtitleText(subtitleText, limits.totalDurationMs), [subtitleText, limits.totalDurationMs]);
     const isAttemptActive = attempt?.status === "queued" || attempt?.status === "running";
+    const pendingProbeSegments = useMemo(() => segments.filter((seg) => seg.durationMs <= 0 && seg.resourceId && !probeFailedKeys[seg.key]), [segments, probeFailedKeys]);
 
     // Poll active render attempt every 1.5s.
     useEffect(() => {
@@ -284,10 +318,13 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                     fontSize: ft.fontSize || 64,
                     fontColor: ft.fontColor || "white",
                     boxColor: ft.boxColor || undefined,
+                    strokeWidth: normalizeStrokeWidth(ft.strokeWidth),
+                    strokeColor: ft.strokeColor || DEFAULT_FLOWER_STROKE_COLOR,
                     marginY: ft.marginY || undefined,
                 };
             });
 
+        const shouldClearBgm = bgmCleared && !bgmResourceId;
         return {
             aspectMode,
             subtitles: parsedCues,
@@ -296,18 +333,21 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
             bgmVolume,
             aiComplianceEnabled,
             aiComplianceText: aiComplianceText.trim() || DEFAULT_AI_COMPLIANCE_TEXT,
-            bgmResourceId: bgmResourceId || undefined,
+            ...(shouldClearBgm ? { bgmResourceId: "", clearBgm: true } : bgmResourceId ? { bgmResourceId } : {}),
         };
-    }, [aspectMode, parsedCues, flowerTexts, voiceVolume, bgmVolume, aiComplianceEnabled, aiComplianceText, bgmResourceId, limits.totalDurationMs]);
+    }, [aspectMode, parsedCues, flowerTexts, voiceVolume, bgmVolume, aiComplianceEnabled, aiComplianceText, bgmResourceId, bgmCleared, limits.totalDurationMs]);
 
     const persistProject = useCallback(async (): Promise<ShopClipProject> => {
         const cleanTitle = title.trim() || "抖音直发成片";
         const renderConfig = buildRenderConfig();
+        const shouldClearBgm = bgmCleared && !bgmResourceId;
+        const { clearBgm: _ignoredClearBgm, bgmResourceId: configBgmResourceId, ...restConfig } = renderConfig;
+        const storedConfig = configBgmResourceId ? { ...restConfig, bgmResourceId: configBgmResourceId } : restConfig;
         const payload = {
             title: cleanTitle,
-            bgmResourceId: bgmResourceId || undefined,
+            ...(shouldClearBgm ? { bgmResourceId: "", clearBgm: true } : bgmResourceId ? { bgmResourceId } : {}),
             subtitlesJson: JSON.stringify(renderConfig.subtitles ?? []),
-            configJson: JSON.stringify(renderConfig),
+            configJson: JSON.stringify(storedConfig),
             resources: segments.map((seg, idx) => ({
                 resourceId: seg.resourceId,
                 kind: "video",
@@ -322,7 +362,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
         setProjectId(detail.project.id);
         onSaved?.(detail.project);
         return detail.project;
-    }, [title, bgmResourceId, segments, projectId, buildRenderConfig, onSaved]);
+    }, [title, bgmResourceId, bgmCleared, segments, projectId, buildRenderConfig, onSaved]);
 
     const handleSave = async () => {
         if (!shopClipEnabled) return;
@@ -346,12 +386,9 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
         setTranscribing(true);
         setWhisperNotice(null);
         try {
-            let targetId = projectId;
-            if (!targetId) {
-                const created = await persistProject();
-                targetId = created.id;
-            }
-            const result = await transcribeShopClip(targetId, { resourceId: segments[0].resourceId });
+            const saved = await persistProject();
+            const transcribeReq = segments.length === 1 ? { resourceId: segments[0].resourceId } : transcribeScope !== "all" ? { resourceId: transcribeScope } : {};
+            const result = await transcribeShopClip(saved.id, transcribeReq);
             const nextText = result.srt?.trim() || formatSubtitleSRT(result.segments ?? []);
             setSubtitleText(nextText);
             message.success(`字幕转写完成（共 ${result.segments?.length ?? 0} 条）`);
@@ -414,6 +451,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
             const resource = await uploadResourceFile(file, "audio", { fileName: file.name });
             setBgmResourceId(resource.id);
             setBgmFileName(file.name);
+            setBgmCleared(false);
             message.success("背景音乐上传成功");
         } catch (error) {
             message.error(error instanceof Error && error.message ? error.message : "上传背景音乐失败");
@@ -426,6 +464,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
         if (!addVideoId) return;
         const found = availableVideos.find((v) => v.resourceId === addVideoId);
         if (!found) return;
+        const knownDurationMs = found.durationMs > 0 ? Math.round(found.durationMs) : 0;
         setSegments((prev) => [
             ...prev,
             {
@@ -433,8 +472,8 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                 resourceId: found.resourceId,
                 title: found.title,
                 trimStartMs: 0,
-                trimEndMs: found.durationMs > 0 ? found.durationMs : 10_000,
-                durationMs: found.durationMs > 0 ? found.durationMs : 10_000,
+                trimEndMs: knownDurationMs,
+                durationMs: knownDurationMs,
             },
         ]);
         setAddVideoId(undefined);
@@ -464,6 +503,8 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                 fontSize: 64,
                 fontColor: "yellow",
                 boxColor: "black@0.55",
+                strokeWidth: DEFAULT_FLOWER_STROKE_WIDTH,
+                strokeColor: DEFAULT_FLOWER_STROKE_COLOR,
             },
         ]);
     };
@@ -529,7 +570,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                             disabled={!shopClipEnabled || availableVideos.length === 0}
                                             options={availableVideos.map((v) => ({
                                                 value: v.resourceId,
-                                                label: `${v.title}（${formatDurationCompact(v.durationMs)}）`,
+                                                label: `${v.title}（${v.durationMs > 0 ? formatDurationCompact(v.durationMs) : "待探测时长"}）`,
                                             }))}
                                             style={{ flex: 1, minWidth: 0 }}
                                             showSearch
@@ -571,14 +612,24 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                                                     min={0.5}
                                                                     max={180}
                                                                     step={0.5}
+                                                                    placeholder="待探测"
                                                                     disabled={!shopClipEnabled}
-                                                                    value={Number((seg.durationMs / 1000).toFixed(1))}
+                                                                    value={seg.durationMs > 0 ? Number((seg.durationMs / 1000).toFixed(1)) : undefined}
                                                                     onChange={(val) => {
                                                                         const durationMs = Math.max(0, Math.round((Number(val) || 0) * 1000));
                                                                         setSegments((prev) => prev.map((row) => (row.key === seg.key ? { ...row, durationMs, trimEndMs: row.trimStartMs + durationMs } : row)));
+                                                                        if (durationMs > 0) {
+                                                                            setProbeFailedKeys((prev) => {
+                                                                                if (!prev[seg.key]) return prev;
+                                                                                const next = { ...prev };
+                                                                                delete next[seg.key];
+                                                                                return next;
+                                                                            });
+                                                                        }
                                                                     }}
                                                                 />
                                                             </label>
+                                                            {seg.durationMs <= 0 ? <Tag color={probeFailedKeys[seg.key] ? "error" : "warning"}>{probeFailedKeys[seg.key] ? "探测失败，请手填" : "待探测时长"}</Tag> : null}
                                                         </div>
                                                     </div>
                                                     <div className="clip-studio-seg-actions">
@@ -615,9 +666,28 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                             字幕与语音转写
                                             <Tag>{parsedCues.length} 条字幕</Tag>
                                         </h3>
-                                        <Button size="small" icon={<Mic size={14} aria-hidden />} loading={transcribing} disabled={!shopClipEnabled || segments.length === 0} onClick={handleTranscribe}>
-                                            自动转写字幕
-                                        </Button>
+                                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
+                                            {segments.length > 1 ? (
+                                                <Select
+                                                    size="small"
+                                                    value={transcribeScope}
+                                                    disabled={!shopClipEnabled || transcribing}
+                                                    onChange={setTranscribeScope}
+                                                    style={{ minWidth: 168 }}
+                                                    aria-label="语音转写范围"
+                                                    options={[
+                                                        { value: "all", label: `全部 ${segments.length} 段按序合并` },
+                                                        ...segments.map((seg, idx) => ({
+                                                            value: seg.resourceId,
+                                                            label: `仅第 ${idx + 1} 段：${seg.title}`,
+                                                        })),
+                                                    ]}
+                                                />
+                                            ) : null}
+                                            <Button size="small" icon={<Mic size={14} aria-hidden />} loading={transcribing} disabled={!shopClipEnabled || segments.length === 0} onClick={handleTranscribe}>
+                                                自动转写字幕
+                                            </Button>
+                                        </div>
                                     </div>
 
                                     {whisperNotice ? <Alert type="warning" showIcon closable onClose={() => setWhisperNotice(null)} title={whisperNotice} /> : null}
@@ -708,13 +778,23 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                                             />
                                                         </label>
                                                         <label>
-                                                            描边/底框
+                                                            底框
                                                             <Select
                                                                 size="small"
                                                                 disabled={!shopClipEnabled}
                                                                 value={ft.boxColor || ""}
                                                                 options={FLOWER_BOX_COLOR_OPTIONS}
                                                                 onChange={(boxColor: string) => setFlowerTexts((prev) => prev.map((row) => (row.key === ft.key ? { ...row, boxColor } : row)))}
+                                                            />
+                                                        </label>
+                                                        <label>
+                                                            描边色
+                                                            <Select
+                                                                size="small"
+                                                                disabled={!shopClipEnabled || normalizeStrokeWidth(ft.strokeWidth) === 0}
+                                                                value={ft.strokeColor || DEFAULT_FLOWER_STROKE_COLOR}
+                                                                options={FLOWER_STROKE_COLOR_OPTIONS}
+                                                                onChange={(strokeColor: string) => setFlowerTexts((prev) => prev.map((row) => (row.key === ft.key ? { ...row, strokeColor } : row)))}
                                                             />
                                                         </label>
                                                         <label>
@@ -749,6 +829,17 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                                             disabled={!shopClipEnabled}
                                                             value={ft.fontSize || 64}
                                                             onChange={(fontSize) => setFlowerTexts((prev) => prev.map((row) => (row.key === ft.key ? { ...row, fontSize } : row)))}
+                                                        />
+                                                    </label>
+                                                    <label className="clip-studio-slider-row">
+                                                        <span>描边粗细：{normalizeStrokeWidth(ft.strokeWidth)}px（0 为无描边）</span>
+                                                        <Slider
+                                                            min={0}
+                                                            max={12}
+                                                            step={1}
+                                                            disabled={!shopClipEnabled}
+                                                            value={normalizeStrokeWidth(ft.strokeWidth)}
+                                                            onChange={(strokeWidth) => setFlowerTexts((prev) => prev.map((row) => (row.key === ft.key ? { ...row, strokeWidth } : row)))}
                                                         />
                                                     </label>
                                                 </div>
@@ -809,6 +900,7 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                                     onClick={() => {
                                                         setBgmResourceId("");
                                                         setBgmFileName("");
+                                                        setBgmCleared(true);
                                                     }}
                                                     aria-label="清除 BGM"
                                                 />
@@ -877,7 +969,17 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                                                 <a href={outputVideoUrl} download={`${title.trim() || "douyin-clip"}.mp4`} className="clip-studio-link-btn">
                                                     <Button icon={<Download size={14} aria-hidden />}>下载成片</Button>
                                                 </a>
-                                                <Button type="primary" icon={<Send size={14} aria-hidden />} onClick={() => navigate(buildMarketingHandoffUrl([outputResourceId]))}>
+                                                <Button
+                                                    type="primary"
+                                                    icon={<Send size={14} aria-hidden />}
+                                                    onClick={() =>
+                                                        openMarketingPublish(navigate, [outputResourceId], {
+                                                            kind: "video",
+                                                            source: "shop_clip",
+                                                            title: title.trim() || "抖音直发成片",
+                                                        })
+                                                    }
+                                                >
                                                     发送至营销发布工作台
                                                 </Button>
                                             </div>
@@ -900,6 +1002,44 @@ export function ClipStudioDrawer({ open, clipId, initialSegments, availableVideo
                             已选 {segments.length}/{DOUYIN_MAX_CLIPS} 段 · 预计 {(limits.totalDurationMs / 1000).toFixed(1)}s
                         </span>
                     </div>
+                    {pendingProbeSegments.map((seg) => (
+                        <video
+                            key={`probe-${seg.key}-${seg.resourceId}`}
+                            src={resourceFileUrl(seg.resourceId)}
+                            preload="metadata"
+                            muted
+                            playsInline
+                            aria-hidden
+                            style={{ display: "none" }}
+                            onLoadedMetadata={(event) => {
+                                const rawSec = event.currentTarget.duration;
+                                if (!Number.isFinite(rawSec) || rawSec <= 0) {
+                                    setProbeFailedKeys((prev) => ({ ...prev, [seg.key]: true }));
+                                    return;
+                                }
+                                const probedMs = Math.round(rawSec * 1000);
+                                setSegments((prev) =>
+                                    prev.map((row) => {
+                                        if (row.key !== seg.key || row.durationMs > 0) return row;
+                                        return {
+                                            ...row,
+                                            durationMs: probedMs,
+                                            trimEndMs: row.trimEndMs > row.trimStartMs ? row.trimEndMs : row.trimStartMs + probedMs,
+                                        };
+                                    }),
+                                );
+                                setProbeFailedKeys((prev) => {
+                                    if (!prev[seg.key]) return prev;
+                                    const next = { ...prev };
+                                    delete next[seg.key];
+                                    return next;
+                                });
+                            }}
+                            onError={() => {
+                                setProbeFailedKeys((prev) => ({ ...prev, [seg.key]: true }));
+                            }}
+                        />
+                    ))}
                     <div className="clip-studio-footer-actions">
                         <Button onClick={onClose}>关闭</Button>
                         <Button loading={saving} disabled={!shopClipEnabled} onClick={handleSave}>

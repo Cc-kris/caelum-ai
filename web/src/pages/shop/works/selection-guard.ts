@@ -1,3 +1,5 @@
+import { buildMarketingUrl } from "@/lib/marketing-navigation";
+
 export const MARKETING_MAX_IMAGES = 9;
 export const MARKETING_MAX_VIDEOS = 1;
 export const CLIP_MAX_SEGMENTS = 10;
@@ -199,7 +201,7 @@ export function validateClipSelection(items: ShopWorkSelectionCandidate[], maxCl
         clips.push({
             resourceId,
             title: item.title?.trim() || "视频片段",
-            durationMs: item.durationMs && item.durationMs > 0 ? item.durationMs : 10_000,
+            durationMs: item.durationMs && item.durationMs > 0 ? Math.round(item.durationMs) : 0,
         });
     }
     return {
@@ -208,8 +210,15 @@ export function validateClipSelection(items: ShopWorkSelectionCandidate[], maxCl
     };
 }
 
-export function buildMarketingHandoffUrl(mediaResourceIds: string[]): string {
+export function buildMarketingHandoffUrl(mediaResourceIds: string[], options: { kind?: "image" | "video"; source?: string; title?: string; summary?: string } = {}): string {
     const cleaned = mediaResourceIds.map((id) => id.trim()).filter(Boolean);
-    if (cleaned.length === 0) return "/marketing";
-    return `/marketing?mediaResourceIds=${encodeURIComponent(cleaned.join(","))}`;
+    if (cleaned.length === 0) return buildMarketingUrl({ tab: "campaigns" });
+    return buildMarketingUrl({
+        tab: "campaigns",
+        resourceIds: cleaned,
+        kind: options.kind,
+        source: options.source ?? "shop_works",
+        title: options.title,
+        summary: options.summary,
+    });
 }

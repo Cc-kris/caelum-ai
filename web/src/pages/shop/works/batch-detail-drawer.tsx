@@ -6,10 +6,11 @@ import { useNavigate } from "react-router";
 
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
+import { openMarketingPublish } from "@/lib/marketing-navigation";
 import { resourceFileUrl } from "@/services/api/resources";
 import { getShopBatchDetail, retryFailedShopBatch, shopBatchDownloadUrl } from "@/services/api/shop-works";
 
-import { buildMarketingHandoffUrl, MARKETING_MAX_IMAGES } from "./selection-guard";
+import { MARKETING_MAX_IMAGES } from "./selection-guard";
 
 export interface BatchDetailDrawerProps {
     batchId: string | null;
@@ -62,7 +63,11 @@ export function BatchDetailDrawer({ batchId, onClose, onMutated }: BatchDetailDr
     const handleSendFirstNine = () => {
         const picked = succeededResourceIds.slice(0, MARKETING_MAX_IMAGES);
         if (picked.length === 0) return;
-        navigate(buildMarketingHandoffUrl(picked));
+        openMarketingPublish(navigate, picked, {
+            kind: "image",
+            source: "shop_batch",
+            title: batch?.title,
+        });
     };
 
     const batchMeta = batch ? STATUS_TAG_MAP[batch.status] || { color: "default", label: batch.status } : null;

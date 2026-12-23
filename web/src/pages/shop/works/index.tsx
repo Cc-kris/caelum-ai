@@ -8,6 +8,7 @@ import { WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState } from "@/components/layout/workspace-state";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { EmptyState } from "@/components/ui/product/empty-state";
+import { openMarketingPublish } from "@/lib/marketing-navigation";
 import { ApiError } from "@/services/api/request";
 import { resourceFileUrl } from "@/services/api/resources";
 import { deleteShopWork, extractShopWorkReferences, listShopWorks, saveShopWorksToAssets, shopBatchDownloadUrl, type ShopWorkItem, type ShopWorkReferenceView, type ShopWorkTypeFilter } from "@/services/api/shop-works";
@@ -16,7 +17,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { ClipStudioDrawer, formatDurationCompact, type ClipStudioAvailableVideo, type ClipStudioSeedSegment } from "../clip";
 import { BatchDetailDrawer } from "./batch-detail-drawer";
 import { DeleteConflictModal } from "./delete-conflict-modal";
-import { buildMarketingHandoffUrl, classifyShopWorkMedia, resolveShopWorkPrimaryResourceId, validateClipSelection, validateMarketingSelection } from "./selection-guard";
+import { classifyShopWorkMedia, resolveShopWorkPrimaryResourceId, validateClipSelection, validateMarketingSelection } from "./selection-guard";
 import { WorkPreviewModal } from "./work-preview-modal";
 import "./shop-works.css";
 
@@ -163,7 +164,7 @@ export default function ShopWorksPage() {
                 list.push({
                     resourceId,
                     title: item.title,
-                    durationMs: item.durationMs && item.durationMs > 0 ? item.durationMs : 10_000,
+                    durationMs: item.durationMs && item.durationMs > 0 ? Math.round(item.durationMs) : 0,
                 });
             }
             return list;
@@ -259,7 +260,10 @@ export default function ShopWorksPage() {
 
     const handleSendToMarketing = () => {
         if (!marketingCheck.allowed) return;
-        navigate(buildMarketingHandoffUrl(marketingCheck.mediaResourceIds));
+        openMarketingPublish(navigate, marketingCheck.mediaResourceIds, {
+            kind: marketingCheck.mediaKind === "video" ? "video" : "image",
+            source: "shop_works",
+        });
     };
 
     const handleOpenClipStudioNew = () => {
