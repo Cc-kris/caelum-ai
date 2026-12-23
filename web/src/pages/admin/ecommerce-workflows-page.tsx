@@ -529,23 +529,25 @@ export default function EcommerceWorkflowsPage() {
             description="审核用户投稿工作流的节点拓扑与公开封面，并统一管理官方预置模板的上下架、推荐置顶、分类覆盖与排序。"
             scroll
             actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <AdminSegmented<AdminWorkflowTab>
-                        ariaLabel="电商工作流管理视图"
-                        value={activeTab}
-                        onChange={setActiveTab}
-                        options={[
-                            {
-                                value: "submissions",
-                                label: submissionCounts.pending > 0 ? `用户投稿审核队列 (${submissionCounts.pending})` : "用户投稿审核队列",
-                            },
-                            {
-                                value: "catalog",
-                                label: overview ? `官方预置模板管理 (${overview.total})` : "官方预置模板管理",
-                            },
-                        ]}
-                    />
-                    <Button icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={overviewQuery.isFetching} onClick={() => void overviewQuery.refetch()}>
+                <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2">
+                    <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        <AdminSegmented<AdminWorkflowTab>
+                            ariaLabel="电商工作流管理视图"
+                            value={activeTab}
+                            onChange={setActiveTab}
+                            options={[
+                                {
+                                    value: "submissions",
+                                    label: submissionCounts.pending > 0 ? `用户投稿审核队列 (${submissionCounts.pending})` : "用户投稿审核队列",
+                                },
+                                {
+                                    value: "catalog",
+                                    label: overview ? `官方预置模板管理 (${overview.total})` : "官方预置模板管理",
+                                },
+                            ]}
+                        />
+                    </div>
+                    <Button className="shrink-0 whitespace-nowrap" icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={overviewQuery.isFetching} onClick={() => void overviewQuery.refetch()}>
                         刷新
                     </Button>
                 </div>
@@ -829,7 +831,7 @@ export default function EcommerceWorkflowsPage() {
                 okButtonProps={{ danger: true, disabled: rejectNote.trim().length === 0 }}
                 cancelText="取消"
                 confirmLoading={reviewBusy}
-                maskClosable={!reviewBusy}
+                mask={{ closable: !reviewBusy }}
                 closable={!reviewBusy}
                 onCancel={closeRejectModal}
                 onOk={() => {

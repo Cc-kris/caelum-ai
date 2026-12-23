@@ -381,7 +381,7 @@ export function AdminPageFrame({
                         </div>
                     </div>
                     <div className="admin-page-actions flex shrink-0 flex-wrap items-center">
-                        {actions}
+                        {actions ? <div className="admin-page-actions-slot">{actions}</div> : null}
                         <AdminDensityButton />
                         <AdminThemeButton />
                         {searchEntries.length ? <AdminGlobalSearch entries={searchEntries} /> : null}
@@ -397,9 +397,9 @@ function AdminDensityButton() {
     const { density, toggleDensity } = useAdminDensity();
     return (
         <AdminTooltip title={density === "compact" ? "切换为舒适行距" : "切换为紧凑行距"}>
-            <button type="button" className="admin-density-toggle" onClick={toggleDensity} aria-label="紧凑表格行距" aria-pressed={density === "compact"}>
-                <Rows3 className="size-4" aria-hidden="true" />
-                <span className="admin-density-label">{density === "compact" ? "紧凑" : "舒适"}</span>
+            <button type="button" className="admin-density-toggle shrink-0 whitespace-nowrap" onClick={toggleDensity} aria-label="紧凑表格行距" aria-pressed={density === "compact"}>
+                <Rows3 className="size-4 shrink-0" aria-hidden="true" />
+                <span className="admin-density-label whitespace-nowrap">{density === "compact" ? "紧凑" : "舒适"}</span>
             </button>
         </AdminTooltip>
     );

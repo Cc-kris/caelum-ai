@@ -381,6 +381,7 @@
 
 [data-admin-root] .admin-density-toggle {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 8px;
     height: var(--admin-control-h);
@@ -390,7 +391,12 @@
     background: transparent;
     color: var(--admin-text-secondary);
     font-size: 12px;
+    white-space: nowrap;
     cursor: pointer;
+}
+
+[data-admin-root] .admin-density-label {
+    white-space: nowrap;
 }
 
 [data-admin-root] .admin-density-toggle:hover {
@@ -559,9 +565,11 @@
 [data-admin-root] .admin-list-toolbar .ant-select-selector,
 [data-admin-root] .admin-list-toolbar .ant-btn,
 [data-admin-root] .admin-page-actions .ant-btn {
+    flex: 0 0 auto;
     height: var(--admin-control-h) !important;
     min-height: var(--admin-control-h) !important;
     border-radius: var(--admin-radius-lg) !important;
+    white-space: nowrap;
 }
 
 [data-admin-root] .admin-filter-chip {

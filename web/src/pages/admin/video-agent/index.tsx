@@ -62,17 +62,19 @@ export default function AdminVideoAgentPage() {
             description={meta.description}
             scroll
             actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <AdminSegmented<AdminVideoAgentSection>
-                        ariaLabel="切换视频 Agent 管理子区"
-                        value={activeSection}
-                        options={ADMIN_VIDEO_AGENT_SECTIONS.map((key) => ({
-                            value: key,
-                            label: VIDEO_AGENT_SECTION_META[key].shortLabel,
-                        }))}
-                        onChange={(next) => navigate(`/admin/video-agent/${next}`)}
-                    />
-                    <Button icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={refreshing} onClick={() => void handleRefresh()}>
+                <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2">
+                    <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        <AdminSegmented<AdminVideoAgentSection>
+                            ariaLabel="切换视频 Agent 管理子区"
+                            value={activeSection}
+                            options={ADMIN_VIDEO_AGENT_SECTIONS.map((key) => ({
+                                value: key,
+                                label: VIDEO_AGENT_SECTION_META[key].shortLabel,
+                            }))}
+                            onChange={(next) => navigate(`/admin/video-agent/${next}`)}
+                        />
+                    </div>
+                    <Button className="shrink-0 whitespace-nowrap" icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={refreshing} onClick={() => void handleRefresh()}>
                         刷新
                     </Button>
                 </div>

@@ -439,13 +439,14 @@ export function TasksSection() {
     return (
         <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <AdminStatTile label="复刻运行" value={runsTotalLoading ? "—" : runsTotal} detail="VideoReplicationRun" />
-                <AdminStatTile label="参考分析" value={analysesTotalLoading ? "—" : analysesTotal} detail="VideoReplicationAnalysis" />
-                <AdminStatTile label="抖音成片" value={clipsTotalLoading ? "—" : clipsTotal} detail="ShopClipAttempt" />
+                <AdminStatTile label="复刻运行" value={runsTotalLoading ? "—" : runsTotal} detail="视频复刻运行任务" />
+                <AdminStatTile label="参考分析" value={analysesTotalLoading ? "—" : analysesTotal} detail="参考视频拆解分析任务" />
+                <AdminStatTile label="抖音成片" value={clipsTotalLoading ? "—" : clipsTotal} detail="抖音直发剪辑任务" />
                 <AdminStatTile
                     label="待核对账单"
                     value={billingQuery.isLoading ? "—" : ordersTotal}
-                    trend={{ value: billingStatus === "uncertain" ? "uncertain" : billingStatus, tone: ordersTotal > 0 && billingStatus === "uncertain" ? "warning" : "neutral" }}
+                    detail="待人工核对的异常结算单"
+                    trend={{ value: billingStatus === "uncertain" ? "待人工核对" : billingStatus === "review" ? "全部待复核" : "全部订单", tone: ordersTotal > 0 && billingStatus === "uncertain" ? "warning" : "neutral" }}
                 />
             </div>
 
@@ -600,7 +601,7 @@ export function TasksSection() {
                 </>
             )}
 
-            <AppDrawer open={Boolean(drawerTarget)} title={drawerTarget ? `${TASK_KIND_LABEL[drawerTarget.kind]}详情 · ${drawerTarget.id}` : "任务详情"} width={680} onClose={() => setDrawerTarget(null)}>
+            <AppDrawer open={Boolean(drawerTarget)} title={drawerTarget ? `${TASK_KIND_LABEL[drawerTarget.kind]}详情 · ${drawerTarget.id}` : "任务详情"} size={680} onClose={() => setDrawerTarget(null)}>
                 <div className="flex flex-col gap-4 p-4 text-[13px]">
                     {detailQuery.isLoading ? <div className="text-[12px] text-[var(--admin-text-muted)]">正在加载任务详情、分段、事件与账单…</div> : null}
 

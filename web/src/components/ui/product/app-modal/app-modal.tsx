@@ -12,7 +12,16 @@ export type AppModalProps = ModalProps & {
     flush?: boolean;
 };
 
-export function AppModal({ flush = false, destroyOnHidden = true, styles, ...props }: AppModalProps) {
+function mergeMaskConfig(mask: ModalProps["mask"], maskClosable: boolean | undefined): ModalProps["mask"] {
+    if (maskClosable === undefined) return mask;
+    if (typeof mask === "boolean") {
+        if (!mask) return false;
+        return { enabled: true, closable: maskClosable };
+    }
+    return { ...mask, closable: mask?.closable ?? maskClosable };
+}
+
+export function AppModal({ flush = false, destroyOnHidden, destroyOnClose, mask, maskClosable, focusable, focusTriggerAfterClose, styles, ...props }: AppModalProps) {
     const mergeResolvedStyles = (resolved: unknown) => {
         const base = resolved && typeof resolved === "object" ? (resolved as Record<string, unknown>) : {};
         if (!flush) return base;
@@ -24,10 +33,10 @@ export function AppModal({ flush = false, destroyOnHidden = true, styles, ...pro
             body: { ...body, ...FLUSH_STYLES.body },
         };
     };
-    const mergedStyles =
-        typeof styles === "function"
-            ? (info: { props: ModalProps }) => mergeResolvedStyles(styles(info))
-            : mergeResolvedStyles(styles);
+    const mergedStyles = typeof styles === "function" ? (info: { props: ModalProps }) => mergeResolvedStyles(styles(info)) : mergeResolvedStyles(styles);
+    const resolvedDestroyOnHidden = destroyOnHidden ?? destroyOnClose ?? true;
+    const resolvedMask = mergeMaskConfig(mask, maskClosable);
+    const resolvedFocusable = focusTriggerAfterClose === undefined ? focusable : { ...focusable, focusTriggerAfterClose: focusable?.focusTriggerAfterClose ?? focusTriggerAfterClose };
 
-    return <Modal destroyOnHidden={destroyOnHidden} {...props} styles={mergedStyles as ModalProps["styles"]} />;
+    return <Modal destroyOnHidden={resolvedDestroyOnHidden} mask={resolvedMask} focusable={resolvedFocusable} {...props} styles={mergedStyles as ModalProps["styles"]} />;
 }
