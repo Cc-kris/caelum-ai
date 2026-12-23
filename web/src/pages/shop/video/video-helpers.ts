@@ -1,5 +1,14 @@
 import { http } from "@/services/api/request";
-import type { SuggestedSegment, VideoReplicationProject, VideoReplicationRunDetail, VideoReplicationStatus } from "@/services/api/video-replication";
+import type {
+    MergeVideoReplicationRunRequest,
+    SuggestedSegment,
+    VideoReplicationProject,
+    VideoReplicationQuoteResult,
+    VideoReplicationRun,
+    VideoReplicationRunDetail,
+    VideoReplicationSegmentInput,
+    VideoReplicationStatus,
+} from "@/services/api/video-replication";
 import { parseShopScriptProductInfo, parseShopScriptShots, type ShopScriptShot } from "@/services/api/viral-plan";
 
 export const MAX_VIDEO_SIZE_BYTES = 500 * 1024 * 1024;
@@ -33,6 +42,140 @@ export interface SegmentDraft {
     productResourceId: string;
     padProductImage: boolean;
     videoModelId: string;
+}
+
+export type SegmentsSource = "default" | "script" | "analysis" | "custom";
+export type ComparisonLayout = "side_by_side" | "top_bottom";
+
+export interface ResolveSegmentsAfterImportInput {
+    currentSource: SegmentsSource;
+    currentSegments: SegmentDraft[];
+    referenceDurationMs?: number | null;
+    productName?: string;
+    defaultModelId?: string;
+    defaultProductResourceId?: string;
+    maxSegments?: number;
+    maxDurationMs?: number;
+}
+
+export interface ResolveSegmentsAfterImportResult {
+    nextSegments: SegmentDraft[];
+    nextSource: SegmentsSource;
+    preserved: boolean;
+    durationWarning: string | null;
+}
+
+/**
+ * 导入或替换参考视频时决定是否保留现有分镜草稿。
+ * 剧本导入（script）与用户自定义编辑（custom）分镜绝不被默认模板覆盖；
+ * 若参考片时长与当前分镜累计时长差异明显，返回告警提示由用户决定是否调整。
+ */
+export function resolveSegmentsAfterReferenceImport(input: ResolveSegmentsAfterImportInput): ResolveSegmentsAfterImportResult {
+    const shouldPreserve = (input.currentSource === "script" || input.currentSource === "custom") && input.currentSegments.length > 0;
+    if (shouldPreserve) {
+        const refDurationSec = input.referenceDurationMs && input.referenceDurationMs > 0 ? Math.round((input.referenceDurationMs / 1000) * 10) / 10 : 0;
+        const segmentsTotalSec =
+            Math.round(
+                input.currentSegments.reduce((sum, seg) => {
+                    const dur = Number.isFinite(seg.endSec) && Number.isFinite(seg.startSec) ? seg.endSec - seg.startSec : 0;
+                    return sum + Math.max(0.5, dur);
+                }, 0) * 10,
+            ) / 10;
+        let durationWarning: string | null = null;
+        if (refDurationSec > 0 && segmentsTotalSec > 0 && Math.abs(segmentsTotalSec - refDurationSec) > 1) {
+            const sourceLabel = input.currentSource === "script" ? "剧本分镜" : "已编辑分镜";
+            durationWarning = `已保留${sourceLabel}（累计 ${segmentsTotalSec}s），与参考视频时长（${refDurationSec}s）存在差异，请按需在「分段与音色」中调整各段时长。`;
+        }
+        return {
+            nextSegments: input.currentSegments,
+            nextSource: input.currentSource,
+            preserved: true,
+            durationWarning,
+        };
+    }
+
+    return {
+        nextSegments: makeDefaultSegments(input.referenceDurationMs || 15_000, input.productName, input.defaultModelId, input.defaultProductResourceId, input.maxSegments, input.maxDurationMs),
+        nextSource: "default",
+        preserved: false,
+        durationWarning: null,
+    };
+}
+
+/** 严格校验 Run 是否归属当前打开的复刻项目，避免跨项目深链混用数据与 SSE。 */
+export function isRunBelongsToProject(run: Pick<VideoReplicationRun, "projectId"> | null | undefined, projectId?: string | null): boolean {
+    const expected = (projectId || "").trim();
+    const actual = (run?.projectId || "").trim();
+    if (!expected || !actual) return false;
+    return actual === expected;
+}
+
+/** 构造合片请求体：用户未主动选择布局时省略 layout 字段，交由后端应用站点默认设置。 */
+export function buildMergeRunPayload(params: { userSelectedLayout?: ComparisonLayout; leftLabel?: string; rightLabel?: string }): MergeVideoReplicationRunRequest {
+    const payload: MergeVideoReplicationRunRequest = {
+        leftLabel: params.leftLabel ?? "原片",
+        rightLabel: params.rightLabel ?? "复刻",
+    };
+    if (params.userSelectedLayout === "side_by_side" || params.userSelectedLayout === "top_bottom") {
+        payload.layout = params.userSelectedLayout;
+    }
+    return payload;
+}
+
+export interface QuoteSignatureInput {
+    projectId?: string | null;
+    defaultVideoModelId?: string | null;
+    voiceId?: string | null;
+    segments: ReadonlyArray<Pick<VideoReplicationSegmentInput, "segmentIndex" | "videoModelId" | "durationMs" | "productResourceId">>;
+}
+
+/** 生成用于报价防乱序与一致性校验的稳定输入签名。 */
+export function buildQuoteRequestSignature(input: QuoteSignatureInput): string {
+    const projectId = (input.projectId || "").trim();
+    const modelId = (input.defaultVideoModelId || "").trim();
+    const voiceId = (input.voiceId || "").trim();
+    const segPart = input.segments.map((s) => `${s.segmentIndex}:${s.videoModelId || ""}:${s.durationMs || 0}:${s.productResourceId || ""}`).join("|");
+    return `${projectId}::${modelId}::${voiceId}::${segPart}`;
+}
+
+export interface QuoteLaunchGuardInput {
+    hasProject: boolean;
+    hasModel: boolean;
+    hasSegments: boolean;
+    quoteLoading: boolean;
+    quoteError: string | null;
+    quote: VideoReplicationQuoteResult | null;
+    quoteSignature: string;
+    currentSignature: string;
+}
+
+/** 启动付费复刻任务前的报价就绪守卫。 */
+export function evaluateLaunchQuoteGuard(input: QuoteLaunchGuardInput): { ready: boolean; reason: string | null } {
+    if (!input.hasModel) {
+        return { ready: false, reason: "请先选择视频生成模型" };
+    }
+    if (!input.hasSegments) {
+        return { ready: false, reason: "请至少配置 1 段有效分镜" };
+    }
+    if (!input.hasProject) {
+        return { ready: false, reason: "请先保存项目或上传参考视频后再获取报价并启动复刻" };
+    }
+    if (input.quoteLoading) {
+        return { ready: false, reason: "正在计算当前配置报价，请稍候" };
+    }
+    if (input.quoteError) {
+        return { ready: false, reason: `报价获取失败：${input.quoteError}` };
+    }
+    if (!input.quote) {
+        return { ready: false, reason: "尚未获取当前配置的积分报价，请点击「刷新报价」" };
+    }
+    if (!input.currentSignature || input.quoteSignature !== input.currentSignature) {
+        return { ready: false, reason: "配置已变更，正在等待最新报价" };
+    }
+    if (!input.quote.sufficient) {
+        return { ready: false, reason: "可用积分不足，请充值后再启动复刻" };
+    }
+    return { ready: true, reason: null };
 }
 
 export const SHOT_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [

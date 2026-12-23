@@ -54,11 +54,15 @@ import { ShopMediaPickerModal } from "../image/shop-media-picker-modal";
 import { RunMonitorPanel } from "./run-monitor-panel";
 import { SegmentEditor, type VideoModelSelectOption } from "./segment-editor";
 import {
+    buildMergeRunPayload,
     buildPaddedThreeToOnePreview,
+    buildQuoteRequestSignature,
+    evaluateLaunchQuoteGuard,
     extractPackageVerifiedFromProject,
     fetchEntryScriptProject,
     formatBytes,
     formatDurationMs,
+    isRunBelongsToProject,
     makeDefaultSegments,
     mapScriptProjectToSegments,
     MAX_PRODUCT_IMAGES,
@@ -67,9 +71,12 @@ import {
     MAX_VIDEO_SIZE_BYTES,
     readMediaDurationMs,
     resolveMergeFeedback,
+    resolveSegmentsAfterReferenceImport,
     statusDisplay,
     suggestedToDrafts,
+    type ComparisonLayout,
     type SegmentDraft,
+    type SegmentsSource,
     type UploadedMediaItem,
 } from "./video-helpers";
 import { VoiceCloneModal } from "./voice-clone-modal";
@@ -102,10 +109,15 @@ export default function ShopVideoPage() {
     const videoInputRef = useRef<HTMLInputElement>(null);
     const productInputRef = useRef<HTMLInputElement>(null);
     const entryHandledRef = useRef<string>("");
+    const entryInFlightRef = useRef<string>("");
+    const douyinImportSeqRef = useRef<number>(0);
+    const quoteAbortRef = useRef<AbortController | null>(null);
+    const quoteSeqRef = useRef<number>(0);
     const lastEventCursorRef = useRef<number>(0);
     const lastSubscribedRunIdRef = useRef<string>("");
     const forceFollowRunIdRef = useRef<string>("");
     const runStatusMapRef = useRef<Map<string, VideoReplicationStatus>>(new Map());
+    const segmentsSourceRef = useRef<SegmentsSource>("default");
 
     // 模型目录与能力摘要：面向全部登录用户直接读取后端冻结接口。
     const modelsQuery = useQuery({
@@ -147,29 +159,36 @@ export default function ShopVideoPage() {
     }, [modelsQuery.data?.defaultVideoModelId, videoModelIds]);
 
     const capabilities = capabilitiesQuery.data;
+    const readyCapabilities = capabilitiesQuery.isSuccess ? capabilities : undefined;
+    const capabilitiesReady = Boolean(readyCapabilities);
     const effectiveMaxDurationSec = capabilities && capabilities.maxDurationSec > 0 ? capabilities.maxDurationSec : Math.round(MAX_VIDEO_DURATION_MS / 1000);
     const effectiveMaxDurationMs = Math.min(MAX_VIDEO_DURATION_MS, effectiveMaxDurationSec * 1000);
     const effectiveMaxSegments = capabilities && capabilities.maxSegments > 0 ? Math.min(MAX_SEGMENTS, capabilities.maxSegments) : MAX_SEGMENTS;
-    const defaultComparisonLayout: "side_by_side" | "top_bottom" = capabilities?.comparisonLayout === "top_bottom" ? "top_bottom" : "side_by_side";
-    const linkParsingEnabled = capabilities?.linkParsingEnabled ?? true;
-    const ocrEnabled = capabilities?.ocrEnabled ?? true;
-    const voiceCloningEnabled = capabilities?.voiceCloningEnabled ?? true;
-    const comparisonExportEnabled = capabilities?.comparisonExportEnabled ?? true;
+    const defaultComparisonLayout: ComparisonLayout | undefined = readyCapabilities?.comparisonLayout === "top_bottom" ? "top_bottom" : readyCapabilities?.comparisonLayout === "side_by_side" ? "side_by_side" : undefined;
+    // 能力接口未就绪或失败时，不将未知开关默认视为已开启。
+    const linkParsingEnabled = readyCapabilities?.linkParsingEnabled === true;
+    const ocrEnabled = readyCapabilities?.ocrEnabled === true;
+    const voiceCloningEnabled = readyCapabilities?.voiceCloningEnabled === true;
+    const comparisonExportEnabled = readyCapabilities?.comparisonExportEnabled === true;
 
     const [runtimeChromiumBlocked, setRuntimeChromiumBlocked] = useState(false);
     const [chromiumHint, setChromiumHint] = useState<string>("");
-    const chromiumReady = capabilities ? Boolean(capabilities.chromiumReady) && !runtimeChromiumBlocked : !runtimeChromiumBlocked;
+    const chromiumReady = Boolean(readyCapabilities?.chromiumReady) && !runtimeChromiumBlocked;
     const canUseLinkParsing = linkParsingEnabled && chromiumReady;
 
     useEffect(() => {
-        if (capabilities && !capabilities.linkParsingEnabled) {
+        if (capabilitiesQuery.isError) {
+            setChromiumHint("暂无法读取站点外链解析能力，请先使用本地上传。");
+        } else if (!readyCapabilities) {
+            setChromiumHint("正在读取站点能力配置…");
+        } else if (!readyCapabilities.linkParsingEnabled) {
             setChromiumHint("后台已关闭外链解析功能，请改用本地上传。");
-        } else if (capabilities && !capabilities.chromiumReady) {
+        } else if (!readyCapabilities.chromiumReady) {
             setChromiumHint("服务器未就绪无头浏览器（Chromium），外链解析暂不可用，请改用本地上传。");
         } else if (!runtimeChromiumBlocked) {
             setChromiumHint("");
         }
-    }, [capabilities, runtimeChromiumBlocked]);
+    }, [capabilitiesQuery.isError, readyCapabilities, runtimeChromiumBlocked]);
 
     // Step & Project State
     const [activeStep, setActiveStep] = useState<StepIndex>(0);
@@ -214,6 +233,21 @@ export default function ShopVideoPage() {
     const [voices, setVoices] = useState<VideoReplicationVoice[]>([]);
     const [voiceModalOpen, setVoiceModalOpen] = useState(false);
     const [segments, setSegments] = useState<SegmentDraft[]>(() => makeDefaultSegments(15_000));
+    const segmentsRef = useRef<SegmentDraft[]>(segments);
+    segmentsRef.current = segments;
+
+    const replaceSegments = useCallback((next: SegmentDraft[], source?: SegmentsSource) => {
+        segmentsRef.current = next;
+        if (source) segmentsSourceRef.current = source;
+        setSegments(next);
+    }, []);
+
+    const handleUserChangeSegments = useCallback(
+        (next: SegmentDraft[]) => {
+            replaceSegments(next, "custom");
+        },
+        [replaceSegments],
+    );
 
     // Runs & SSE
     const [runs, setRuns] = useState<VideoReplicationRun[]>([]);
@@ -231,11 +265,26 @@ export default function ShopVideoPage() {
     const [savingProject, setSavingProject] = useState(false);
 
     // Quote
-    const [quoteState, setQuoteState] = useState<{ loading: boolean; data: VideoReplicationQuoteResult | null; error: string | null }>({
+    const [quoteState, setQuoteState] = useState<{ loading: boolean; data: VideoReplicationQuoteResult | null; signature: string; error: string | null }>({
         loading: false,
         data: null,
+        signature: "",
         error: null,
     });
+
+    const resetQuoteState = useCallback(() => {
+        quoteAbortRef.current?.abort();
+        quoteAbortRef.current = null;
+        quoteSeqRef.current += 1;
+        setQuoteState({ loading: false, data: null, signature: "", error: null });
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            quoteAbortRef.current?.abort();
+            quoteAbortRef.current = null;
+        };
+    }, []);
 
     useEffect(() => {
         if (!videoModelIds.length) {
@@ -285,8 +334,9 @@ export default function ShopVideoPage() {
     }, []);
 
     const applyProjectDetail = useCallback(
-        (detail: { project: VideoReplicationProject; analyses: VideoReplicationAnalysis[]; runs: VideoReplicationRun[] }, preferredRunId?: string) => {
+        (detail: { project: VideoReplicationProject; analyses: VideoReplicationAnalysis[]; runs: VideoReplicationRun[] }, preferredRunId?: string): "matched" | "missing" | "invalid" | "none" => {
             const p = detail.project;
+            activeProjectIdRef.current = p.id;
             setActiveProjectId(p.id);
             setProjectTitle(p.title || "");
             setProductName(p.productName || "");
@@ -319,9 +369,9 @@ export default function ShopVideoPage() {
             const latestAnalysis = (detail.analyses ?? []).find((a) => a.status === "succeeded" || a.status === "completed");
             const suggested = parseAnalysisSuggestedSegments(latestAnalysis);
             if (suggested.length > 0) {
-                setSegments(suggestedToDrafts(suggested, defaultVideoModelId, prodIds[0] || "", effectiveMaxSegments));
+                replaceSegments(suggestedToDrafts(suggested, defaultVideoModelId, prodIds[0] || "", effectiveMaxSegments), "analysis");
             } else {
-                setSegments(makeDefaultSegments(p.sourceDurationMs || 15_000, p.productName, defaultVideoModelId, prodIds[0] || "", effectiveMaxSegments, effectiveMaxDurationMs));
+                replaceSegments(makeDefaultSegments(p.sourceDurationMs || 15_000, p.productName, defaultVideoModelId, prodIds[0] || "", effectiveMaxSegments, effectiveMaxDurationMs), "default");
             }
 
             const runList = detail.runs ?? [];
@@ -329,51 +379,112 @@ export default function ShopVideoPage() {
             if (preferredRunId) {
                 const matched = runList.find((r) => r.id === preferredRunId);
                 if (matched) {
+                    if (!isRunBelongsToProject(matched, p.id)) {
+                        setSelectedRunId("");
+                        setRunSegments([]);
+                        setRunEvents([]);
+                        return "invalid";
+                    }
                     runStatusMapRef.current.set(matched.id, matched.status);
                     if (!isVideoReplicationTerminalStatus(matched.status)) {
                         forceFollowRunIdRef.current = matched.id;
                     }
                     setSelectedRunId(matched.id);
                     setActiveStep(3);
-                } else {
-                    setSelectedRunId(preferredRunId);
-                    setActiveStep(3);
+                    return "matched";
                 }
-            } else if (runList.length > 0) {
+                // 未在当前项目 runs 中找到时不盲目选中，交由 openProject 校验归属后再决定是否订阅 SSE。
+                setSelectedRunId("");
+                setRunSegments([]);
+                setRunEvents([]);
+                return "missing";
+            }
+            if (runList.length > 0) {
                 const activeRun = runList.find((r) => r.isActive) ?? runList[0];
                 runStatusMapRef.current.set(activeRun.id, activeRun.status);
                 setSelectedRunId(activeRun.id);
                 setActiveStep(3);
-            } else {
-                setSelectedRunId("");
-                setRunSegments([]);
-                setRunEvents([]);
+                return "matched";
             }
+            setSelectedRunId("");
+            setRunSegments([]);
+            setRunEvents([]);
+            return "none";
         },
-        [attachPaddedPreview, defaultVideoModelId, effectiveMaxDurationMs, effectiveMaxSegments],
+        [attachPaddedPreview, defaultVideoModelId, effectiveMaxDurationMs, effectiveMaxSegments, replaceSegments],
     );
 
+    const activeProjectIdRef = useRef<string>(activeProjectId);
+    activeProjectIdRef.current = activeProjectId;
+    const projectTitleRef = useRef<string>(projectTitle);
+    projectTitleRef.current = projectTitle;
+    const productNameRef = useRef<string>(productName);
+    productNameRef.current = productName;
+    const productImagesRef = useRef<UploadedMediaItem[]>(productImages);
+    productImagesRef.current = productImages;
+    const defaultModelIdRef = useRef<string>(defaultVideoModelId || defaultCatalogModelId);
+    defaultModelIdRef.current = defaultVideoModelId || defaultCatalogModelId;
+    const effectiveMaxSegmentsRef = useRef<number>(effectiveMaxSegments);
+    effectiveMaxSegmentsRef.current = effectiveMaxSegments;
+    const effectiveMaxDurationSecRef = useRef<number>(effectiveMaxDurationSec);
+    effectiveMaxDurationSecRef.current = effectiveMaxDurationSec;
+    const effectiveMaxDurationMsRef = useRef<number>(effectiveMaxDurationMs);
+    effectiveMaxDurationMsRef.current = effectiveMaxDurationMs;
+    const readOnlyRef = useRef<boolean>(readOnly);
+    readOnlyRef.current = readOnly;
+    const messageRef = useRef(message);
+    messageRef.current = message;
+
     const openProject = useCallback(
-        async (id: string, preferredRunId?: string) => {
+        async (id: string, preferredRunId?: string, signal?: AbortSignal): Promise<{ projectLoaded: boolean; runMatched: boolean }> => {
             try {
-                const detail = await getVideoReplicationProject(id);
-                applyProjectDetail(detail, preferredRunId);
-                if (preferredRunId && !(detail.runs ?? []).some((r) => r.id === preferredRunId)) {
-                    const runDetail = await getVideoReplicationRun(preferredRunId);
+                if (id !== activeProjectIdRef.current) {
+                    resetQuoteState();
+                }
+                const detail = await getVideoReplicationProject(id, signal);
+                if (signal?.aborted) return { projectLoaded: false, runMatched: false };
+                const matchResult = applyProjectDetail(detail, preferredRunId);
+                if (preferredRunId && matchResult === "invalid") {
+                    const msg = `指定的运行记录（${preferredRunId.slice(0, 8)}…）不属于当前复刻项目，已拒绝加载。`;
+                    setEntryWarning(msg);
+                    message.error(msg);
+                    return { projectLoaded: true, runMatched: false };
+                }
+                if (preferredRunId && matchResult === "missing") {
+                    const runDetail = await getVideoReplicationRun(preferredRunId, signal);
+                    if (signal?.aborted) return { projectLoaded: false, runMatched: false };
+                    if (!isRunBelongsToProject(runDetail.run, detail.project.id)) {
+                        const msg = `指定的运行记录（${preferredRunId.slice(0, 8)}…）不属于当前复刻项目，已拒绝加载。`;
+                        setSelectedRunId("");
+                        setRunSegments([]);
+                        setRunEvents([]);
+                        setEntryWarning(msg);
+                        message.error(msg);
+                        return { projectLoaded: true, runMatched: false };
+                    }
+                    runStatusMapRef.current.set(runDetail.run.id, runDetail.run.status);
+                    if (!isVideoReplicationTerminalStatus(runDetail.run.status)) {
+                        forceFollowRunIdRef.current = runDetail.run.id;
+                    }
                     setRuns((prev) => [runDetail.run, ...prev.filter((r) => r.id !== runDetail.run.id)]);
                     setRunSegments(runDetail.segments ?? []);
-                    runStatusMapRef.current.set(runDetail.run.id, runDetail.run.status);
+                    setSelectedRunId(runDetail.run.id);
+                    setActiveStep(3);
                 }
+                return { projectLoaded: true, runMatched: true };
             } catch (error) {
+                if (signal?.aborted) return { projectLoaded: false, runMatched: false };
                 const msg = error instanceof Error ? error.message : "加载复刻项目失败";
                 setEntryWarning(msg);
                 message.error(msg);
+                return { projectLoaded: false, runMatched: false };
             }
         },
-        [applyProjectDetail, message],
+        [applyProjectDetail, message, resetQuoteState],
     );
 
     const resetNewProject = () => {
+        activeProjectIdRef.current = "";
         setActiveProjectId("");
         setProjectTitle("");
         setProductName("");
@@ -390,7 +501,7 @@ export default function ShopVideoPage() {
         setPackageVerified(false);
         setOcrAvailable(true);
         setOcrMessage("");
-        setSegments(makeDefaultSegments(15_000, "", defaultVideoModelId, "", effectiveMaxSegments, effectiveMaxDurationMs));
+        replaceSegments(makeDefaultSegments(15_000, "", defaultVideoModelId, "", effectiveMaxSegments, effectiveMaxDurationMs), "default");
         setRuns([]);
         setSelectedRunId("");
         setSseGeneration(0);
@@ -398,6 +509,7 @@ export default function ShopVideoPage() {
         setRunEvents([]);
         setRunMergeFeedbackMap({});
         setStreamState("disconnected");
+        resetQuoteState();
         setActiveStep(0);
     };
 
@@ -460,6 +572,7 @@ export default function ShopVideoPage() {
                 packageText: nextPackageText.trim() || undefined,
                 briefJson: Object.keys(briefPayload).length > 0 ? JSON.stringify(briefPayload) : undefined,
             });
+            activeProjectIdRef.current = created.id;
             setActiveProjectId(created.id);
             setProjectTitle(created.title);
             void queryClient.invalidateQueries({ queryKey: ["video-replication-projects"] });
@@ -468,9 +581,21 @@ export default function ShopVideoPage() {
         [activeProjectId, douyinItemIdParam, packageText, packageVerified, productImages, productName, projectTitle, queryClient, scriptProjectIdParam, sourceType, sourceUrl, sourceVideo],
     );
 
+    const ensureProjectSavedRef = useRef(ensureProjectSaved);
+    ensureProjectSavedRef.current = ensureProjectSaved;
+    const openProjectRef = useRef(openProject);
+    openProjectRef.current = openProject;
+    const attachPaddedPreviewRef = useRef(attachPaddedPreview);
+    attachPaddedPreviewRef.current = attachPaddedPreview;
+
+    const appendEntryWarning = useCallback((warning: string) => {
+        setEntryWarning((prev) => (prev && !prev.includes(warning) ? `${prev}；${warning}` : warning));
+    }, []);
+
     const importDouyinMediaAsResource = useCallback(
         async (itemId: string, signal?: AbortSignal, options?: { autoOnlyIfSmall?: boolean }) => {
             const mediaUrl = douyinHotMediaUrl(itemId);
+            const seq = ++douyinImportSeqRef.current;
             setImportingDouyinMedia(true);
             setVideoError(null);
             try {
@@ -521,8 +646,8 @@ export default function ShopVideoPage() {
                 });
 
                 const autoImportLimit = 50 * 1024 * 1024;
-                if (readOnly || (options?.autoOnlyIfSmall && totalBytes > autoImportLimit)) {
-                    if (!readOnly && totalBytes > autoImportLimit) {
+                if (readOnlyRef.current || (options?.autoOnlyIfSmall && totalBytes > autoImportLimit)) {
+                    if (!readOnlyRef.current && totalBytes > autoImportLimit) {
                         setEntryBanner((prev) => (prev ? `${prev}；参考片体积较大，请点击「转存为项目参考片」` : "爆款参考片体积较大，请点击「转存为项目参考片」"));
                     }
                     return;
@@ -541,6 +666,7 @@ export default function ShopVideoPage() {
                     return;
                 }
                 const blob = await fullRes.blob();
+                if (signal?.aborted) return;
                 if (blob.size <= 0) {
                     setImportTab("upload");
                     setVideoError("爆款视频内容为空，请改用「本地上传」。");
@@ -554,8 +680,9 @@ export default function ShopVideoPage() {
                 const ext = (blob.type || "").includes("webm") ? "webm" : "mp4";
                 const file = new File([blob], `douyin-${itemId.slice(0, 12)}.${ext}`, { type: blob.type || "video/mp4" });
                 const durationMs = await readMediaDurationMs(file, "video");
-                if (durationMs > effectiveMaxDurationMs) {
-                    const detailMsg = `爆款视频时长（${formatDurationMs(durationMs)}）超过当前站点上限 ${effectiveMaxDurationSec} 秒，请裁剪后本地上传。`;
+                if (signal?.aborted) return;
+                if (durationMs > effectiveMaxDurationMsRef.current) {
+                    const detailMsg = `爆款视频时长（${formatDurationMs(durationMs)}）超过当前站点上限 ${effectiveMaxDurationSecRef.current} 秒，请裁剪后本地上传。`;
                     setImportTab("upload");
                     setVideoError(detailMsg);
                     setEntryWarning(detailMsg);
@@ -565,6 +692,7 @@ export default function ShopVideoPage() {
                     fileName: file.name,
                     durationMs: durationMs || undefined,
                 });
+                if (signal?.aborted) return;
                 const item: UploadedMediaItem = {
                     resourceId: uploaded.id,
                     name: file.name,
@@ -574,13 +702,42 @@ export default function ShopVideoPage() {
                     width: uploaded.width,
                     height: uploaded.height,
                 };
+                const nextTitle = projectTitleRef.current.trim() || `抖音爆款 ${itemId.slice(0, 8)}`;
+                const hadProject = Boolean(activeProjectIdRef.current);
+                await ensureProjectSavedRef.current({
+                    sourceResourceId: item.resourceId,
+                    durationMs: item.durationMs,
+                    sizeBytes: item.sizeBytes,
+                    sourceType: "douyin",
+                    sourceUrl: mediaUrl,
+                    title: nextTitle,
+                });
+                if (signal?.aborted) return;
                 setSourceType("douyin");
                 setSourceUrl(mediaUrl);
                 setSourceVideo(item);
-                if (item.durationMs && item.durationMs > 0) {
-                    setSegments((prev) => (prev.every((s) => !s.scriptText) ? makeDefaultSegments(item.durationMs || 15_000, productName, defaultVideoModelId, productImages[0]?.resourceId, effectiveMaxSegments, effectiveMaxDurationMs) : prev));
+                if (!projectTitleRef.current.trim()) setProjectTitle(nextTitle);
+                if (hadProject) setAnalyses([]);
+                const resolved = resolveSegmentsAfterReferenceImport({
+                    currentSource: segmentsSourceRef.current,
+                    currentSegments: segmentsRef.current,
+                    referenceDurationMs: item.durationMs,
+                    productName: productNameRef.current,
+                    defaultModelId: defaultModelIdRef.current,
+                    defaultProductResourceId: productImagesRef.current[0]?.resourceId,
+                    maxSegments: effectiveMaxSegmentsRef.current,
+                    maxDurationMs: effectiveMaxDurationMsRef.current,
+                });
+                replaceSegments(resolved.nextSegments, resolved.nextSource);
+                if (resolved.durationWarning) {
+                    appendEntryWarning(resolved.durationWarning);
+                    messageRef.current.warning(resolved.durationWarning);
                 }
-                setEntryBanner((prev) => (prev ? `${prev}；已自动导入参考视频` : "已自动导入爆款参考视频"));
+                const successText = hadProject ? "爆款参考视频已转存并更新项目参考片" : "爆款参考视频已自动导入并关联项目";
+                setEntryBanner((prev) => (prev ? `${prev}；${successText}` : successText));
+                if (!options?.autoOnlyIfSmall) {
+                    messageRef.current.success(successText);
+                }
             } catch (error) {
                 if (signal?.aborted) return;
                 const detailMsg = error instanceof Error ? `${error.message}（可改用「本地上传」继续复刻）` : "读取爆款参考视频失败，请改用「本地上传」";
@@ -588,134 +745,173 @@ export default function ShopVideoPage() {
                 setEntryWarning(detailMsg);
                 setImportTab("upload");
             } finally {
-                if (!signal?.aborted) setImportingDouyinMedia(false);
+                if (douyinImportSeqRef.current === seq) {
+                    setImportingDouyinMedia(false);
+                }
             }
         },
-        [defaultVideoModelId, effectiveMaxDurationMs, effectiveMaxDurationSec, effectiveMaxSegments, productImages, productName, readOnly],
+        [appendEntryWarning, replaceSegments],
     );
 
+    const importDouyinMediaRef = useRef(importDouyinMediaAsResource);
+    importDouyinMediaRef.current = importDouyinMediaAsResource;
+
     // 读取 URL 入口参数 (?projectId&runId / ?douyinItemId / ?sourceImageId / ?scriptProjectId)
+    // 与模型目录、能力回调等可变依赖解耦，仅在入口任务真正完成且未中止时才标记 entryHandledRef。
+    const scriptCapsReady = !scriptProjectIdParam || capabilitiesQuery.isFetched || capabilitiesQuery.isError;
     useEffect(() => {
-        if (scriptProjectIdParam && user?.id && !capabilitiesQuery.isFetched && !capabilitiesQuery.isError) {
-            return;
-        }
-        const key = `${projectIdParam}|${runIdParam}|${douyinItemIdParam}|${sourceImageIdParam}|${scriptProjectIdParam}`;
-        if (!key.replace(/\|/g, "") || entryHandledRef.current === key) return;
-        entryHandledRef.current = key;
+        if (!user?.id || !scriptCapsReady) return;
+        const paramKey = `${projectIdParam}|${runIdParam}|${douyinItemIdParam}|${sourceImageIdParam}|${scriptProjectIdParam}`;
+        if (!paramKey.replace(/\|/g, "")) return;
+        const key = `${user.id}|${paramKey}`;
+        if (entryHandledRef.current === key || entryInFlightRef.current === key) return;
+
+        entryInFlightRef.current = key;
         const controller = new AbortController();
+        let cancelled = false;
+        let launchedDouyinImport = false;
         const notices: string[] = [];
         setEntryWarning(null);
 
-        if (projectIdParam) {
-            notices.push(runIdParam ? `已定位复刻项目并加载指定运行（${runIdParam.slice(0, 8)}…）` : `已加载指定复刻项目`);
-            void openProject(projectIdParam, runIdParam || undefined);
-            setEntryBanner(notices.join("；"));
-            return () => controller.abort();
-        }
+        const runEntry = async () => {
+            const tasks: Array<Promise<void>> = [];
 
-        if (sourceImageIdParam) {
-            const imgItem: UploadedMediaItem = {
-                resourceId: sourceImageIdParam,
-                name: "带入商品图",
-                url: resourceFileUrl(sourceImageIdParam),
-            };
-            setProductImages([imgItem]);
-            void attachPaddedPreview(imgItem);
-            setSegments((prev) => prev.map((s) => ({ ...s, productResourceId: s.productResourceId || sourceImageIdParam })));
-            notices.push("已带入商品参考图");
-        }
-
-        if (douyinItemIdParam) {
-            setSourceType("douyin");
-            setImportTab("link");
-            notices.push(`已关联抖音爆款素材（ID: ${douyinItemIdParam.slice(0, 8)}…）`);
-            void getDouyinAnalysis(douyinItemIdParam, controller.signal)
-                .then((analysis) => {
-                    const parsed = parseDouyinAnalysis(analysis);
-                    const summaryParts = [parsed.summary, parsed.sellingPoints.length ? `卖点：${parsed.sellingPoints.join("；")}` : ""].filter(Boolean);
-                    if (summaryParts.length > 0) {
-                        setPackageText((prev) => prev || summaryParts.join("\n"));
-                    }
-                    const scriptLines = parsed.transcript
-                        .split(/\r?\n+/)
-                        .map((l) => l.trim())
-                        .filter(Boolean);
-                    if (parsed.hooks.length > 0 || scriptLines.length > 0) {
-                        setSegments((prev) =>
-                            prev.map((seg, idx) => ({
-                                ...seg,
-                                prompt: seg.prompt || parsed.hooks[idx] || parsed.summary || "",
-                                scriptText: seg.scriptText || scriptLines[idx] || (idx === 0 ? parsed.transcript.slice(0, 240) : ""),
-                            })),
-                        );
-                    }
-                })
-                .catch((error) => {
-                    if (controller.signal.aborted) return;
-                    setEntryWarning((prev) => prev || (error instanceof Error ? `读取爆款拆解失败：${error.message}` : "读取爆款拆解失败，可手动补充文案与分镜。"));
-                });
-            void importDouyinMediaAsResource(douyinItemIdParam, controller.signal, { autoOnlyIfSmall: true });
-        }
-
-        if (scriptProjectIdParam) {
-            void fetchEntryScriptProject(scriptProjectIdParam, controller.signal)
-                .then((scriptProj) => {
-                    if (!scriptProj) {
-                        const msg = "未找到对应的带货剧本，请返回剧本工作台重试。";
-                        setEntryWarning(msg);
-                        message.error(msg);
-                        return;
-                    }
-                    if (scriptProj.title) setProjectTitle((prev) => prev || `${scriptProj.title} · 复刻`);
-                    const mapped = mapScriptProjectToSegments(scriptProj, {
-                        maxSegments: effectiveMaxSegments,
-                        maxDurationSec: effectiveMaxDurationSec,
-                        defaultModelId: defaultVideoModelId || defaultCatalogModelId,
-                        defaultProductResourceId: sourceImageIdParam,
+            if (projectIdParam) {
+                tasks.push(
+                    openProjectRef.current(projectIdParam, runIdParam || undefined, controller.signal).then((result) => {
+                        if (cancelled || controller.signal.aborted || !result.projectLoaded) return;
+                        if (runIdParam && result.runMatched) {
+                            setEntryBanner(`已定位复刻项目并加载指定运行（${runIdParam.slice(0, 8)}…）`);
+                        } else {
+                            setEntryBanner("已加载指定复刻项目");
+                        }
+                    }),
+                );
+            } else {
+                if (sourceImageIdParam) {
+                    const imgItem: UploadedMediaItem = {
+                        resourceId: sourceImageIdParam,
+                        name: "带入商品图",
+                        url: resourceFileUrl(sourceImageIdParam),
+                    };
+                    setProductImages([imgItem]);
+                    void attachPaddedPreviewRef.current(imgItem);
+                    setSegments((prev) => {
+                        const next = prev.map((s) => ({ ...s, productResourceId: s.productResourceId || sourceImageIdParam }));
+                        segmentsRef.current = next;
+                        return next;
                     });
-                    if (mapped.productName) setProductName((prev) => prev || mapped.productName);
-                    if (mapped.packageSummary) setPackageText((prev) => prev || mapped.packageSummary);
-                    if (mapped.segments.length > 0) {
-                        setSegments(mapped.segments);
-                    }
-                    const label = scriptProj.title || scriptProjectIdParam.slice(0, 8);
-                    setEntryBanner((prev) => (prev ? `${prev}；已从剧本「${label}」导入 ${mapped.segments.length}/${mapped.totalShots} 段分镜` : `已从剧本「${label}」导入 ${mapped.segments.length}/${mapped.totalShots} 段分镜`));
-                    if (mapped.warnings.length > 0) {
-                        const warnMsg = mapped.warnings.join(" ");
-                        setEntryWarning(warnMsg);
-                        message.warning(warnMsg);
-                    }
-                })
-                .catch((error) => {
-                    if (controller.signal.aborted) return;
-                    const msg = error instanceof Error ? `读取关联剧本失败：${error.message}` : "读取关联剧本失败";
-                    setEntryWarning(msg);
-                    message.error(msg);
-                });
-        }
+                    notices.push("已带入商品参考图");
+                }
 
-        if (notices.length > 0) {
-            setEntryBanner(notices.join("；"));
-        }
-        return () => controller.abort();
-    }, [
-        attachPaddedPreview,
-        capabilitiesQuery.isError,
-        capabilitiesQuery.isFetched,
-        defaultCatalogModelId,
-        defaultVideoModelId,
-        douyinItemIdParam,
-        effectiveMaxDurationSec,
-        effectiveMaxSegments,
-        importDouyinMediaAsResource,
-        message,
-        openProject,
-        projectIdParam,
-        runIdParam,
-        scriptProjectIdParam,
-        sourceImageIdParam,
-        user?.id,
-    ]);
+                if (douyinItemIdParam) {
+                    launchedDouyinImport = true;
+                    setSourceType("douyin");
+                    setImportTab("link");
+                    notices.push(`已关联抖音爆款素材（ID: ${douyinItemIdParam.slice(0, 8)}…）`);
+                    tasks.push(
+                        getDouyinAnalysis(douyinItemIdParam, controller.signal)
+                            .then((analysis) => {
+                                if (cancelled || controller.signal.aborted) return;
+                                const parsed = parseDouyinAnalysis(analysis);
+                                const summaryParts = [parsed.summary, parsed.sellingPoints.length ? `卖点：${parsed.sellingPoints.join("；")}` : ""].filter(Boolean);
+                                if (summaryParts.length > 0) {
+                                    setPackageText((prev) => prev || summaryParts.join("\n"));
+                                }
+                                const scriptLines = parsed.transcript
+                                    .split(/\r?\n+/)
+                                    .map((l) => l.trim())
+                                    .filter(Boolean);
+                                if (parsed.hooks.length > 0 || scriptLines.length > 0) {
+                                    setSegments((prev) => {
+                                        const next = prev.map((seg, idx) => ({
+                                            ...seg,
+                                            prompt: seg.prompt || parsed.hooks[idx] || parsed.summary || "",
+                                            scriptText: seg.scriptText || scriptLines[idx] || (idx === 0 ? parsed.transcript.slice(0, 240) : ""),
+                                        }));
+                                        segmentsRef.current = next;
+                                        return next;
+                                    });
+                                }
+                            })
+                            .catch((error) => {
+                                if (cancelled || controller.signal.aborted) return;
+                                setEntryWarning((prev) => prev || (error instanceof Error ? `读取爆款拆解失败：${error.message}` : "读取爆款拆解失败，可手动补充文案与分镜。"));
+                            }),
+                    );
+                    tasks.push(importDouyinMediaRef.current(douyinItemIdParam, controller.signal, { autoOnlyIfSmall: true }));
+                }
+
+                if (scriptProjectIdParam) {
+                    tasks.push(
+                        fetchEntryScriptProject(scriptProjectIdParam, controller.signal)
+                            .then((scriptProj) => {
+                                if (cancelled || controller.signal.aborted) return;
+                                if (!scriptProj) {
+                                    const msg = "未找到对应的带货剧本，请返回剧本工作台重试。";
+                                    setEntryWarning(msg);
+                                    messageRef.current.error(msg);
+                                    return;
+                                }
+                                if (scriptProj.title) setProjectTitle((prev) => prev || `${scriptProj.title} · 复刻`);
+                                const mapped = mapScriptProjectToSegments(scriptProj, {
+                                    maxSegments: effectiveMaxSegmentsRef.current,
+                                    maxDurationSec: effectiveMaxDurationSecRef.current,
+                                    defaultModelId: defaultModelIdRef.current,
+                                    defaultProductResourceId: sourceImageIdParam,
+                                });
+                                if (mapped.productName) setProductName((prev) => prev || mapped.productName);
+                                if (mapped.packageSummary) setPackageText((prev) => prev || mapped.packageSummary);
+                                if (mapped.segments.length > 0) {
+                                    replaceSegments(mapped.segments, "script");
+                                }
+                                const label = scriptProj.title || scriptProjectIdParam.slice(0, 8);
+                                setEntryBanner((prev) => (prev ? `${prev}；已从剧本「${label}」导入 ${mapped.segments.length}/${mapped.totalShots} 段分镜` : `已从剧本「${label}」导入 ${mapped.segments.length}/${mapped.totalShots} 段分镜`));
+                                if (mapped.warnings.length > 0) {
+                                    const warnMsg = mapped.warnings.join(" ");
+                                    setEntryWarning(warnMsg);
+                                    messageRef.current.warning(warnMsg);
+                                }
+                            })
+                            .catch((error) => {
+                                if (cancelled || controller.signal.aborted) return;
+                                const msg = error instanceof Error ? `读取关联剧本失败：${error.message}` : "读取关联剧本失败";
+                                setEntryWarning(msg);
+                                messageRef.current.error(msg);
+                            }),
+                    );
+                }
+
+                if (notices.length > 0) {
+                    setEntryBanner(notices.join("；"));
+                }
+            }
+
+            try {
+                await Promise.allSettled(tasks);
+                if (!cancelled && !controller.signal.aborted) {
+                    entryHandledRef.current = key;
+                }
+            } finally {
+                if (entryInFlightRef.current === key) {
+                    entryInFlightRef.current = "";
+                }
+            }
+        };
+
+        void runEntry();
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+            if (entryInFlightRef.current === key) {
+                entryInFlightRef.current = "";
+            }
+            if (launchedDouyinImport) {
+                setImportingDouyinMedia(false);
+            }
+        };
+    }, [douyinItemIdParam, projectIdParam, replaceSegments, runIdParam, scriptCapsReady, scriptProjectIdParam, sourceImageIdParam, user?.id]);
 
     const handleSaveProjectMeta = async () => {
         if (readOnly) return;
@@ -785,9 +981,23 @@ export default function ShopVideoPage() {
             setSourceVideo(item);
             if (!projectTitle.trim()) setProjectTitle(nextTitle);
             if (hadProject) setAnalyses([]);
-            setSegments(makeDefaultSegments(item.durationMs || 15_000, productName, defaultVideoModelId, productImages[0]?.resourceId, effectiveMaxSegments, effectiveMaxDurationMs));
+            const resolved = resolveSegmentsAfterReferenceImport({
+                currentSource: segmentsSourceRef.current,
+                currentSegments: segmentsRef.current,
+                referenceDurationMs: item.durationMs,
+                productName,
+                defaultModelId: defaultVideoModelId,
+                defaultProductResourceId: productImages[0]?.resourceId,
+                maxSegments: effectiveMaxSegments,
+                maxDurationMs: effectiveMaxDurationMs,
+            });
+            replaceSegments(resolved.nextSegments, resolved.nextSource);
+            if (resolved.durationWarning) {
+                appendEntryWarning(resolved.durationWarning);
+                message.warning(resolved.durationWarning);
+            }
             setUploadProgress(100);
-            message.success(hadProject ? "已更换参考视频并清理旧分析结果" : "参考视频已上传并关联项目");
+            message.success(resolved.preserved ? (hadProject ? "已更换参考视频（保留现有分镜）并清理旧分析结果" : "参考视频已上传并关联项目（已保留剧本分镜）") : hadProject ? "已更换参考视频并清理旧分析结果" : "参考视频已上传并关联项目");
         } catch (error) {
             setVideoError(error instanceof Error ? error.message : "上传参考视频失败");
         } finally {
@@ -828,8 +1038,22 @@ export default function ShopVideoPage() {
             setSourceVideo(item);
             if (!projectTitle.trim()) setProjectTitle(nextTitle);
             if (hadProject) setAnalyses([]);
-            setSegments(makeDefaultSegments(item.durationMs || 15_000, productName, defaultVideoModelId, productImages[0]?.resourceId, effectiveMaxSegments, effectiveMaxDurationMs));
-            message.success(hadProject ? "已更换参考视频并清理旧分析结果" : "已成功解析并导入参考视频");
+            const resolved = resolveSegmentsAfterReferenceImport({
+                currentSource: segmentsSourceRef.current,
+                currentSegments: segmentsRef.current,
+                referenceDurationMs: item.durationMs,
+                productName,
+                defaultModelId: defaultVideoModelId,
+                defaultProductResourceId: productImages[0]?.resourceId,
+                maxSegments: effectiveMaxSegments,
+                maxDurationMs: effectiveMaxDurationMs,
+            });
+            replaceSegments(resolved.nextSegments, resolved.nextSource);
+            if (resolved.durationWarning) {
+                appendEntryWarning(resolved.durationWarning);
+                message.warning(resolved.durationWarning);
+            }
+            message.success(resolved.preserved ? (hadProject ? "已更换参考视频（保留现有分镜）并清理旧分析结果" : "已成功解析并导入参考视频（已保留剧本分镜）") : hadProject ? "已更换参考视频并清理旧分析结果" : "已成功解析并导入参考视频");
         } catch (error) {
             if (isChromiumUnavailableError(error)) {
                 setRuntimeChromiumBlocked(true);
@@ -856,7 +1080,7 @@ export default function ShopVideoPage() {
                     if (finished && (finished.status === "succeeded" || finished.status === "completed")) {
                         const suggested = parseAnalysisSuggestedSegments(finished);
                         if (suggested.length > 0) {
-                            setSegments(suggestedToDrafts(suggested, defaultVideoModelId, productImages[0]?.resourceId || "", effectiveMaxSegments));
+                            replaceSegments(suggestedToDrafts(suggested, defaultVideoModelId, productImages[0]?.resourceId || "", effectiveMaxSegments), "analysis");
                             message.success(`拆解完成，已自动生成 ${Math.min(suggested.length, effectiveMaxSegments)} 段推荐分镜`);
                         }
                     } else if (finished && finished.status === "failed") {
@@ -1047,36 +1271,101 @@ export default function ShopVideoPage() {
         [defaultVideoModelId, productImages, segments, sourceVideo?.resourceId],
     );
 
-    const segmentQuoteSignature = useMemo(() => segmentInputs.map((s) => `${s.segmentIndex}:${s.videoModelId || ""}:${s.durationMs || 0}:${s.productResourceId || ""}`).join("|"), [segmentInputs]);
-    const debouncedQuoteSignature = useDebouncedValue(segmentQuoteSignature, 300);
-
-    // Quote refresh
-    const refreshQuote = useCallback(async () => {
-        if (!activeProjectId || !defaultVideoModelId || !segmentInputs.length || readOnly) return;
-        setQuoteState((prev) => ({ ...prev, loading: true, error: null }));
-        try {
-            const data = await quoteVideoReplicationRun(activeProjectId, {
-                videoModelId: defaultVideoModelId,
-                voiceId: voiceId || undefined,
+    const currentQuoteSignature = useMemo(
+        () =>
+            buildQuoteRequestSignature({
+                projectId: activeProjectId,
+                defaultVideoModelId,
+                voiceId,
                 segments: segmentInputs,
-            });
-            setQuoteState({ loading: false, data, error: null });
+            }),
+        [activeProjectId, defaultVideoModelId, segmentInputs, voiceId],
+    );
+    const debouncedQuoteSignature = useDebouncedValue(currentQuoteSignature, 300);
+
+    const quoteParamsRef = useRef({
+        activeProjectId,
+        defaultVideoModelId,
+        voiceId,
+        segmentInputs,
+        currentQuoteSignature,
+        readOnly,
+    });
+    quoteParamsRef.current = {
+        activeProjectId,
+        defaultVideoModelId,
+        voiceId,
+        segmentInputs,
+        currentQuoteSignature,
+        readOnly,
+    };
+
+    // Quote refresh：带 AbortController、递增序列号和签名校验，丢弃过期响应。
+    const refreshQuote = useCallback(async () => {
+        const params = quoteParamsRef.current;
+        if (!params.activeProjectId || !params.defaultVideoModelId || !params.segmentInputs.length || params.readOnly) return;
+        quoteAbortRef.current?.abort();
+        const controller = new AbortController();
+        quoteAbortRef.current = controller;
+        const seq = ++quoteSeqRef.current;
+        const reqSig = params.currentQuoteSignature;
+        setQuoteState((prev) => ({
+            loading: true,
+            data: prev.signature === reqSig ? prev.data : null,
+            signature: prev.signature === reqSig ? prev.signature : "",
+            error: null,
+        }));
+        try {
+            const data = await quoteVideoReplicationRun(
+                params.activeProjectId,
+                {
+                    videoModelId: params.defaultVideoModelId,
+                    voiceId: params.voiceId || undefined,
+                    segments: params.segmentInputs,
+                },
+                controller.signal,
+            );
+            if (controller.signal.aborted || seq !== quoteSeqRef.current || reqSig !== quoteParamsRef.current.currentQuoteSignature) {
+                return;
+            }
+            setQuoteState({ loading: false, data, signature: reqSig, error: null });
         } catch (error) {
-            setQuoteState({ loading: false, data: null, error: error instanceof Error ? error.message : "报价获取失败" });
+            if (controller.signal.aborted || seq !== quoteSeqRef.current) {
+                return;
+            }
+            setQuoteState({ loading: false, data: null, signature: "", error: error instanceof Error ? error.message : "报价获取失败" });
         }
-    }, [activeProjectId, defaultVideoModelId, readOnly, segmentInputs, voiceId]);
+    }, []);
 
     useEffect(() => {
-        if (activeStep === 3 && activeProjectId && defaultVideoModelId && debouncedQuoteSignature && !readOnly) {
+        if (activeStep === 3 && activeProjectId && defaultVideoModelId && segmentInputs.length > 0 && debouncedQuoteSignature && !readOnly) {
             void refreshQuote();
         }
-    }, [activeStep, activeProjectId, debouncedQuoteSignature, defaultVideoModelId, readOnly, refreshQuote]);
+    }, [activeStep, activeProjectId, debouncedQuoteSignature, defaultVideoModelId, readOnly, refreshQuote, segmentInputs.length]);
+
+    const launchQuoteGuard = useMemo(
+        () =>
+            evaluateLaunchQuoteGuard({
+                hasProject: Boolean(activeProjectId),
+                hasModel: Boolean(defaultVideoModelId),
+                hasSegments: segmentInputs.length > 0,
+                quoteLoading: quoteState.loading,
+                quoteError: quoteState.error,
+                quote: quoteState.data,
+                quoteSignature: quoteState.signature,
+                currentSignature: currentQuoteSignature,
+            }),
+        [activeProjectId, currentQuoteSignature, defaultVideoModelId, quoteState, segmentInputs.length],
+    );
 
     // Load selected run detail
     const loadRunDetail = useCallback(async (runId: string) => {
         if (!runId) return;
         try {
             const detail = await getVideoReplicationRun(runId);
+            if (activeProjectIdRef.current && !isRunBelongsToProject(detail.run, activeProjectIdRef.current)) {
+                return;
+            }
             runStatusMapRef.current.set(detail.run.id, detail.run.status);
             if (isVideoReplicationTerminalStatus(detail.run.status) && forceFollowRunIdRef.current === detail.run.id) {
                 forceFollowRunIdRef.current = "";
@@ -1130,13 +1419,19 @@ export default function ShopVideoPage() {
 
     const handleLaunchRun = async () => {
         if (readOnly) return;
-        if (!defaultVideoModelId) {
-            message.warning("请先选择视频生成模型");
+        if (!launchQuoteGuard.ready) {
+            message.warning(launchQuoteGuard.reason || "请先完成当前配置的积分报价");
             return;
         }
         setLaunchingRun(true);
         try {
             const proj = await ensureProjectSaved();
+            const launchSig = buildQuoteRequestSignature({
+                projectId: proj.id,
+                defaultVideoModelId,
+                voiceId,
+                segments: segmentInputs,
+            });
             const detail = await createVideoReplicationRun(proj.id, {
                 idempotencyKey: `vr-${nanoid(16)}`,
                 videoModelId: defaultVideoModelId,
@@ -1146,7 +1441,7 @@ export default function ShopVideoPage() {
             setRuns((prev) => [detail.run, ...prev.filter((r) => r.id !== detail.run.id)]);
             setSelectedRunId(detail.run.id);
             setRunSegments(detail.segments ?? []);
-            if (detail.quote) setQuoteState({ loading: false, data: detail.quote, error: null });
+            if (detail.quote) setQuoteState({ loading: false, data: detail.quote, signature: launchSig, error: null });
             setActiveStep(3);
             message.success("复刻运行已启动，实时推送中…");
         } catch (error) {
@@ -1171,15 +1466,11 @@ export default function ShopVideoPage() {
         }
     };
 
-    const handleMergeRun = async (layout: "side_by_side" | "top_bottom") => {
+    const handleMergeRun = async (userSelectedLayout?: ComparisonLayout) => {
         if (!selectedRunId || readOnly) return;
         setMergingRun(true);
         try {
-            const detail = await mergeVideoReplicationRun(selectedRunId, {
-                layout,
-                leftLabel: "原片",
-                rightLabel: "复刻",
-            });
+            const detail = await mergeVideoReplicationRun(selectedRunId, buildMergeRunPayload({ userSelectedLayout }));
             setRuns((prev) => prev.map((r) => (r.id === detail.run.id ? detail.run : r)));
             setRunSegments(detail.segments ?? []);
             setRunMergeFeedbackMap((prev) => ({
@@ -1560,7 +1851,11 @@ export default function ShopVideoPage() {
                                     <div className="sv-section-head">
                                         <span className="sv-field-label">包装核心文案核验</span>
                                         <div className="sv-header-actions">
-                                            {!ocrEnabled ? (
+                                            {!capabilitiesReady ? (
+                                                <span className="sv-pill" data-tone="neutral">
+                                                    {capabilitiesQuery.isError ? "未能读取 OCR 配置 · 可手动录入" : "正在检测 OCR 配置…"}
+                                                </span>
+                                            ) : !ocrEnabled ? (
                                                 <span className="sv-pill" data-tone="warn">
                                                     站点已关闭 OCR · 请手动录入
                                                 </span>
@@ -1625,7 +1920,7 @@ export default function ShopVideoPage() {
                                     onChangeVoiceId={setVoiceId}
                                     onOpenVoiceClone={() => setVoiceModalOpen(true)}
                                     onDeleteVoice={(id) => void handleDeleteVoice(id)}
-                                    onChangeSegments={setSegments}
+                                    onChangeSegments={handleUserChangeSegments}
                                 />
 
                                 <div className="sv-step-footer">
@@ -1650,9 +1945,12 @@ export default function ShopVideoPage() {
                                     quote={quoteState.data}
                                     quoteLoading={quoteState.loading}
                                     quoteError={quoteState.error}
+                                    quoteStale={Boolean(activeProjectId && defaultVideoModelId && segmentInputs.length > 0 && quoteState.signature !== currentQuoteSignature && !quoteState.error)}
+                                    hasProject={Boolean(activeProjectId)}
+                                    launchDisabledReason={launchQuoteGuard.reason}
                                     modelNameMap={modelNameMap}
                                     defaultComparisonLayout={defaultComparisonLayout}
-                                    comparisonExportEnabled={comparisonExportEnabled}
+                                    comparisonExportEnabled={capabilitiesReady ? comparisonExportEnabled : undefined}
                                     comparisonStatus={selectedMergeFeedback?.status ?? null}
                                     comparisonError={selectedMergeFeedback?.error ?? null}
                                     launching={launchingRun}
@@ -1661,7 +1959,7 @@ export default function ShopVideoPage() {
                                     regeneratingSegIdx={regeneratingSegIdx}
                                     activatingSegIdx={activatingSegIdx}
                                     readOnly={readOnly}
-                                    canLaunch={Boolean(defaultVideoModelId && segmentInputs.length > 0)}
+                                    canLaunch={launchQuoteGuard.ready}
                                     onSelectRun={setSelectedRunId}
                                     onRefreshQuote={() => void refreshQuote()}
                                     onLaunchRun={() => void handleLaunchRun()}

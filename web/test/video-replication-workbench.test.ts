@@ -3,7 +3,18 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import { computeCompareSeekTargets, computeCompareSyncPlan, extractPackageVerifiedFromProject, mapScriptProjectToSegments, resolveMergeFeedback } from "../src/pages/shop/video/video-helpers";
+import {
+    buildMergeRunPayload,
+    buildQuoteRequestSignature,
+    computeCompareSeekTargets,
+    computeCompareSyncPlan,
+    evaluateLaunchQuoteGuard,
+    extractPackageVerifiedFromProject,
+    isRunBelongsToProject,
+    mapScriptProjectToSegments,
+    resolveMergeFeedback,
+    resolveSegmentsAfterReferenceImport,
+} from "../src/pages/shop/video/video-helpers";
 import { shouldReconnectVideoReplicationStream } from "../src/services/api/video-replication";
 
 const webRoot = resolve(import.meta.dir, "..");
@@ -236,6 +247,194 @@ describe("GAP-F2 video replication helpers", () => {
         assert.equal(skipped.hideComparisonDownload, true);
         assert.match(skipped.message, /跳过并排对比/);
     });
+
+    it("preserves script and custom segments on reference video import and flags duration mismatch", () => {
+        const scriptSegs = [
+            {
+                key: "script-0",
+                segmentIndex: 0,
+                startSec: 0,
+                endSec: 4,
+                shotType: "close_up",
+                prompt: "特写防晒衣面料",
+                scriptText: "冰丝凉感",
+                productResourceId: "img-1",
+                padProductImage: true,
+                videoModelId: "model-a",
+            },
+            {
+                key: "script-1",
+                segmentIndex: 1,
+                startSec: 4,
+                endSec: 10,
+                shotType: "medium",
+                prompt: "模特转身展示",
+                scriptText: "UPF50+ 透气",
+                productResourceId: "img-1",
+                padProductImage: true,
+                videoModelId: "model-a",
+            },
+        ];
+
+        const keptWithWarning = resolveSegmentsAfterReferenceImport({
+            currentSource: "script",
+            currentSegments: scriptSegs,
+            referenceDurationMs: 25_000,
+            productName: "防晒衣",
+            defaultModelId: "model-a",
+        });
+        assert.equal(keptWithWarning.preserved, true);
+        assert.equal(keptWithWarning.nextSource, "script");
+        assert.deepEqual(keptWithWarning.nextSegments, scriptSegs);
+        assert.match(keptWithWarning.durationWarning || "", /剧本分镜.*10s.*25s/);
+
+        const keptWithoutWarning = resolveSegmentsAfterReferenceImport({
+            currentSource: "script",
+            currentSegments: scriptSegs,
+            referenceDurationMs: 10_500,
+        });
+        assert.equal(keptWithoutWarning.preserved, true);
+        assert.equal(keptWithoutWarning.durationWarning, null);
+
+        const keptCustom = resolveSegmentsAfterReferenceImport({
+            currentSource: "custom",
+            currentSegments: scriptSegs,
+            referenceDurationMs: 18_000,
+        });
+        assert.equal(keptCustom.preserved, true);
+        assert.equal(keptCustom.nextSource, "custom");
+        assert.match(keptCustom.durationWarning || "", /已编辑分镜.*10s.*18s/);
+
+        const replacedDefault = resolveSegmentsAfterReferenceImport({
+            currentSource: "default",
+            currentSegments: scriptSegs,
+            referenceDurationMs: 15_000,
+            productName: "防晒衣",
+            defaultModelId: "model-b",
+        });
+        assert.equal(replacedDefault.preserved, false);
+        assert.equal(replacedDefault.nextSource, "default");
+        assert.equal(replacedDefault.durationWarning, null);
+        assert.notEqual(replacedDefault.nextSegments[0].prompt, scriptSegs[0].prompt);
+    });
+
+    it("validates Run ownership against the current projectId before selecting or subscribing SSE", () => {
+        assert.equal(isRunBelongsToProject({ projectId: "proj-a" }, "proj-a"), true);
+        assert.equal(isRunBelongsToProject({ projectId: "proj-b" }, "proj-a"), false);
+        assert.equal(isRunBelongsToProject({ projectId: "" }, "proj-a"), false);
+        assert.equal(isRunBelongsToProject({ projectId: "proj-a" }, ""), false);
+        assert.equal(isRunBelongsToProject(null, "proj-a"), false);
+    });
+
+    it("omits layout in merge request payload when user has not explicitly picked a layout", () => {
+        const autoPayload = buildMergeRunPayload({});
+        assert.equal("layout" in autoPayload, false);
+        assert.equal(autoPayload.leftLabel, "原片");
+        assert.equal(autoPayload.rightLabel, "复刻");
+
+        const pickedPayload = buildMergeRunPayload({ userSelectedLayout: "top_bottom" });
+        assert.equal(pickedPayload.layout, "top_bottom");
+    });
+
+    it("matches quote signature against current config and blocks launch on missing/stale/failed quote", () => {
+        const baseSegs = [
+            { segmentIndex: 0, videoModelId: "m1", durationMs: 5000, productResourceId: "img-1" },
+            { segmentIndex: 1, videoModelId: "m1", durationMs: 5000, productResourceId: "img-1" },
+        ];
+        const sigA = buildQuoteRequestSignature({ projectId: "proj-1", defaultVideoModelId: "m1", voiceId: "v1", segments: baseSegs });
+        const sigB = buildQuoteRequestSignature({
+            projectId: "proj-1",
+            defaultVideoModelId: "m1",
+            voiceId: "v1",
+            segments: [baseSegs[0], { ...baseSegs[1], durationMs: 8000 }],
+        });
+        assert.notEqual(sigA, sigB);
+
+        const validQuote = {
+            taskCount: 2,
+            totalMicrocredits: 2000,
+            availableMicrocredits: 5000,
+            sufficient: true,
+        };
+
+        assert.equal(
+            evaluateLaunchQuoteGuard({
+                hasProject: false,
+                hasModel: true,
+                hasSegments: true,
+                quoteLoading: false,
+                quoteError: null,
+                quote: null,
+                quoteSignature: "",
+                currentSignature: sigA,
+            }).ready,
+            false,
+        );
+
+        const stale = evaluateLaunchQuoteGuard({
+            hasProject: true,
+            hasModel: true,
+            hasSegments: true,
+            quoteLoading: false,
+            quoteError: null,
+            quote: validQuote,
+            quoteSignature: sigA,
+            currentSignature: sigB,
+        });
+        assert.equal(stale.ready, false);
+        assert.match(stale.reason || "", /配置已变更/);
+
+        const loading = evaluateLaunchQuoteGuard({
+            hasProject: true,
+            hasModel: true,
+            hasSegments: true,
+            quoteLoading: true,
+            quoteError: null,
+            quote: validQuote,
+            quoteSignature: sigA,
+            currentSignature: sigA,
+        });
+        assert.equal(loading.ready, false);
+
+        const failed = evaluateLaunchQuoteGuard({
+            hasProject: true,
+            hasModel: true,
+            hasSegments: true,
+            quoteLoading: false,
+            quoteError: "网络超时",
+            quote: null,
+            quoteSignature: "",
+            currentSignature: sigA,
+        });
+        assert.equal(failed.ready, false);
+        assert.match(failed.reason || "", /网络超时/);
+
+        const insufficient = evaluateLaunchQuoteGuard({
+            hasProject: true,
+            hasModel: true,
+            hasSegments: true,
+            quoteLoading: false,
+            quoteError: null,
+            quote: { ...validQuote, sufficient: false },
+            quoteSignature: sigA,
+            currentSignature: sigA,
+        });
+        assert.equal(insufficient.ready, false);
+        assert.match(insufficient.reason || "", /余额|积分不足/);
+
+        const ready = evaluateLaunchQuoteGuard({
+            hasProject: true,
+            hasModel: true,
+            hasSegments: true,
+            quoteLoading: false,
+            quoteError: null,
+            quote: validQuote,
+            quoteSignature: sigA,
+            currentSignature: sigA,
+        });
+        assert.equal(ready.ready, true);
+        assert.equal(ready.reason, null);
+    });
 });
 
 describe("GAP-F2 source red-line checks", () => {
@@ -256,6 +455,13 @@ describe("GAP-F2 source red-line checks", () => {
         assert.ok(!indexSource.includes("getAdminVideoAgentEnvHealth"));
         assert.ok(!indexSource.includes("Boolean(p.packageText?.trim())"));
         assert.ok(indexSource.includes("sseGeneration"));
+        assert.ok(indexSource.includes("entryInFlightRef"));
+        assert.ok(indexSource.includes("resolveSegmentsAfterReferenceImport"));
+        assert.ok(indexSource.includes("isRunBelongsToProject"));
+        assert.ok(indexSource.includes("buildMergeRunPayload"));
+        assert.ok(indexSource.includes("quoteSeqRef"));
+        assert.ok(indexSource.includes("capabilitiesReady"));
+        assert.ok(indexSource.includes("ensureProjectSavedRef.current"));
     });
 
     it("contains zero forbidden axios imports or legacy brand strings", () => {

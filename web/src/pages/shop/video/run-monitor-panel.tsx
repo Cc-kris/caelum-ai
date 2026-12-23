@@ -1,6 +1,6 @@
 import { Button, Input, Select, Tooltip } from "antd";
 import { AlertCircle, CheckCircle2, Download, Film, Layers, LoaderCircle, Play, RefreshCw, Sparkles, Square, Wallet, Wifi, WifiOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -18,7 +18,7 @@ import {
 } from "@/services/api/video-replication";
 
 import { ReplicationComparePlayer } from "./replication-compare-player";
-import { formatDurationMs, statusDisplay } from "./video-helpers";
+import { formatDurationMs, statusDisplay, type ComparisonLayout } from "./video-helpers";
 
 export interface RunMonitorPanelProps {
     sourceResourceId?: string;
@@ -30,8 +30,11 @@ export interface RunMonitorPanelProps {
     quote: VideoReplicationQuoteResult | null;
     quoteLoading: boolean;
     quoteError: string | null;
+    quoteStale?: boolean;
+    hasProject: boolean;
+    launchDisabledReason?: string | null;
     modelNameMap?: Record<string, string>;
-    defaultComparisonLayout?: "side_by_side" | "top_bottom";
+    defaultComparisonLayout?: ComparisonLayout;
     comparisonExportEnabled?: boolean;
     comparisonStatus?: string | null;
     comparisonError?: string | null;
@@ -46,7 +49,7 @@ export interface RunMonitorPanelProps {
     onRefreshQuote: () => void;
     onLaunchRun: () => void;
     onCancelRun: () => void;
-    onMergeRun: (layout: "side_by_side" | "top_bottom") => void;
+    onMergeRun: (layout?: ComparisonLayout) => void;
     onRegenerateSegment: (segIdx: number, prompt: string, scriptText: string) => void;
     onActivateVersion: (segIdx: number, version: number) => void;
 }
@@ -68,9 +71,12 @@ export function RunMonitorPanel({
     quote,
     quoteLoading,
     quoteError,
+    quoteStale = false,
+    hasProject,
+    launchDisabledReason,
     modelNameMap,
-    defaultComparisonLayout = "side_by_side",
-    comparisonExportEnabled = true,
+    defaultComparisonLayout,
+    comparisonExportEnabled,
     comparisonStatus,
     comparisonError,
     launching,
@@ -88,16 +94,11 @@ export function RunMonitorPanel({
     onRegenerateSegment,
     onActivateVersion,
 }: RunMonitorPanelProps) {
-    const [mergeLayout, setMergeLayout] = useState<"side_by_side" | "top_bottom">(defaultComparisonLayout);
-    const userPickedLayoutRef = useRef(false);
+    // 仅在用户主动选择后才携带 layout；未选择时传 undefined，由后端应用站点默认设置。
+    const [userSelectedLayout, setUserSelectedLayout] = useState<ComparisonLayout | undefined>(undefined);
     const [regenTarget, setRegenTarget] = useState<{ segIdx: number; prompt: string; scriptText: string } | null>(null);
     const [showEvents, setShowEvents] = useState(false);
-
-    useEffect(() => {
-        if (!userPickedLayoutRef.current) {
-            setMergeLayout(defaultComparisonLayout);
-        }
-    }, [defaultComparisonLayout]);
+    const displayedLayout = userSelectedLayout ?? defaultComparisonLayout;
 
     // 按 segmentIndex 分组，列出所有历史版本供下拉切换。
     const groupedSegments = useMemo(() => {
@@ -136,10 +137,12 @@ export function RunMonitorPanel({
                         <Sparkles className="size-4" />
                         预估积分报价
                     </span>
-                    {quoteLoading ? (
+                    {!hasProject ? (
+                        <span className="sv-muted-inline">请先保存项目或上传参考视频后再获取报价并启动复刻</span>
+                    ) : quoteLoading || quoteStale ? (
                         <span className="sv-muted-inline">
                             <LoaderCircle className="size-3.5 animate-spin" />
-                            计算中…
+                            {quoteStale && !quoteLoading ? "配置已变更，正在更新报价…" : "计算中…"}
                         </span>
                     ) : quoteError ? (
                         <span className="sv-field-error-inline">
@@ -184,12 +187,14 @@ export function RunMonitorPanel({
                 </div>
 
                 <div className="sv-quote-actions">
-                    <Button icon={<RefreshCw className="size-3.5" />} onClick={onRefreshQuote} loading={quoteLoading} disabled={readOnly}>
+                    <Button icon={<RefreshCw className="size-3.5" />} onClick={onRefreshQuote} loading={quoteLoading} disabled={readOnly || !hasProject}>
                         刷新报价
                     </Button>
-                    <Button type="primary" icon={<Play className="size-3.5" />} loading={launching} disabled={readOnly || !canLaunch || (quote ? !quote.sufficient : false)} onClick={onLaunchRun}>
-                        启动复刻任务
-                    </Button>
+                    <Tooltip title={!readOnly && !canLaunch && launchDisabledReason ? launchDisabledReason : undefined}>
+                        <Button type="primary" icon={<Play className="size-3.5" />} loading={launching} disabled={readOnly || !canLaunch} onClick={onLaunchRun}>
+                            启动复刻任务
+                        </Button>
+                    </Tooltip>
                 </div>
             </div>
 
@@ -248,16 +253,14 @@ export function RunMonitorPanel({
                                     <h3>并排同步对比播放</h3>
                                 </div>
                                 <div className="sv-merge-controls">
-                                    {comparisonExportEnabled ? (
+                                    {comparisonExportEnabled === true ? (
                                         <Select
                                             size="small"
                                             className="sv-select-xs"
-                                            value={mergeLayout}
+                                            placeholder="跟随站点默认"
+                                            value={displayedLayout}
                                             disabled={readOnly || merging}
-                                            onChange={(val) => {
-                                                userPickedLayoutRef.current = true;
-                                                setMergeLayout(val);
-                                            }}
+                                            onChange={(val) => setUserSelectedLayout(val)}
                                             options={[
                                                 { value: "side_by_side", label: "左右并排" },
                                                 { value: "top_bottom", label: "上下对比" },
@@ -265,8 +268,8 @@ export function RunMonitorPanel({
                                         />
                                     ) : null}
                                     <Tooltip title={!allActiveSucceeded ? "所有活跃分段生成完成后即可合片" : undefined}>
-                                        <Button icon={<Layers className="size-3.5" />} loading={merging} disabled={readOnly || !allActiveSucceeded} onClick={() => onMergeRun(mergeLayout)}>
-                                            {comparisonExportEnabled ? (mergedVideoUrl ? "重新合成对比片" : "合成成片与对比片") : mergedVideoUrl ? "重新合成成片" : "合成成片"}
+                                        <Button icon={<Layers className="size-3.5" />} loading={merging} disabled={readOnly || !allActiveSucceeded} onClick={() => onMergeRun(userSelectedLayout)}>
+                                            {comparisonExportEnabled === true ? (mergedVideoUrl ? "重新合成对比片" : "合成成片与对比片") : mergedVideoUrl ? "重新合成成片" : "合成成片"}
                                         </Button>
                                     </Tooltip>
                                     {comparisonDownloadHref ? (
@@ -282,7 +285,7 @@ export function RunMonitorPanel({
                                     <AlertCircle className="sv-banner-icon size-4" />
                                     <span>合片成功，但并排对比生成失败{comparisonError ? `：${comparisonError}` : ""}（已隐藏旧对比片下载入口，可稍后重新合成）。</span>
                                 </div>
-                            ) : comparisonStatus === "skipped" || !comparisonExportEnabled ? (
+                            ) : comparisonStatus === "skipped" || comparisonExportEnabled === false ? (
                                 <div className="sv-banner is-info" role="status">
                                     <AlertCircle className="sv-banner-icon size-4" />
                                     <span>已按站点设置跳过并排对比视频导出，您仍可在下方预览或下载成片。</span>
