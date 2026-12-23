@@ -54,8 +54,8 @@ html.dark .shop-home {
     display: inline-flex;
     width: fit-content;
     align-items: center;
-    gap: var(--space-1-half);
-    padding: var(--space-1) var(--space-2-half);
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
     border: 1px solid var(--shop-home-border);
     border-radius: 999px;
     background: var(--shop-home-chip-bg);
@@ -139,7 +139,7 @@ html.dark .shop-home {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
 }
 
 .shop-home-filter-chip {
@@ -189,8 +189,8 @@ html.dark .shop-home {
 /* Section 1: Quick Actions Grid */
 .shop-home-action-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: var(--space-3-half);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: var(--space-4);
     perspective: 1100px;
 }
 
@@ -199,9 +199,9 @@ html.dark .shop-home {
     display: flex;
     min-height: 118px;
     align-items: stretch;
-    gap: var(--space-3-half);
+    gap: var(--space-4);
     overflow: hidden;
-    padding: var(--space-3-half);
+    padding: var(--space-4);
     border: 1px solid var(--shop-home-border);
     border-radius: var(--r-xl);
     background: var(--shop-home-surface);
@@ -394,7 +394,7 @@ html.dark .shop-home {
     position: absolute;
     right: var(--space-2);
     bottom: var(--space-2);
-    padding: 2px var(--space-1-half);
+    padding: 2px var(--space-2);
     border-radius: var(--r-sm);
     background: rgb(12 12 14 / 62%);
     backdrop-filter: blur(8px);
@@ -427,7 +427,7 @@ html.dark .shop-home {
 }
 
 .shop-home-sample-tag {
-    padding: 1px var(--space-1-half);
+    padding: 1px var(--space-2);
     border-radius: var(--r-xs);
     background: var(--shop-home-chip-bg);
     color: var(--shop-home-ink-muted);
@@ -548,7 +548,7 @@ html.dark .shop-home {
     position: absolute;
     right: var(--space-2);
     bottom: var(--space-2);
-    padding: 2px var(--space-1-half);
+    padding: 2px var(--space-2);
     border-radius: var(--r-sm);
     background: rgb(12 12 14 / 72%);
     color: #fff;
@@ -560,7 +560,7 @@ html.dark .shop-home {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: var(--space-1-half);
+    gap: var(--space-2);
     padding: var(--space-3);
 }
 
@@ -640,7 +640,7 @@ html.dark .shop-home {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding: var(--space-2-half) var(--space-3);
+    padding: var(--space-3) var(--space-3);
 }
 
 .shop-home-recent-title {
@@ -701,7 +701,7 @@ html.dark .shop-home {
 .shop-home-onboarding-card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2-half);
+    gap: var(--space-3);
     padding: var(--space-4);
     border: 1px solid var(--shop-home-border);
     border-radius: var(--r-xl);

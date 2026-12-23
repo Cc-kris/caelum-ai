@@ -1098,7 +1098,7 @@ export default function ShopDetailPage() {
                     ) : !historyQuery.data?.length ? (
                         <EmptyState size="compact" icon={History} title="暂无历史详情页项目" description="创建并规划首个详情页项目后，即可在此随时恢复编辑或导出。" />
                     ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2-half)" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
                             {historyQuery.data.map((item) => (
                                 <button key={item.id} type="button" className="shop-detail-screen-card" style={{ width: "100%", textAlign: "left", cursor: "pointer" }} onClick={() => void handleOpenHistoryProject(item.id)}>
                                     <div className="shop-detail-screen-head">

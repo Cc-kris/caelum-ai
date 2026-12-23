@@ -18,7 +18,18 @@ import { modelDisplayName, modelOptionName, resolveModelChannel, selectableModel
 import { useUserStore } from "@/stores/use-user-store";
 
 import { CoverLeaferStage, type CoverLeaferStageHandle } from "./cover-leafer-stage";
-import { COMMERCE_COVER_FONTS, COVER_BACKGROUND_SWATCHES, FALLBACK_SAFE_AREAS, createDefaultCoverLayers, layersFromTemplate, parseCoverDraftJson, preloadCommerceCoverFonts, type CoverCanvasLayer, type CoverDraftDocument } from "./cover-studio-types";
+import {
+    COMMERCE_COVER_FONTS,
+    COVER_BACKGROUND_SWATCHES,
+    FALLBACK_SAFE_AREAS,
+    createDefaultCoverLayers,
+    layersFromTemplate,
+    parseCoverDraftJson,
+    preloadCommerceCoverFonts,
+    reflowLayersToSafeArea,
+    type CoverCanvasLayer,
+    type CoverDraftDocument,
+} from "./cover-studio-types";
 import "./shop-covers.css";
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -84,8 +95,9 @@ export default function ShopCoversPage() {
     const [backgroundResourceId, setBackgroundResourceId] = useState<string | undefined>(undefined);
     const [backgroundUrl, setBackgroundUrl] = useState<string | undefined>(undefined);
     const [showSafeArea, setShowSafeArea] = useState(true);
-    const [layers, setLayers] = useState<CoverCanvasLayer[]>(() => createDefaultCoverLayers());
+    const [layers, setLayers] = useState<CoverCanvasLayer[]>(() => createDefaultCoverLayers(FALLBACK_SAFE_AREAS[0]));
     const [selectedLayerId, setSelectedLayerId] = useState<string | null>("title");
+    const hasCustomLayoutRef = useRef(false);
 
     // AI 背景图生成状态
     const imageModels = useMemo(() => selectableModelsByCapability(config, "image"), [config]);
@@ -160,11 +172,15 @@ export default function ShopCoversPage() {
 
     const updateLayer = (layerId: string, patch: Partial<CoverCanvasLayer>) => {
         if (readOnly) return;
+        if ("x" in patch || "y" in patch || "width" in patch || "height" in patch) {
+            hasCustomLayoutRef.current = true;
+        }
         setLayers((prev) => prev.map((layer) => (layer.id === layerId ? { ...layer, ...patch } : layer)));
     };
 
     const handleMoveLayer = (layerId: string, nextX: number, nextY: number) => {
         if (readOnly) return;
+        hasCustomLayoutRef.current = true;
         updateLayer(layerId, { x: Number(nextX.toFixed(4)), y: Number(nextY.toFixed(4)) });
     };
 
@@ -172,9 +188,11 @@ export default function ShopCoversPage() {
         if (readOnly) return;
         const tpl = templates.find((item) => item.id === tplId);
         if (!tpl) return;
+        const nextSafeArea = safeAreas.find((item) => item.id === tpl.safeAreaId) || activeSafeArea;
         setTemplateId(tpl.id);
-        setSafeAreaId(tpl.safeAreaId || safeAreaId);
-        setLayers(layersFromTemplate(tpl, { resourceId: heroLayer?.resourceId, imageUrl: heroLayer?.imageUrl }));
+        setSafeAreaId(nextSafeArea.id);
+        hasCustomLayoutRef.current = true;
+        setLayers(layersFromTemplate(tpl, { resourceId: heroLayer?.resourceId, imageUrl: heroLayer?.imageUrl }, nextSafeArea));
         setSelectedLayerId(null);
         message.success(`已套用模板「${tpl.name}」`);
     };
@@ -191,16 +209,17 @@ export default function ShopCoversPage() {
                 if (existing) {
                     return prev.map((layer) => (layer.id === existing.id ? { ...layer, resourceId: res.id, imageUrl: url, visible: true } : layer));
                 }
+                const defaultHero = createDefaultCoverLayers(activeSafeArea).find((layer) => layer.kind === "image");
                 return [
                     {
                         id: `hero-${nanoid(6)}`,
                         kind: "image",
                         label: "商品主体图",
                         visible: true,
-                        x: 0.14,
-                        y: 0.24,
-                        width: 0.72,
-                        height: 0.54,
+                        x: defaultHero?.x ?? 0.14,
+                        y: defaultHero?.y ?? 0.24,
+                        width: defaultHero?.width ?? 0.72,
+                        height: defaultHero?.height ?? 0.44,
                         resourceId: res.id,
                         imageUrl: url,
                     },
@@ -417,6 +436,7 @@ export default function ShopCoversPage() {
             setBackgroundUrl(parsed.backgroundResourceId ? resourceFileUrl(parsed.backgroundResourceId) : parsed.backgroundUrl);
             if (typeof parsed.showSafeArea === "boolean") setShowSafeArea(parsed.showSafeArea);
             if (Array.isArray(parsed.layers) && parsed.layers.length > 0) {
+                hasCustomLayoutRef.current = true;
                 setLayers(
                     parsed.layers.map((layer) => ({
                         ...layer,
@@ -532,7 +552,12 @@ export default function ShopCoversPage() {
                                 disabled={readOnly}
                                 options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.width}×${item.height})` }))}
                                 onChange={(val) => {
-                                    if (!readOnly) setSafeAreaId(val);
+                                    if (readOnly) return;
+                                    const nextSafeArea = safeAreas.find((item) => item.id === val);
+                                    setSafeAreaId(val);
+                                    if (nextSafeArea) {
+                                        setLayers((prev) => reflowLayersToSafeArea(prev, nextSafeArea, !hasCustomLayoutRef.current));
+                                    }
                                 }}
                             />
                             <p className="shop-covers-hint">{activeSafeArea.warningNotes}</p>

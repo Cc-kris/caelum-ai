@@ -290,7 +290,7 @@ export function StepResearch(props: StepResearchProps) {
                                 <span className="shop-detail-label">引用知识库条目</span>
                                 <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1-half)" }}>
                                     {props.researchResult.knowledgeRefs.map((ref) => (
-                                        <span key={ref} className="shop-detail-count-badge">
+                                        <span key={ref} className="shop-detail-count-badge" title={ref}>
                                             {ref}
                                         </span>
                                     ))}

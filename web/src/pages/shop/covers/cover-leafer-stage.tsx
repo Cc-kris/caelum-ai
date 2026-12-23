@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 
 import type { ShopCoverSafeArea } from "@/services/api/shop-covers";
 
+import { exportCoverToBlob, resolveCoverFontFamily } from "./cover-export";
 import type { CoverCanvasLayer } from "./cover-studio-types";
 
 export interface CoverLeaferStageHandle {
@@ -39,13 +40,6 @@ function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
 }
 
-function resolveCoverFontFamily(family?: string, kind: "title" | "subtitle" | "badge" = "title"): string {
-    const raw = family?.trim() || (kind === "title" ? "SourceHanSerifSC" : "LXGWWenKai");
-    if (raw.includes(",")) return raw;
-    const fallback = kind === "title" ? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif' : '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
-    return `"${raw}", ${fallback}`;
-}
-
 /**
  * 基于仓库既有 leafer-ui v2 的封面图层画布。
  * 安全区参考线独立挂载在 guideGroup 中，导出 PNG/JPEG 时临时隐藏以保证零辅助线成品。
@@ -70,8 +64,8 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
 
     const callbacksRef = useRef({ onSelectLayer, onMoveLayer, readOnly });
     callbacksRef.current = { onSelectLayer, onMoveLayer, readOnly };
-    const showSafeAreaRef = useRef(showSafeArea);
-    showSafeAreaRef.current = showSafeArea;
+    const exportStateRef = useRef({ safeArea, backgroundColor, backgroundUrl, layers });
+    exportStateRef.current = { safeArea, backgroundColor, backgroundUrl, layers };
 
     const stageSize = computeStageSize(safeArea.width, safeArea.height);
     const stageSizeRef = useRef(stageSize);
@@ -313,12 +307,11 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 fontWeight: layer.fontWeight === "normal" ? "normal" : "bold",
                 stroke: layer.strokeWidth && layer.strokeWidth > 0 && layer.strokeColor ? layer.strokeColor : undefined,
                 strokeWidth: layer.strokeWidth && layer.strokeWidth > 0 ? Math.max(0.5, layer.strokeWidth * fontScale) : 0,
-                // Leafer 默认 strokeAlign="inside" 且 fillAfterStroke=false，白色描边会盖住深色细衬线填充；
-                // 改为外描边并在描边后填充，确保文字清晰高对比。
+                // Leafer 在 strokeAlign="outside" 且填充非透明时自动启用 __fillAfterStroke，
+                // 避免白色描边覆盖深色细衬线填充，无需传入非公开属性。
                 strokeAlign: "outside",
-                fillAfterStroke: true,
                 textAlign: "center",
-                lineHeight: { type: "percent", value: 120 },
+                lineHeight: { type: "percent", value: 1.2 },
                 draggable: !readOnly,
                 cursor: readOnly ? "default" : "move",
             });
@@ -392,38 +385,22 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
         ref,
         () => ({
             async exportImage(format: "png" | "jpeg"): Promise<Blob> {
-                const leafer = leaferRef.current;
-                const guideGroup = guideGroupRef.current;
-                const selectionGroup = selectionGroupRef.current;
-                if (!leafer) {
+                if (!leaferRef.current) {
                     throw new Error("画布尚未就绪，请稍后重试");
                 }
-                const prevGuideVisible = guideGroup?.visible ?? showSafeAreaRef.current;
-                const prevSelectionVisible = selectionGroup?.visible ?? false;
-                if (guideGroup) guideGroup.visible = false;
-                if (selectionGroup) selectionGroup.visible = false;
-                try {
-                    const pixelRatio = Math.max(1, safeArea.width / stageSizeRef.current.width);
-                    const result = await leafer.export(format, {
-                        blob: true,
-                        quality: format === "jpeg" ? 0.92 : 1,
-                        pixelRatio,
-                    });
-                    if (result.data instanceof Blob) {
-                        return result.data;
-                    }
-                    if (typeof result.data === "string") {
-                        const res = await fetch(result.data);
-                        return await res.blob();
-                    }
-                    throw new Error("导出图像数据为空");
-                } finally {
-                    if (guideGroup) guideGroup.visible = prevGuideVisible;
-                    if (selectionGroup) selectionGroup.visible = prevSelectionVisible;
-                }
+                const current = exportStateRef.current;
+                return exportCoverToBlob(
+                    {
+                        safeArea: current.safeArea,
+                        backgroundColor: current.backgroundColor,
+                        backgroundUrl: current.backgroundUrl,
+                        layers: current.layers,
+                    },
+                    format,
+                );
             },
         }),
-        [safeArea.width],
+        [],
     );
 
     return (
