@@ -324,6 +324,20 @@ func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *te
 			},
 		},
 		{
+			name:      "failed batch with a pending item protects shared style",
+			wantBlock: true,
+			wantText:  "进行中的批量生图任务「待处理批次」",
+			setupRefs: func(resID string, create func(any)) {
+				create(&model.ShopBatchJob{
+					ID: "job", UserID: "user-1", IdempotencyKey: "job", Title: "待处理批次", Status: model.ShopBatchStatusFailed,
+					CommonConfigJSON: `{"styleResourceId":"` + resID + `"}`,
+				})
+				create(&model.ShopBatchItem{
+					ID: "item", BatchID: "job", UserID: "user-1", Status: model.ShopBatchStatusPending,
+				})
+			},
+		},
+		{
 			name: "historical execution JSON does not block purge",
 			setupRefs: func(resID string, create func(any)) {
 				create(&model.EcommerceExecution{ID: "exec", UserID: "user-1", Status: model.EcommerceExecutionStatusSucceeded, ParamsJSON: `{"resourceId":"` + resID + `"}`})

@@ -929,12 +929,16 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	}
 
 	var activeBatchItems []model.ShopBatchItem
-	if err := applyCommerceUserScope(r.db.Select("source_resource_id", "output_resource_id", "override_json"), "user_id", userID).
+	if err := applyCommerceUserScope(r.db.Select("batch_id", "source_resource_id", "output_resource_id", "override_json"), "user_id", userID).
 		Where("status IN ?", activeExecStatuses).
 		Find(&activeBatchItems).Error; err != nil {
 		return nil, err
 	}
+	activeBatchIDs := map[string]struct{}{}
 	for _, item := range activeBatchItems {
+		if item.BatchID != "" {
+			activeBatchIDs[item.BatchID] = struct{}{}
+		}
 		record(item.SourceResourceID, "进行中的批量生图任务")
 		record(item.OutputResourceID, "进行中的批量生图任务")
 		if strings.TrimSpace(item.OverrideJSON) != "" {
@@ -944,11 +948,16 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 		}
 	}
 
-	// Jobs need their shared inputs even before the first item is dispatched.
+	// Protect shared inputs before dispatch and while any item outlives its job.
+	jobQuery := applyCommerceUserScope(r.db.Select("id", "title", "common_config_json"), "user_id", userID)
+	activeJobStatuses := []string{model.ShopBatchStatusPending, model.ShopBatchStatusRunning}
+	if len(activeBatchIDs) > 0 {
+		jobQuery = jobQuery.Where("(status IN ? OR id IN ?)", activeJobStatuses, sortedKeySlice(activeBatchIDs))
+	} else {
+		jobQuery = jobQuery.Where("status IN ?", activeJobStatuses)
+	}
 	var activeBatchJobs []model.ShopBatchJob
-	if err := applyCommerceUserScope(r.db.Select("id", "title", "common_config_json"), "user_id", userID).
-		Where("status IN ?", []string{model.ShopBatchStatusPending, model.ShopBatchStatusRunning}).
-		Find(&activeBatchJobs).Error; err != nil {
+	if err := jobQuery.Find(&activeBatchJobs).Error; err != nil {
 		return nil, err
 	}
 	for _, job := range activeBatchJobs {

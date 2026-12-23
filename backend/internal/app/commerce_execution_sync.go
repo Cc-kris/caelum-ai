@@ -52,6 +52,20 @@ func (s *Service) syncCommerceExecutionFromTask(task *model.Task) error {
 	return err
 }
 
+// A worker can advance the task before BindCommercePendingTask links the execution.
+// Re-read the durable state after binding instead of replaying CreateTask's snapshot.
+func (s *Service) syncCommerceExecutionByTaskID(taskID string) error {
+	taskID = strings.TrimSpace(taskID)
+	if s == nil || s.repo == nil || taskID == "" {
+		return nil
+	}
+	task, err := s.repo.Task(taskID)
+	if err != nil {
+		return err
+	}
+	return s.syncCommerceExecutionFromTask(task)
+}
+
 func (s *Service) syncShopImageExecutionRows(userID string, rows []model.EcommerceExecution) error {
 	for i := range rows {
 		row := &rows[i]

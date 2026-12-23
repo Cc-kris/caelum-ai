@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 func TestCommerceExecutionSyncMirrorsTaskTerminalState(t *testing.T) {
@@ -70,6 +71,55 @@ func TestCommerceExecutionSyncMirrorsTaskTerminalState(t *testing.T) {
 	}
 	if stored.Status != model.EcommerceExecutionStatusSucceeded || stored.ResourceID != "resource-succeeded" {
 		t.Fatalf("late running reopened execution = %+v", stored)
+	}
+}
+
+func TestCommerceExecutionSyncAfterLateBinding(t *testing.T) {
+	for _, want := range []string{model.EcommerceExecutionStatusRunning, model.EcommerceExecutionStatusSucceeded} {
+		t.Run(want, func(t *testing.T) {
+			svc, db := setupShopTestService(t)
+			exec := &model.EcommerceExecution{ID: "late-exec", UserID: "user", SourceModule: "shop_image", Status: model.EcommerceExecutionStatusQueued}
+			task := &model.Task{ID: "early-task", UserID: exec.UserID, Type: "image", Status: model.TaskStatusQueued}
+			if err := db.Create(exec).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(task).Error; err != nil {
+				t.Fatal(err)
+			}
+			claimed, err := svc.repo.ClaimNextTask("early-worker", time.Minute)
+			if err != nil || claimed == nil || claimed.ID != task.ID || claimed.Status != model.TaskStatusRunning {
+				t.Fatalf("claim: task=%+v err=%v", claimed, err)
+			}
+			if want == model.EcommerceExecutionStatusSucceeded {
+				completed := time.Now().UTC()
+				claimed.Status = model.TaskStatusSucceeded
+				claimed.ResultJSON = `{"images":[{"resourceId":"early-result"}]}`
+				claimed.CompletedAt = &completed
+				if err := db.Save(claimed).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := svc.syncCommerceExecutionFromTask(claimed); err != nil {
+				t.Fatal(err)
+			}
+			item := &repository.CommercePendingItem{Kind: repository.CommercePendingEcommerceExec, ID: exec.ID, UserID: exec.UserID}
+			if err := svc.repo.BindCommercePendingTask(item, task.ID, task.BillingOrderID); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.syncCommerceExecutionByTaskID(task.ID); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := svc.repo.EcommerceExecutionByID(exec.UserID, exec.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored.TaskID != task.ID || stored.Status != want {
+				t.Fatalf("execution after binding = %+v, want %s", stored, want)
+			}
+			if want == model.EcommerceExecutionStatusSucceeded && (stored.ResourceID != "early-result" || stored.FinishedAt == nil || !stored.FinishedAt.Equal(*claimed.CompletedAt)) {
+				t.Fatalf("missing task result or completion time: %+v", stored)
+			}
+		})
 	}
 }
 
