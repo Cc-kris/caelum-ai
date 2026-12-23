@@ -177,6 +177,47 @@ func TestClipRenderRejectsOver180sAndOver10Clips(t *testing.T) {
 	}
 }
 
+func TestFlowerTextStrokeConfiguration(t *testing.T) {
+	width := 0
+	custom := 7
+	cases := []struct {
+		name  string
+		text  FlowerTextOverlay
+		want  string
+		avoid string
+	}{
+		{name: "default", text: FlowerTextOverlay{Text: "default", StartMs: 0, EndMs: 1000}, want: "borderw=4:bordercolor=black@0.85"},
+		{name: "disabled", text: FlowerTextOverlay{Text: "none", StartMs: 0, EndMs: 1000, StrokeWidth: &width}, avoid: "borderw="},
+		{name: "custom", text: FlowerTextOverlay{Text: "custom", StartMs: 0, EndMs: 1000, StrokeWidth: &custom, StrokeColor: "#112233@0.7"}, want: "borderw=7:bordercolor=#112233@0.7"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := buildDouyinPlan(ClipRenderSpec{Clips: []ClipInput{{Path: "a.mp4", DurationMs: 1000}}, FlowerTexts: []FlowerTextOverlay{tc.text}, OutputPath: "out.mp4"}, "", "part.mp4")
+			if err != nil {
+				t.Fatal(err)
+			}
+			joined := strings.Join(plan.args, " ")
+			if tc.want != "" && !strings.Contains(joined, tc.want) {
+				t.Fatalf("filter missing %q: %s", tc.want, joined)
+			}
+			if tc.avoid != "" && strings.Contains(joined, tc.avoid) {
+				t.Fatalf("filter unexpectedly contains %q: %s", tc.avoid, joined)
+			}
+		})
+	}
+	for _, invalid := range []FlowerTextOverlay{
+		{Text: "wide", StartMs: 0, EndMs: 1000, StrokeWidth: intPtrForDouyinTest(-1)},
+		{Text: "wide", StartMs: 0, EndMs: 1000, StrokeWidth: intPtrForDouyinTest(13)},
+		{Text: "color", StartMs: 0, EndMs: 1000, StrokeColor: "black:drawtext"},
+	} {
+		if _, err := ValidateDouyinSpec(ClipRenderSpec{Clips: []ClipInput{{Path: "a.mp4", DurationMs: 1000}}, FlowerTexts: []FlowerTextOverlay{invalid}, OutputPath: "out.mp4"}); err == nil {
+			t.Fatalf("expected invalid stroke configuration to be rejected: %+v", invalid)
+		}
+	}
+}
+
+func intPtrForDouyinTest(value int) *int { return &value }
+
 func TestClipRenderFilterEscapingAndTextfiles(t *testing.T) {
 	tricky := "新品首发'特惠': 50% \\限时\\ {抢购}\n第二行🔥"
 	spec := ClipRenderSpec{

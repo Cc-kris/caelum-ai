@@ -11,7 +11,9 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -424,6 +426,26 @@ func TestCommerceBillingE2E(t *testing.T) {
 		// General pool 1_000_000 + Image pool 3_000_000 = 4_000_000 usable for 5-page suite (5 * 800_000 = 4_000_000).
 		// Video pool 5_000_000 must never be touched by image billing.
 		env := newCommerceBillingE2EService(t, 1_000_000, 3_000_000, 5_000_000)
+		publicTask, err := env.svc.CreateTask(env.user.ID, CreateTaskRequest{
+			commerceFeature: FeatureEcommerce,
+			Type:            "canvas_image", Prompt: "公开应用入口计费校验",
+			Input: map[string]any{"mode": "image", "prompt": "公开应用入口计费校验", "config": map[string]any{"channelId": "channel", "model": "image-test", "size": "1024x1024"}},
+		})
+		if err != nil {
+			t.Fatalf("public CreateTask entry: %v", err)
+		}
+		publicOrder, err := env.svc.repo.BillingOrder(publicTask.BillingOrderID)
+		if err != nil {
+			t.Fatalf("load public entry BillingOrder: %v", err)
+		}
+		if publicOrder.AmountMicrocredits != e2eUnitImageCredit {
+			t.Fatalf("public entry priced %d microcredits, want %d", publicOrder.AmountMicrocredits, e2eUnitImageCredit)
+		}
+		publicReserved := env.snapshot(t)
+		if publicReserved.ImageRes != e2eUnitImageCredit || publicReserved.GeneralRes != 0 || publicReserved.VideoRes != 0 {
+			t.Fatalf("public entry reserved wrong capability pool: %+v", publicReserved)
+		}
+		env.failTaskDeterministic(t, publicTask.ID, "public entry accounting probe cleanup")
 		before := env.snapshot(t)
 
 		const pageCount = 5
@@ -962,7 +984,21 @@ func TestCommerceBillingE2E(t *testing.T) {
 			before := env.snapshot(t)
 			task := createImageTask(t, env, "524-settle")
 
-			err524 := providerHTTPError{StatusCode: http.StatusGatewayTimeout, Status: "524 Gateway Timeout", Body: "upstream timeout 524"}
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(524)
+				_, _ = w.Write([]byte("upstream timeout 524"))
+			}))
+			defer upstream.Close()
+			resp, err := http.Get(upstream.URL)
+			if err != nil {
+				t.Fatalf("call real HTTP 524 upstream: %v", err)
+			}
+			body, readErr := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if readErr != nil || resp.StatusCode != 524 {
+				t.Fatalf("upstream response status=%d readErr=%v", resp.StatusCode, readErr)
+			}
+			err524 := providerHTTPError{StatusCode: resp.StatusCode, Status: resp.Status, Body: string(body)}
 			if err := env.svc.terminalCoordinator().handleExecutionFailure(task, err524, false, false); err == nil || errors.Is(err, repository.ErrTaskStateConflict) {
 				t.Fatalf("unexpected handleExecutionFailure(524) result: %v", err)
 			}
@@ -1007,7 +1043,27 @@ func TestCommerceBillingE2E(t *testing.T) {
 			}
 		})
 
-		t.Run("5b_ConnectionReset_ResolveRefund", func(t *testing.T) {
+		t.Run("5b_HTTP504_ResolveSettle", func(t *testing.T) {
+			env := newCommerceBillingE2EService(t, 2_000_000, 1_000_000, 0)
+			task := createImageTask(t, env, "504-settle")
+			err504 := providerHTTPError{StatusCode: http.StatusGatewayTimeout, Status: "504 Gateway Timeout", Body: "upstream timeout 504"}
+			if err := env.svc.terminalCoordinator().handleExecutionFailure(task, err504, false, false); err == nil || errors.Is(err, repository.ErrTaskStateConflict) {
+				t.Fatalf("unexpected handleExecutionFailure(504) result: %v", err)
+			}
+			order, err := env.svc.repo.BillingOrder(task.BillingOrderID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if order.Status != model.BillingStatusUncertain {
+				t.Fatalf("HTTP 504 order status = %s, want uncertain", order.Status)
+			}
+			resolved, err := env.svc.ResolveBillingOrder(env.admin, order.ID, ResolveBillingRequest{Action: "settle", Note: "HTTP 504 人工核实已完成"})
+			if err != nil || resolved.Status != model.BillingStatusSettled {
+				t.Fatalf("ResolveBillingOrder(504 settle): order=%+v err=%v", resolved, err)
+			}
+		})
+
+		t.Run("5c_ConnectionReset_ResolveRefund", func(t *testing.T) {
 			env := newCommerceBillingE2EService(t, 2_000_000, 1_000_000, 0)
 			before := env.snapshot(t)
 			task := createImageTask(t, env, "conn-reset-refund")
@@ -1167,8 +1223,19 @@ func TestCommerceBillingE2E(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RenderShopClip: %v", err)
 		}
-		if _, err := env.svc.CancelShopClipAttempt(env.user.ID, clipProj.Project.ID, attempt.ID); err != nil {
-			t.Fatalf("CancelShopClipAttempt: %v", err)
+		claimed, err := env.svc.repo.ClaimNextQueuedShopClipAttempt("worker-clip-e2e", time.Now().UTC().Add(shopClipLeaseDuration))
+		if err != nil || claimed == nil || claimed.ID != attempt.ID {
+			t.Fatalf("claim ShopClip attempt: claimed=%+v err=%v", claimed, err)
+		}
+		if transitioned, err := env.svc.repo.FinishShopClipAttempt(attempt.ID, "worker-clip-e2e", model.ShopClipAttemptStatusSucceeded, "clip-output-e2e", "", "", time.Now().UTC()); err != nil || !transitioned {
+			t.Fatalf("finish ShopClip attempt: transitioned=%v err=%v", transitioned, err)
+		}
+		completedClip, err := env.svc.GetShopClipProject(env.user.ID, clipProj.Project.ID)
+		if err != nil || completedClip.Project.Status != "completed" || completedClip.Project.OutputResourceID != "clip-output-e2e" {
+			t.Fatalf("ShopClip completion state=%+v err=%v", completedClip, err)
+		}
+		if afterClip := env.snapshot(t); afterClip.OrderCount != before.OrderCount {
+			t.Fatalf("ShopClip state machine created BillingOrders: before=%d after=%d", before.OrderCount, afterClip.OrderCount)
 		}
 
 		// 4. Workflow template clone (0 credits).

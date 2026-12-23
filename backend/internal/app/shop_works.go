@@ -266,6 +266,26 @@ func (s *Service) ListShopWorks(userID string, filter ShopWorksFilter) (*ShopWor
 		if err != nil {
 			return nil, err
 		}
+		resourceIDs := make([]string, 0, len(runs))
+		for _, row := range runs {
+			resourceID := strings.TrimSpace(row.MergedResourceID)
+			if resourceID == "" {
+				resourceID = strings.TrimSpace(row.ComparisonResourceID)
+			}
+			if resourceID != "" {
+				resourceIDs = append(resourceIDs, resourceID)
+			}
+		}
+		resourceDurations := make(map[string]int64, len(resourceIDs))
+		if len(resourceIDs) > 0 {
+			resources, err := s.repo.ResourcesForUserIDs(userID, resourceIDs)
+			if err != nil {
+				return nil, err
+			}
+			for _, resource := range resources {
+				resourceDurations[resource.ID] = resource.DurationMs
+			}
+		}
 		for _, row := range runs {
 			mergedID := strings.TrimSpace(row.MergedResourceID)
 			compID := strings.TrimSpace(row.ComparisonResourceID)
@@ -284,6 +304,7 @@ func (s *Service) ListShopWorks(userID string, filter ShopWorksFilter) (*ShopWor
 				ThumbnailURL:         shopResourceFileURL(primaryRes),
 				MergedResourceID:     mergedID,
 				ComparisonResourceID: compID,
+				DurationMs:           resourceDurations[primaryRes],
 				Href:                 "/shop/video?projectId=" + row.ProjectID + "&runId=" + row.ID,
 				CreatedAt:            row.CreatedAt,
 				UpdatedAt:            row.UpdatedAt,

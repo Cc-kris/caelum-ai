@@ -48,7 +48,7 @@ func (r *Repository) ListAllShopBatchJobsForUser(userID string) ([]model.ShopBat
 
 func (r *Repository) ListAllVideoReplicationRunsForUser(userID string) ([]ShopVideoReplicationRunRow, error) {
 	var runs []model.VideoReplicationRun
-	if err := r.db.Where("user_id = ?", userID).Order("created_at desc, id desc").Find(&runs).Error; err != nil {
+	if err := r.db.Where("user_id = ? AND (merged_resource_id <> '' OR comparison_resource_id <> '')", userID).Order("created_at desc, id desc").Find(&runs).Error; err != nil {
 		return nil, err
 	}
 	titles := make(map[string]string, len(runs))

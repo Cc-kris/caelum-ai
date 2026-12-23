@@ -219,6 +219,41 @@ func (r *Repository) ClaimNextQueuedShopClipAttempt(owner string, leaseExpiresAt
 	return nil, nil
 }
 
+// FailExpiredShopClipAttempts releases abandoned leases and the parent project lock.
+func (r *Repository) FailExpiredShopClipAttempts(now time.Time) (int64, error) {
+	var expired []model.ShopClipAttempt
+	if err := r.db.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at < ?", model.ShopClipAttemptStatusRunning, now).
+		Find(&expired).Error; err != nil {
+		return 0, err
+	}
+	var count int64
+	for _, attempt := range expired {
+		err := r.db.Transaction(func(tx *gorm.DB) error {
+			res := tx.Model(&model.ShopClipAttempt{}).
+				Where("id = ? AND lease_owner = ? AND status = ? AND lease_expires_at < ?", attempt.ID, attempt.LeaseOwner, model.ShopClipAttemptStatusRunning, now).
+				Updates(map[string]any{
+					"status":           model.ShopClipAttemptStatusFailed,
+					"lease_expires_at": nil,
+					"finished_at":      now,
+					"updated_at":       now,
+					"error_code":       "lease_expired",
+					"error_message":    "渲染任务租约已过期",
+				})
+			if res.Error != nil || res.RowsAffected == 0 {
+				return res.Error
+			}
+			count++
+			return tx.Model(&model.ShopClipProject{}).
+				Where("id = ? AND user_id = ?", attempt.ProjectID, attempt.UserID).
+				Updates(map[string]any{"status": "failed", "updated_at": now}).Error
+		})
+		if err != nil {
+			return count, err
+		}
+	}
+	return count, nil
+}
+
 // RenewShopClipAttemptLease extends lease_expires_at while the attempt is still owned and running.
 func (r *Repository) RenewShopClipAttemptLease(attemptID, owner string, leaseExpiresAt time.Time) (bool, error) {
 	res := r.db.Model(&model.ShopClipAttempt{}).
