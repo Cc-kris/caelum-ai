@@ -409,3 +409,25 @@ export function clearEcommerceAgentRunReceipt(scope: string, projectId: string):
         /* Ignore storage cleanup failures. */
     }
 }
+
+export type CommerceReadinessStatus = "configured" | "missing";
+
+export interface CommerceReadinessComponent {
+    status: CommerceReadinessStatus;
+    provider?: string;
+    modelId?: string;
+}
+
+export interface CommerceAgentReadiness {
+    checkedAt: string;
+    volcSearch: CommerceReadinessComponent;
+    braveSearch: CommerceReadinessComponent;
+    visionModel: CommerceReadinessComponent;
+    promotionChannel: CommerceReadinessComponent;
+    premiumChannel: CommerceReadinessComponent;
+}
+
+/** 管理员探测电商 Agent 联网搜索、商品识别模型及 promotion/premium 通道就绪状态（不回显密钥）。 */
+export function getEcommerceAgentReadiness(signal?: AbortSignal): Promise<CommerceAgentReadiness> {
+    return http.get<CommerceAgentReadiness>("/admin/ecommerce/agent-readiness", { signal });
+}

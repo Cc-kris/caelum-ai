@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Dropdown, Popover, type MenuProps } from "antd";
-import { Activity, ArrowRight, ChevronDown, Coins, Ellipsis, FolderOpen, History as HistoryIcon, PanelLeftClose, PanelLeftOpen, Puzzle, ShieldCheck, ShoppingBag, Sparkles, Wrench } from "lucide-react";
+import { Activity, AlertCircle, ArrowRight, ChevronDown, Coins, Ellipsis, FolderOpen, History as HistoryIcon, PanelLeftClose, PanelLeftOpen, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -20,7 +20,7 @@ import { hasAnyCommerceFeature, isCommercePath, type CommerceFeatureFlags } from
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { cn } from "@/lib/utils";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { ApiError, http } from "@/services/api/request";
+import { http } from "@/services/api/request";
 import { listGenerationTasks, type GenerationTask } from "@/services/api/task-center";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -127,10 +127,6 @@ export function isPrimaryNavItemActive(pathname: string, item: Pick<TopNavLinkIt
     return isResourceToolPathActive(pathname, item.to);
 }
 
-function isAbortError(error: unknown): boolean {
-    return error instanceof DOMException && error.name === "AbortError";
-}
-
 function normalizeShopJobRecord(raw: unknown, fallbackKind?: ShopActiveJobKind): ShopActiveJob | null {
     if (!raw || typeof raw !== "object") return null;
     const record = raw as Record<string, unknown>;
@@ -175,16 +171,135 @@ function normalizeShopActiveJobs(payload: unknown): ShopActiveJob[] {
 }
 
 export async function fetchShopActiveJobs(signal?: AbortSignal, fetcher: (url: string, config?: { signal?: AbortSignal }) => Promise<unknown> = (url, config) => http.get<ShopActiveJobsResponse>(url, config)): Promise<ShopActiveJob[]> {
-    try {
-        const payload = await fetcher("/shop/active-jobs", { signal });
-        return normalizeShopActiveJobs(payload);
-    } catch (error) {
-        if (isAbortError(error)) throw error;
-        if (error instanceof ApiError && (error.status === 404 || (error.status !== undefined && error.status >= 400))) {
-            return [];
-        }
-        return [];
-    }
+    const payload = await fetcher("/shop/active-jobs", { signal });
+    return normalizeShopActiveJobs(payload);
+}
+
+export interface ActiveJobsPanelProps {
+    generalTasks: readonly GenerationTask[];
+    shopJobs: readonly ShopActiveJob[];
+    generalError?: boolean;
+    shopError?: boolean;
+    retrying?: boolean;
+    taskCenterEnabled: boolean;
+    onRetry: () => void;
+    onNavigate?: () => void;
+}
+
+export function ActiveJobsPanel({ generalTasks, shopJobs, generalError = false, shopError = false, retrying = false, taskCenterEnabled, onRetry, onNavigate }: ActiveJobsPanelProps) {
+    const groupedJobs = groupActiveJobs(generalTasks, shopJobs);
+    const hasLoadError = generalError || shopError;
+    const errorDescription = generalError && shopError ? "通用任务与电商作业暂时无法读取，请稍后重试。" : shopError ? "电商复刻与成片任务暂时无法读取，请稍后重试。" : "通用任务暂时无法读取，请稍后重试。";
+
+    return (
+        <div className="caelum-top-nav-jobs-panel" role="region" aria-label="运行中任务">
+            {hasLoadError && groupedJobs.total > 0 ? (
+                <div className="caelum-top-nav-jobs-error" role="alert" data-testid="active-jobs-error-banner">
+                    <div className="caelum-top-nav-jobs-error-copy">
+                        <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                        <span>{errorDescription}</span>
+                    </div>
+                    <button type="button" className="caelum-top-nav-jobs-retry-btn" disabled={retrying} onClick={onRetry}>
+                        <RefreshCw className={cn("size-3", retrying && "animate-spin")} aria-hidden />
+                        <span>{retrying ? "重试中" : "重试"}</span>
+                    </button>
+                </div>
+            ) : null}
+
+            {groupedJobs.total === 0 ? (
+                hasLoadError ? (
+                    <div className="caelum-top-nav-jobs-error-state" role="alert" data-testid="active-jobs-error">
+                        <AlertCircle className="size-5 shrink-0" aria-hidden />
+                        <strong>任务列表加载失败</strong>
+                        <p>{errorDescription}</p>
+                        <button type="button" className="caelum-top-nav-jobs-retry-btn" disabled={retrying} onClick={onRetry}>
+                            <RefreshCw className={cn("size-3.5", retrying && "animate-spin")} aria-hidden />
+                            <span>{retrying ? "正在重试…" : "重试"}</span>
+                        </button>
+                    </div>
+                ) : (
+                    <EmptyState size="compact" icon={Activity} title="暂无运行中任务" description="生成、复刻与成片任务会在这里汇总展示。" />
+                )
+            ) : (
+                <>
+                    <section className="caelum-top-nav-jobs-section" aria-label="通用任务">
+                        <div className="caelum-top-nav-jobs-heading">
+                            <span>通用任务</span>
+                            <span className="tabular-nums">{groupedJobs.general.length}</span>
+                        </div>
+                        {groupedJobs.general.map((task) => {
+                            const progress = clampProgress(task.progress);
+                            return (
+                                <Link key={task.id} to={taskHref(task)} onClick={onNavigate} className="caelum-top-nav-job-item">
+                                    <span className="caelum-top-nav-job-title">{task.prompt || task.type || "通用生成任务"}</span>
+                                    <span className="caelum-top-nav-job-meta">
+                                        <span>{jobStatusLabel(task.status === "running" ? "running" : "queued")}</span>
+                                        {progress !== undefined ? <span className="tabular-nums">{progress}%</span> : null}
+                                    </span>
+                                    {progress !== undefined ? (
+                                        <span className="caelum-top-nav-job-progress" aria-hidden>
+                                            <span style={{ width: `${progress}%` }} />
+                                        </span>
+                                    ) : null}
+                                </Link>
+                            );
+                        })}
+                    </section>
+
+                    <section className="caelum-top-nav-jobs-section" aria-label="视频复刻">
+                        <div className="caelum-top-nav-jobs-heading">
+                            <span>视频复刻</span>
+                            <span className="tabular-nums">{groupedJobs.replication.length}</span>
+                        </div>
+                        {groupedJobs.replication.map((job) => (
+                            <Link key={job.id} to={job.href || "/shop"} onClick={onNavigate} className="caelum-top-nav-job-item">
+                                <span className="caelum-top-nav-job-title">{job.title}</span>
+                                <span className="caelum-top-nav-job-meta">
+                                    <span>{jobStatusLabel(job.status)}</span>
+                                    {job.progress !== undefined ? <span className="tabular-nums">{job.progress}%</span> : null}
+                                </span>
+                                {job.progress !== undefined ? (
+                                    <span className="caelum-top-nav-job-progress" aria-hidden>
+                                        <span style={{ width: `${job.progress}%` }} />
+                                    </span>
+                                ) : null}
+                            </Link>
+                        ))}
+                    </section>
+
+                    <section className="caelum-top-nav-jobs-section" aria-label="智能成片">
+                        <div className="caelum-top-nav-jobs-heading">
+                            <span>智能成片</span>
+                            <span className="tabular-nums">{groupedJobs.smartClip.length}</span>
+                        </div>
+                        {groupedJobs.smartClip.map((job) => (
+                            <Link key={job.id} to={job.href || "/shop"} onClick={onNavigate} className="caelum-top-nav-job-item">
+                                <span className="caelum-top-nav-job-title">{job.title}</span>
+                                <span className="caelum-top-nav-job-meta">
+                                    <span>{jobStatusLabel(job.status)}</span>
+                                    {job.progress !== undefined ? <span className="tabular-nums">{job.progress}%</span> : null}
+                                </span>
+                                {job.progress !== undefined ? (
+                                    <span className="caelum-top-nav-job-progress" aria-hidden>
+                                        <span style={{ width: `${job.progress}%` }} />
+                                    </span>
+                                ) : null}
+                            </Link>
+                        ))}
+                    </section>
+                </>
+            )}
+
+            {taskCenterEnabled ? (
+                <div className="caelum-top-nav-jobs-footer">
+                    <Link to="/tasks" onClick={onNavigate} className="caelum-top-nav-popover-link">
+                        <span>查看全部任务</span>
+                        <ArrowRight className="size-3.5" aria-hidden />
+                    </Link>
+                </div>
+            ) : null}
+        </div>
+    );
 }
 
 export function groupActiveJobs(generalTasks: readonly GenerationTask[], shopJobs: readonly ShopActiveJob[]) {
@@ -276,6 +391,17 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
     });
 
     const groupedJobs = useMemo(() => groupActiveJobs(generalTasksQuery.data ?? [], shopJobsQuery.data ?? []), [generalTasksQuery.data, shopJobsQuery.data]);
+    const jobsLoadError = generalTasksQuery.isError || shopJobsQuery.isError;
+    const jobsRetrying = generalTasksQuery.isFetching || shopJobsQuery.isFetching;
+
+    const handleRetryActiveJobs = () => {
+        if (generalTasksQuery.isError) void generalTasksQuery.refetch();
+        if (shopJobsQuery.isError) void shopJobsQuery.refetch();
+        if (!generalTasksQuery.isError && !shopJobsQuery.isError) {
+            void generalTasksQuery.refetch();
+            void shopJobsQuery.refetch();
+        }
+    };
 
     useEffect(() => {
         setChannelMenuOpen(false);
@@ -378,88 +504,16 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
     ];
 
     const jobsPopoverContent = (
-        <div className="caelum-top-nav-jobs-panel" role="region" aria-label="运行中任务">
-            {groupedJobs.total === 0 ? (
-                <EmptyState size="compact" icon={Activity} title="暂无运行中任务" description="生成、复刻与成片任务会在这里汇总展示。" />
-            ) : (
-                <>
-                    <section className="caelum-top-nav-jobs-section" aria-label="通用任务">
-                        <div className="caelum-top-nav-jobs-heading">
-                            <span>通用任务</span>
-                            <span className="tabular-nums">{groupedJobs.general.length}</span>
-                        </div>
-                        {groupedJobs.general.map((task) => {
-                            const progress = clampProgress(task.progress);
-                            return (
-                                <Link key={task.id} to={taskHref(task)} onClick={() => setJobsPopoverOpen(false)} className="caelum-top-nav-job-item">
-                                    <span className="caelum-top-nav-job-title">{task.prompt || task.type || "通用生成任务"}</span>
-                                    <span className="caelum-top-nav-job-meta">
-                                        <span>{jobStatusLabel(task.status === "running" ? "running" : "queued")}</span>
-                                        {progress !== undefined ? <span className="tabular-nums">{progress}%</span> : null}
-                                    </span>
-                                    {progress !== undefined ? (
-                                        <span className="caelum-top-nav-job-progress" aria-hidden>
-                                            <span style={{ width: `${progress}%` }} />
-                                        </span>
-                                    ) : null}
-                                </Link>
-                            );
-                        })}
-                    </section>
-
-                    <section className="caelum-top-nav-jobs-section" aria-label="视频复刻">
-                        <div className="caelum-top-nav-jobs-heading">
-                            <span>视频复刻</span>
-                            <span className="tabular-nums">{groupedJobs.replication.length}</span>
-                        </div>
-                        {groupedJobs.replication.map((job) => (
-                            <Link key={job.id} to={job.href || "/shop"} onClick={() => setJobsPopoverOpen(false)} className="caelum-top-nav-job-item">
-                                <span className="caelum-top-nav-job-title">{job.title}</span>
-                                <span className="caelum-top-nav-job-meta">
-                                    <span>{jobStatusLabel(job.status)}</span>
-                                    {job.progress !== undefined ? <span className="tabular-nums">{job.progress}%</span> : null}
-                                </span>
-                                {job.progress !== undefined ? (
-                                    <span className="caelum-top-nav-job-progress" aria-hidden>
-                                        <span style={{ width: `${job.progress}%` }} />
-                                    </span>
-                                ) : null}
-                            </Link>
-                        ))}
-                    </section>
-
-                    <section className="caelum-top-nav-jobs-section" aria-label="智能成片">
-                        <div className="caelum-top-nav-jobs-heading">
-                            <span>智能成片</span>
-                            <span className="tabular-nums">{groupedJobs.smartClip.length}</span>
-                        </div>
-                        {groupedJobs.smartClip.map((job) => (
-                            <Link key={job.id} to={job.href || "/shop"} onClick={() => setJobsPopoverOpen(false)} className="caelum-top-nav-job-item">
-                                <span className="caelum-top-nav-job-title">{job.title}</span>
-                                <span className="caelum-top-nav-job-meta">
-                                    <span>{jobStatusLabel(job.status)}</span>
-                                    {job.progress !== undefined ? <span className="tabular-nums">{job.progress}%</span> : null}
-                                </span>
-                                {job.progress !== undefined ? (
-                                    <span className="caelum-top-nav-job-progress" aria-hidden>
-                                        <span style={{ width: `${job.progress}%` }} />
-                                    </span>
-                                ) : null}
-                            </Link>
-                        ))}
-                    </section>
-                </>
-            )}
-
-            {features.taskCenterEnabled ? (
-                <div className="caelum-top-nav-jobs-footer">
-                    <Link to="/tasks" onClick={() => setJobsPopoverOpen(false)} className="caelum-top-nav-popover-link">
-                        <span>查看全部任务</span>
-                        <ArrowRight className="size-3.5" aria-hidden />
-                    </Link>
-                </div>
-            ) : null}
-        </div>
+        <ActiveJobsPanel
+            generalTasks={generalTasksQuery.data ?? []}
+            shopJobs={shopJobsQuery.data ?? []}
+            generalError={generalTasksQuery.isError}
+            shopError={shopJobsQuery.isError}
+            retrying={jobsRetrying}
+            taskCenterEnabled={Boolean(features.taskCenterEnabled)}
+            onRetry={handleRetryActiveJobs}
+            onNavigate={() => setJobsPopoverOpen(false)}
+        />
     );
 
     return (
@@ -534,11 +588,21 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
                     <>
                         <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button caelum-top-nav-icon-btn" autoOpen />
                         <Popover open={jobsPopoverOpen} onOpenChange={setJobsPopoverOpen} trigger="click" placement="bottomRight" arrow={false} content={jobsPopoverContent}>
-                            <button type="button" className="caelum-top-nav-icon-btn" aria-label={groupedJobs.total > 0 ? `运行中任务，共 ${groupedJobs.total} 项` : "运行中任务"} title="运行中任务" aria-expanded={jobsPopoverOpen}>
+                            <button
+                                type="button"
+                                className="caelum-top-nav-icon-btn"
+                                aria-label={groupedJobs.total > 0 ? `运行中任务，共 ${groupedJobs.total} 项` : jobsLoadError ? "运行中任务（加载失败）" : "运行中任务"}
+                                title={jobsLoadError ? "任务列表加载失败，点击重试" : "运行中任务"}
+                                aria-expanded={jobsPopoverOpen}
+                            >
                                 <Activity className="size-4" aria-hidden />
                                 {groupedJobs.total > 0 ? (
                                     <span className="caelum-top-nav-task-badge" data-testid="active-jobs-badge">
                                         {groupedJobs.total > 99 ? "99+" : groupedJobs.total}
+                                    </span>
+                                ) : jobsLoadError ? (
+                                    <span className="caelum-top-nav-task-badge is-error" data-testid="active-jobs-error-dot" aria-hidden>
+                                        !
                                     </span>
                                 ) : null}
                             </button>

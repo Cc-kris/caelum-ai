@@ -137,9 +137,14 @@ html.dark .shop-image-page {
         box-shadow 0.16s ease;
 }
 
-.shop-image-mode-tab:hover {
+.shop-image-mode-tab:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--primary) 45%, var(--si-border));
     background: var(--si-card-hover);
+}
+
+.shop-image-mode-tab:disabled {
+    opacity: 0.56;
+    cursor: not-allowed;
 }
 
 .shop-image-mode-tab[aria-pressed="true"] {

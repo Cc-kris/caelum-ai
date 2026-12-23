@@ -2,16 +2,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Tag } from "antd";
 import { ArrowLeft, ArrowRight, History, Layers, Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import type { EcommerceDraft, EcommerceProject } from "@/services/api/ecommerce";
 import { getModelCatalog } from "@/services/api/logical-models";
-import { getResourceAccess, resourceFileUrl, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { getResource, getResourceAccess, resourceFileUrl, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import {
     exportShopDetailLongImage,
     generateShopDetailProject,
+    getShopDetailExecutions,
     getShopDetailProject,
     listShopDetailProjects,
     planShopDetail,
@@ -19,13 +21,11 @@ import {
     regenerateShopDetailPage,
     researchShopDetail,
     saveShopDetailProjectPlan,
-    type ShopDetailExecution,
     type ShopDetailLongImageFormat,
     type ShopDetailLongImageWidth,
     type ShopDetailResearchResult,
     type ShopQuoteResult,
 } from "@/services/api/shop-detail";
-import { queryGenerationTask } from "@/services/api/task-center";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 
@@ -36,10 +36,12 @@ import {
     DETAIL_MIN_SCREENS,
     DETAIL_STEP_META,
     extractModelOptions,
-    extractResourceIdFromTaskResult,
+    isInFlightExecutionStatus,
+    mergeExecutionsIntoScreens,
     parseDetailProjectDraft,
     parseDetailProjectPlan,
     planImageToScreenItem,
+    resolveShopDetailPreset,
     screenItemToPlanImage,
     triggerBlobDownload,
     type DetailScreenItem,
@@ -139,6 +141,7 @@ function buildDraftFromState(params: {
 export default function ShopDetailPage() {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
+    const [searchParams] = useSearchParams();
     const userId = useUserStore((state) => state.user?.id || "");
     const brandName = useAppearanceStore((state) => state.appearance.brandName)?.trim() || "Caelum AI";
     const ecommerceEnabled = useUserStore((state) => state.features.ecommerceEnabled);
@@ -181,6 +184,9 @@ export default function ShopDetailPage() {
     const [generatingAll, setGeneratingAll] = useState(false);
     const [regeneratingPageId, setRegeneratingPageId] = useState<string | null>(null);
     const [pollingActive, setPollingActive] = useState(false);
+    const [hasPendingExecutions, setHasPendingExecutions] = useState(false);
+    const [sourceImageNotice, setSourceImageNotice] = useState<string | null>(null);
+    const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
     // Step 4 state
     const [longImageWidth, setLongImageWidth] = useState<ShopDetailLongImageWidth>(750);
@@ -195,6 +201,12 @@ export default function ShopDetailPage() {
     const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const screensRef = useRef<DetailScreenItem[]>([]);
     screensRef.current = screens;
+    const activeProjectIdRef = useRef<string>("");
+    activeProjectIdRef.current = project?.id || "";
+    const appliedPresetRef = useRef<string>("");
+    const handledSourceImagesRef = useRef<Set<string>>(new Set());
+    const hasDraftContentRef = useRef(false);
+    hasDraftContentRef.current = Boolean(project || productName.trim() || sellingPoints.trim() || style.trim() || instruction.trim() || productImages.length > 0 || screens.length > 0);
 
     const catalogQuery = useQuery({
         queryKey: ["shop-detail-model-catalog", userId],
@@ -227,7 +239,7 @@ export default function ShopDetailPage() {
     }, []);
 
     const hydrateScreensPreviews = useCallback(
-        async (items: DetailScreenItem[]) => {
+        async (items: DetailScreenItem[], expectedProjectId?: string) => {
             const resolved = await Promise.all(
                 items.map(async (screen) => {
                     const resId = screen.resourceId || screen.execution?.resourceId;
@@ -242,10 +254,99 @@ export default function ShopDetailPage() {
                     };
                 }),
             );
+            if (expectedProjectId && activeProjectIdRef.current !== expectedProjectId) return;
             setScreens(resolved);
         },
         [resolveResourcePreview],
     );
+
+    // 消费首页样片 ?preset= 参数（不覆盖已有项目或草稿内容）
+    const presetParam = (searchParams.get("preset") || "").trim();
+    useEffect(() => {
+        if (!presetParam || appliedPresetRef.current === presetParam) return;
+        appliedPresetRef.current = presetParam;
+        if (hasDraftContentRef.current) {
+            return;
+        }
+        const preset = resolveShopDetailPreset(presetParam);
+        if (!preset) {
+            setPresetNotice("未识别的样片预设参数，已为你回退为默认详情页方案。");
+            message.info("未识别的样片预设，已使用默认详情页方案");
+            return;
+        }
+        setCategory(preset.category);
+        setStyle(preset.style);
+        setInstruction(preset.instruction);
+        setRatio(preset.ratio);
+        setResolution(preset.resolution);
+        setPresetNotice(`已应用样片预设「${preset.label}」，上传商品图并填写名称即可开始策划。`);
+    }, [presetParam, message]);
+
+    // 消费 ?sourceImageId= 参数：验证当前用户可访问该资源后自动填入主商品图
+    const sourceImageIdParam = (searchParams.get("sourceImageId") || "").trim();
+    useEffect(() => {
+        if (!sourceImageIdParam) return;
+        if (handledSourceImagesRef.current.has(sourceImageIdParam)) return;
+        handledSourceImagesRef.current.add(sourceImageIdParam);
+        if (readOnly) {
+            setSourceImageNotice("当前处于只读模式，未自动填入商品主图。");
+            return;
+        }
+
+        let cancelled = false;
+        void (async () => {
+            try {
+                const resource = await getResource(sourceImageIdParam);
+                if (cancelled) return;
+                if (resource.kind && resource.kind !== "image") {
+                    const notice = "传入的素材不是图片资源，请手动上传商品主图。";
+                    setSourceImageNotice(notice);
+                    message.warning(notice);
+                    return;
+                }
+                const info = await resolveResourcePreview(resource.id);
+                if (cancelled) return;
+                let added = false;
+                let reachedLimit = false;
+                setProductImages((prev) => {
+                    if (prev.some((item) => item.resourceId === resource.id)) return prev;
+                    if (prev.length >= DETAIL_MAX_PRODUCT_IMAGES) {
+                        reachedLimit = true;
+                        return prev;
+                    }
+                    added = true;
+                    return [
+                        ...prev,
+                        {
+                            resourceId: resource.id,
+                            name: "导入商品主图",
+                            previewUrl: info.url,
+                            width: info.width ?? resource.width,
+                            height: info.height ?? resource.height,
+                        },
+                    ];
+                });
+                if (reachedLimit) {
+                    const notice = `商品图已达到 ${DETAIL_MAX_PRODUCT_IMAGES} 张上限，请移除后再导入。`;
+                    setSourceImageNotice(notice);
+                    message.warning(notice);
+                } else if (added) {
+                    setSourceImageNotice(null);
+                    message.success("已自动填入商品主图");
+                }
+            } catch (error) {
+                if (cancelled) return;
+                const detail = error instanceof Error && error.message ? error.message : "资源不存在或无权访问";
+                const notice = `无法自动导入商品主图（${detail}），请重新从资产库选择或手动上传。`;
+                setSourceImageNotice(notice);
+                message.warning(notice);
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [sourceImageIdParam, readOnly, resolveResourcePreview, message]);
 
     const handleResetProject = () => {
         setProject(null);
@@ -261,13 +362,17 @@ export default function ShopDetailPage() {
         setOutlineDirty(false);
         setTotalQuote(null);
         setSingleQuote(null);
+        setHasPendingExecutions(false);
+        setSourceImageNotice(null);
+        setPresetNotice(null);
         setStep(1);
     };
 
     const handleOpenHistoryProject = async (projectId: string) => {
         try {
-            const loaded = await getShopDetailProject(projectId);
+            const [loaded, execResult] = await Promise.all([getShopDetailProject(projectId), getShopDetailExecutions(projectId).catch(() => null)]);
             setProject(loaded);
+            activeProjectIdRef.current = loaded.id;
             const draft = parseDetailProjectDraft(loaded);
             if (draft) {
                 setProductName(draft.productName || loaded.name || "");
@@ -304,12 +409,16 @@ export default function ShopDetailPage() {
                 }
             }
             const plan = parseDetailProjectPlan(loaded);
-            const mappedScreens = (plan?.images || []).map(planImageToScreenItem);
-            setScreens(mappedScreens);
+            const baseScreens = (plan?.images || []).map(planImageToScreenItem);
+            const merged = execResult ? mergeExecutionsIntoScreens(baseScreens, execResult.executions) : { screens: baseScreens, changed: false, hasInFlight: false, needsPreviewHydration: false };
+            setScreens(merged.screens);
+            setHasPendingExecutions(merged.hasInFlight);
             setOutlineDirty(false);
-            await hydrateScreensPreviews(mappedScreens);
+            setPresetNotice(null);
+            await hydrateScreensPreviews(merged.screens, loaded.id);
             setHistoryOpen(false);
-            setStep(mappedScreens.some((s) => Boolean(s.resourceId)) ? 4 : mappedScreens.length > 0 ? 2 : 1);
+            const hasInFlight = merged.hasInFlight || merged.screens.some((s) => isInFlightExecutionStatus(s.execution?.status));
+            setStep(hasInFlight ? 3 : merged.screens.some((s) => Boolean(s.resourceId)) ? 4 : merged.screens.length > 0 ? 2 : 1);
             message.success(`已打开项目「${loaded.name}」`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "加载历史项目失败");
@@ -556,60 +665,31 @@ export default function ShopDetailPage() {
         }
     }, [step, screens.length, modelValue, ratio, resolution, readOnly, refreshQuotes]);
 
-    // Step 3: Task status polling
+    // Step 3: Project-level execution polling (starts even before taskId is assigned)
     const pollActiveTasks = useCallback(async () => {
-        const snapshot = screensRef.current;
-        const pollTargets = snapshot.filter((screen) => {
-            const status = screen.execution?.status;
-            return Boolean(screen.taskId || screen.execution?.taskId) && (status === "pending" || status === "queued" || status === "running" || !screen.resourceId);
-        });
-        if (pollTargets.length === 0) return;
+        const targetProjectId = activeProjectIdRef.current;
+        if (!targetProjectId) return;
 
         setPollingActive(true);
         try {
-            const updates = new Map<string, Partial<DetailScreenItem>>();
-            await Promise.all(
-                pollTargets.map(async (screen) => {
-                    const taskId = screen.execution?.taskId || screen.taskId;
-                    if (!taskId) return;
-                    try {
-                        const task = await queryGenerationTask(taskId);
-                        const nextExecStatus: ShopDetailExecution["status"] = task.status === "succeeded" ? "succeeded" : task.status === "failed" ? "failed" : task.status === "cancelled" ? "canceled" : task.status === "running" ? "running" : "queued";
-                        const patch: Partial<DetailScreenItem> = {
-                            progress: task.progress,
-                            errorMessage: task.error,
-                            execution: screen.execution ? { ...screen.execution, status: nextExecStatus, taskId, errorMessage: task.error } : undefined,
-                        };
-                        if (task.status === "succeeded") {
-                            const resId = extractResourceIdFromTaskResult(task.resultJson) || screen.resourceId;
-                            if (resId) {
-                                const info = await resolveResourcePreview(resId);
-                                patch.resourceId = resId;
-                                patch.previewUrl = info.url;
-                                patch.pixelWidth = info.width;
-                                patch.pixelHeight = info.height;
-                                if (patch.execution) {
-                                    patch.execution = { ...patch.execution, resourceId: resId };
-                                }
-                            } else if (task.previewUrl) {
-                                patch.previewUrl = task.previewUrl;
-                            }
-                        }
-                        updates.set(screen.id, patch);
-                    } catch {
-                        // 单条轮询偶发失败时不中断其他屏轮询
-                    }
-                }),
-            );
-            if (updates.size > 0) {
-                setScreens((prev) => prev.map((screen) => (updates.has(screen.id) ? { ...screen, ...updates.get(screen.id) } : screen)));
+            const res = await getShopDetailExecutions(targetProjectId);
+            if (activeProjectIdRef.current !== targetProjectId) return;
+            const merged = mergeExecutionsIntoScreens(screensRef.current, res.executions || []);
+            setHasPendingExecutions(merged.hasInFlight);
+            if (merged.changed) {
+                setScreens(merged.screens);
             }
+            if (merged.needsPreviewHydration) {
+                await hydrateScreensPreviews(merged.screens, targetProjectId);
+            }
+        } catch {
+            // 单次轮询偶发失败时不中断后续轮询
         } finally {
             setPollingActive(false);
         }
-    }, [resolveResourcePreview]);
+    }, [hydrateScreensPreviews]);
 
-    const hasInFlightTasks = useMemo(() => screens.some((screen) => Boolean(screen.execution?.taskId || screen.taskId) && ["pending", "queued", "running"].includes(screen.execution?.status || "")), [screens]);
+    const hasInFlightTasks = useMemo(() => Boolean(project?.id) && (hasPendingExecutions || screens.some((screen) => isInFlightExecutionStatus(screen.execution?.status))), [project?.id, hasPendingExecutions, screens]);
 
     useEffect(() => {
         if (!hasInFlightTasks) {
@@ -621,7 +701,7 @@ export default function ShopDetailPage() {
         }
         pollTimerRef.current = setTimeout(() => {
             void pollActiveTasks();
-        }, 3000);
+        }, 2500);
         return () => {
             if (pollTimerRef.current) {
                 clearTimeout(pollTimerRef.current);
@@ -653,13 +733,9 @@ export default function ShopDetailPage() {
                 ratio,
                 resolution,
             });
-            const execByPage = new Map(result.executions.map((exec) => [exec.pageId, exec]));
-            setScreens((prev) =>
-                prev.map((screen) => {
-                    const exec = execByPage.get(screen.id);
-                    return exec ? { ...screen, execution: exec, taskId: exec.taskId || screen.taskId, errorMessage: undefined } : screen;
-                }),
-            );
+            const merged = mergeExecutionsIntoScreens(screensRef.current, result.executions);
+            setScreens(merged.screens);
+            setHasPendingExecutions(merged.hasInFlight || result.executions.length > 0);
             message.success(`已提交 ${result.executions.length} 屏生成任务，正在排队调度`);
             void refreshQuotes();
         } catch (error) {
@@ -697,6 +773,7 @@ export default function ShopDetailPage() {
                         : screen,
                 ),
             );
+            setHasPendingExecutions(true);
             message.success("已提交单屏重绘任务（仅按 1 屏计费）");
             void refreshQuotes();
         } catch (error) {
@@ -838,6 +915,24 @@ export default function ShopDetailPage() {
                         </span>
                         <Button size="small" onClick={() => setStep(4)}>
                             前往导出页
+                        </Button>
+                    </div>
+                ) : null}
+
+                {sourceImageNotice ? (
+                    <div className="shop-detail-readonly-banner" role="alert" data-testid="shop-detail-source-notice">
+                        <span>{sourceImageNotice}</span>
+                        <Button size="small" onClick={() => setSourceImageNotice(null)}>
+                            知道了
+                        </Button>
+                    </div>
+                ) : null}
+
+                {presetNotice ? (
+                    <div className="shop-detail-readonly-banner" role="status" style={{ background: "var(--sd-info-bg)", borderColor: "var(--sd-info-border)" }} data-testid="shop-detail-preset-notice">
+                        <span>{presetNotice}</span>
+                        <Button size="small" onClick={() => setPresetNotice(null)}>
+                            关闭
                         </Button>
                     </div>
                 ) : null}

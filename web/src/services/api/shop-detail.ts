@@ -113,6 +113,10 @@ export interface ShopDetailGenerateResult {
     sufficient: boolean;
 }
 
+export interface ShopDetailExecutionListResult {
+    executions: ShopDetailExecution[];
+}
+
 export interface ShopDetailRegenerateRequest {
     projectId?: string;
     prompt?: string;
@@ -186,6 +190,11 @@ export function planShopDetail(body: ShopDetailPlanRequest, signal?: AbortSignal
 /** 提交整页批量生成（后端入队 ecommerce_executions，受批次调度器限流）。 */
 export function generateShopDetailProject(projectId: string, body: ShopDetailGenerateRequest = {}, signal?: AbortSignal) {
     return http.post<ShopDetailGenerateResult>(`/shop/detail/projects/${encodeURIComponent(projectId)}/generate`, body, { signal });
+}
+
+/** 按项目查询执行记录（后端自动与底层 Task 对账同步最新状态/成品 resourceId/errorMessage）。 */
+export function getShopDetailExecutions(projectId: string, signal?: AbortSignal) {
+    return http.get<ShopDetailExecutionListResult>(`/shop/detail/projects/${encodeURIComponent(projectId)}/executions`, { signal });
 }
 
 /** 单屏重绘（仅对当前 1 屏报价并计费）。 */

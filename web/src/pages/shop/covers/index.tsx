@@ -131,7 +131,7 @@ export default function ShopCoversPage() {
     );
 
     useEffect(() => {
-        if (!activeModelMeta.logicalModelId && !activeModelMeta.channelModelId) {
+        if (readOnly || (!activeModelMeta.logicalModelId && !activeModelMeta.channelModelId)) {
             setQuoteState({ loading: false, data: null });
             return;
         }
@@ -156,17 +156,20 @@ export default function ShopCoversPage() {
                 if (!controller.signal.aborted) setQuoteState({ loading: false, data: null });
             });
         return () => controller.abort();
-    }, [debouncedQuoteKey, activeModelMeta.logicalModelId, activeModelMeta.channelModelId]);
+    }, [readOnly, debouncedQuoteKey, activeModelMeta.logicalModelId, activeModelMeta.channelModelId]);
 
     const updateLayer = (layerId: string, patch: Partial<CoverCanvasLayer>) => {
+        if (readOnly) return;
         setLayers((prev) => prev.map((layer) => (layer.id === layerId ? { ...layer, ...patch } : layer)));
     };
 
     const handleMoveLayer = (layerId: string, nextX: number, nextY: number) => {
+        if (readOnly) return;
         updateLayer(layerId, { x: Number(nextX.toFixed(4)), y: Number(nextY.toFixed(4)) });
     };
 
     const handleApplyTemplate = (tplId: string) => {
+        if (readOnly) return;
         const tpl = templates.find((item) => item.id === tplId);
         if (!tpl) return;
         setTemplateId(tpl.id);
@@ -317,6 +320,7 @@ export default function ShopCoversPage() {
     };
 
     const handleAddTextLayer = (kind: "title" | "subtitle" | "badge") => {
+        if (readOnly) return;
         const id = `${kind}-${nanoid(5)}`;
         const newLayer: CoverCanvasLayer =
             kind === "badge"
@@ -359,6 +363,7 @@ export default function ShopCoversPage() {
     };
 
     const handleDeleteLayer = (layerId: string) => {
+        if (readOnly) return;
         setLayers((prev) => prev.filter((layer) => layer.id !== layerId));
         if (selectedLayerId === layerId) setSelectedLayerId(null);
     };
@@ -459,7 +464,7 @@ export default function ShopCoversPage() {
     };
 
     const handleSendToMarketing = async () => {
-        if (!stageRef.current) return;
+        if (readOnly || !stageRef.current) return;
         setSendingMarketing(true);
         try {
             const blob = await stageRef.current.exportImage("png");
@@ -506,7 +511,7 @@ export default function ShopCoversPage() {
                 {readOnly ? (
                     <div className="shop-covers-banner" role="status">
                         <Lock className="size-4" aria-hidden />
-                        <span>当前账号尚未开启电商创作功能（只读模式），仍可浏览模板并导出已有草稿封面。</span>
+                        <span>当前账号尚未开启电商创作功能（只读模式），仍可切换历史草稿并导出无辅助线 PNG/JPEG 封面，编辑与生成控件已锁定。</span>
                     </div>
                 ) : null}
 
@@ -522,7 +527,14 @@ export default function ShopCoversPage() {
 
                         <div className="shop-covers-field">
                             <span className="shop-covers-label">平台比例与安全区</span>
-                            <Select value={safeAreaId} options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.width}×${item.height})` }))} onChange={setSafeAreaId} />
+                            <Select
+                                value={safeAreaId}
+                                disabled={readOnly}
+                                options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.width}×${item.height})` }))}
+                                onChange={(val) => {
+                                    if (!readOnly) setSafeAreaId(val);
+                                }}
+                            />
                             <p className="shop-covers-hint">{activeSafeArea.warningNotes}</p>
                         </div>
 
@@ -533,7 +545,7 @@ export default function ShopCoversPage() {
                             </h2>
                             <div className="shop-covers-list">
                                 {templates.map((tpl) => (
-                                    <button key={tpl.id} type="button" className={`shop-covers-item-btn ${templateId === tpl.id ? "is-active" : ""}`} onClick={() => handleApplyTemplate(tpl.id)}>
+                                    <button key={tpl.id} type="button" disabled={readOnly} className={`shop-covers-item-btn ${templateId === tpl.id ? "is-active" : ""}`} onClick={() => handleApplyTemplate(tpl.id)}>
                                         <span style={{ fontSize: "var(--fs-caption)", fontWeight: 600 }}>{tpl.name}</span>
                                         <span className="shop-covers-hint">{`${tpl.ratio} · ${tpl.description}`}</span>
                                     </button>
@@ -581,10 +593,17 @@ export default function ShopCoversPage() {
                                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", color: "var(--sc-ink-secondary)" }}>
                                     <ShieldAlert className="size-3.5" aria-hidden />
                                     <span>安全区参考线</span>
-                                    <Switch size="small" checked={showSafeArea} onChange={setShowSafeArea} />
+                                    <Switch
+                                        size="small"
+                                        checked={showSafeArea}
+                                        disabled={readOnly}
+                                        onChange={(checked) => {
+                                            if (!readOnly) setShowSafeArea(checked);
+                                        }}
+                                    />
                                 </span>
                             </div>
-                            <span className="shop-covers-hint">拖拽画布元素调整位置 · 导出自动隐藏参考线</span>
+                            <span className="shop-covers-hint">{readOnly ? "只读模式已锁定拖拽与编辑 · 仍可导出无辅助线封面" : "拖拽画布元素调整位置 · 导出自动隐藏参考线"}</span>
                         </div>
 
                         <CoverLeaferStage
@@ -593,6 +612,7 @@ export default function ShopCoversPage() {
                             backgroundColor={backgroundColor}
                             backgroundUrl={backgroundUrl}
                             showSafeArea={showSafeArea}
+                            readOnly={readOnly}
                             layers={layers}
                             selectedLayerId={selectedLayerId}
                             onSelectLayer={setSelectedLayerId}
@@ -621,10 +641,12 @@ export default function ShopCoversPage() {
                                     <button
                                         key={swatch}
                                         type="button"
+                                        disabled={readOnly}
                                         aria-label={`背景色 ${swatch}`}
                                         className={`shop-covers-swatch ${backgroundColor === swatch && !backgroundUrl ? "is-active" : ""}`}
                                         style={{ backgroundColor: swatch }}
                                         onClick={() => {
+                                            if (readOnly) return;
                                             setBackgroundColor(swatch);
                                             setBackgroundUrl(undefined);
                                             setBackgroundResourceId(undefined);
@@ -681,6 +703,7 @@ export default function ShopCoversPage() {
                                             <Button
                                                 type="text"
                                                 size="small"
+                                                disabled={readOnly}
                                                 aria-label={layer.visible ? "隐藏图层" : "显示图层"}
                                                 icon={layer.visible ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
                                                 onClick={(event) => {
@@ -693,6 +716,7 @@ export default function ShopCoversPage() {
                                                     type="text"
                                                     size="small"
                                                     danger
+                                                    disabled={readOnly}
                                                     aria-label={`删除图层 ${layer.label}`}
                                                     icon={<Trash2 className="size-3.5" aria-hidden />}
                                                     onClick={(event) => {
@@ -714,11 +738,12 @@ export default function ShopCoversPage() {
                                     <>
                                         <div className="shop-covers-field">
                                             <span className="shop-covers-label">文本内容</span>
-                                            <Input.TextArea rows={2} value={selectedLayer.text || ""} onChange={(event) => updateLayer(selectedLayer.id, { text: event.target.value })} />
+                                            <Input.TextArea rows={2} disabled={readOnly} value={selectedLayer.text || ""} onChange={(event) => updateLayer(selectedLayer.id, { text: event.target.value })} />
                                         </div>
                                         <div className="shop-covers-field">
                                             <span className="shop-covers-label">商用中文字体（/commerce-fonts/）</span>
                                             <Select
+                                                disabled={readOnly}
                                                 value={selectedLayer.fontFamily || "SourceHanSerifSC"}
                                                 options={COMMERCE_COVER_FONTS.map((font) => ({ value: font.family, label: font.label }))}
                                                 onChange={(value) => updateLayer(selectedLayer.id, { fontFamily: value })}
@@ -727,27 +752,27 @@ export default function ShopCoversPage() {
                                         <div className="shop-covers-export-row">
                                             <div className="shop-covers-field">
                                                 <span className="shop-covers-label">字号</span>
-                                                <InputNumber min={12} max={140} style={{ width: "100%" }} value={selectedLayer.fontSize ?? 36} onChange={(val) => updateLayer(selectedLayer.id, { fontSize: Number(val) || 36 })} />
+                                                <InputNumber min={12} max={140} disabled={readOnly} style={{ width: "100%" }} value={selectedLayer.fontSize ?? 36} onChange={(val) => updateLayer(selectedLayer.id, { fontSize: Number(val) || 36 })} />
                                             </div>
                                             <div className="shop-covers-field">
                                                 <span className="shop-covers-label">文字颜色</span>
-                                                <Input type="color" value={selectedLayer.color || "#111827"} onChange={(event) => updateLayer(selectedLayer.id, { color: event.target.value })} />
+                                                <Input type="color" disabled={readOnly} value={selectedLayer.color || "#111827"} onChange={(event) => updateLayer(selectedLayer.id, { color: event.target.value })} />
                                             </div>
                                         </div>
                                         {selectedLayer.kind === "badge" ? (
                                             <div className="shop-covers-field">
                                                 <span className="shop-covers-label">角标底色</span>
-                                                <Input type="color" value={selectedLayer.fill || "#dc2626"} onChange={(event) => updateLayer(selectedLayer.id, { fill: event.target.value })} />
+                                                <Input type="color" disabled={readOnly} value={selectedLayer.fill || "#dc2626"} onChange={(event) => updateLayer(selectedLayer.id, { fill: event.target.value })} />
                                             </div>
                                         ) : (
                                             <div className="shop-covers-export-row">
                                                 <div className="shop-covers-field">
                                                     <span className="shop-covers-label">描边粗细</span>
-                                                    <Slider min={0} max={10} value={selectedLayer.strokeWidth ?? 0} onChange={(val) => updateLayer(selectedLayer.id, { strokeWidth: val })} />
+                                                    <Slider min={0} max={10} disabled={readOnly} value={selectedLayer.strokeWidth ?? 0} onChange={(val) => updateLayer(selectedLayer.id, { strokeWidth: val })} />
                                                 </div>
                                                 <div className="shop-covers-field">
                                                     <span className="shop-covers-label">描边颜色</span>
-                                                    <Input type="color" value={selectedLayer.strokeColor || "#ffffff"} onChange={(event) => updateLayer(selectedLayer.id, { strokeColor: event.target.value })} />
+                                                    <Input type="color" disabled={readOnly} value={selectedLayer.strokeColor || "#ffffff"} onChange={(event) => updateLayer(selectedLayer.id, { strokeColor: event.target.value })} />
                                                 </div>
                                             </div>
                                         )}
@@ -755,9 +780,9 @@ export default function ShopCoversPage() {
                                 ) : (
                                     <div className="shop-covers-field">
                                         <span className="shop-covers-label">商品图宽度占比</span>
-                                        <Slider min={0.2} max={0.95} step={0.02} value={selectedLayer.width} onChange={(val) => updateLayer(selectedLayer.id, { width: val })} />
+                                        <Slider min={0.2} max={0.95} step={0.02} disabled={readOnly} value={selectedLayer.width} onChange={(val) => updateLayer(selectedLayer.id, { width: val })} />
                                         <span className="shop-covers-label">商品图高度占比</span>
-                                        <Slider min={0.2} max={0.95} step={0.02} value={selectedLayer.height} onChange={(val) => updateLayer(selectedLayer.id, { height: val })} />
+                                        <Slider min={0.2} max={0.95} step={0.02} disabled={readOnly} value={selectedLayer.height} onChange={(val) => updateLayer(selectedLayer.id, { height: val })} />
                                     </div>
                                 )}
                             </div>

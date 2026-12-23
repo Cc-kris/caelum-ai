@@ -217,9 +217,14 @@
         background-color 0.16s ease;
 }
 
-.shop-covers-item-btn:hover {
+.shop-covers-item-btn:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--primary) 42%, var(--sc-border));
     background: var(--sc-card-hover);
+}
+
+.shop-covers-item-btn:disabled {
+    opacity: 0.56;
+    cursor: not-allowed;
 }
 
 .shop-covers-item-btn.is-active {
@@ -262,6 +267,11 @@
 .shop-covers-swatch.is-active {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
+}
+
+.shop-covers-swatch:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .shop-covers-export-row {

@@ -368,6 +368,86 @@
     transition: width 200ms ease-out;
 }
 
+.caelum-top-nav-task-badge.is-error {
+    background: var(--destructive);
+    color: var(--destructive-foreground, var(--surface));
+}
+
+.caelum-top-nav-jobs-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    border: 1px solid color-mix(in srgb, var(--destructive) 36%, var(--border-semantic));
+    background: color-mix(in srgb, var(--destructive) 8%, var(--surface-card));
+    color: var(--foreground);
+    font-size: var(--fs-caption, 12px);
+}
+
+.caelum-top-nav-jobs-error-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    line-height: 1.4;
+}
+
+.caelum-top-nav-jobs-error-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 18px 12px;
+    text-align: center;
+    color: var(--foreground);
+}
+
+.caelum-top-nav-jobs-error-state strong {
+    font-size: var(--fs-label, 13px);
+    font-weight: 600;
+}
+
+.caelum-top-nav-jobs-error-state p {
+    margin: 0;
+    font-size: var(--fs-caption, 12px);
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--foreground) 64%, transparent);
+}
+
+.caelum-top-nav-jobs-retry-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex-shrink: 0;
+    height: 28px;
+    padding-inline: 10px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-semantic);
+    background: var(--surface-card);
+    color: var(--foreground);
+    font-size: var(--fs-caption, 12px);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--motion-instant, 120ms) ease-out;
+}
+
+.caelum-top-nav-jobs-retry-btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+}
+
+.caelum-top-nav-jobs-retry-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.caelum-top-nav-jobs-retry-btn:focus-visible {
+    outline: var(--focus-ring-width, 2px) solid var(--ring);
+    outline-offset: 2px;
+}
+
 .caelum-top-nav-jobs-footer {
     border-top: 1px solid var(--border-semantic);
     padding-top: 8px;

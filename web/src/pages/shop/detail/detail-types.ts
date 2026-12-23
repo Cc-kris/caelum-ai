@@ -246,3 +246,153 @@ export function extractResourceIdFromTaskResult(resultJson?: string): string | u
     }
     return undefined;
 }
+
+export function isInFlightExecutionStatus(status?: ShopDetailExecution["status"] | string): boolean {
+    return status === "pending" || status === "queued" || status === "running";
+}
+
+function executionSortTime(exec: ShopDetailExecution): number {
+    const parsed = Date.parse(exec.updatedAt || exec.createdAt || "");
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * 将后端按项目返回的 executions 按 pageId 选出最新一条并合并到分屏列表。
+ * 若资源 ID 发生变化则清空旧 previewUrl 以便重新拉取预览；
+ * 保留未出现在 executions 中的屏及已就绪预览。
+ */
+export function mergeExecutionsIntoScreens(
+    screens: readonly DetailScreenItem[],
+    executions: readonly ShopDetailExecution[],
+): {
+    screens: DetailScreenItem[];
+    changed: boolean;
+    hasInFlight: boolean;
+    needsPreviewHydration: boolean;
+} {
+    const latestByPage = new Map<string, { exec: ShopDetailExecution; ts: number; order: number }>();
+    let hasInFlight = false;
+
+    for (let i = 0; i < executions.length; i += 1) {
+        const exec = executions[i];
+        if (isInFlightExecutionStatus(exec.status)) {
+            hasInFlight = true;
+        }
+        const pageId = exec.pageId?.trim();
+        if (!pageId) continue;
+        const ts = executionSortTime(exec);
+        const existing = latestByPage.get(pageId);
+        if (!existing || ts > existing.ts || (ts === existing.ts && i >= existing.order)) {
+            latestByPage.set(pageId, { exec, ts, order: i });
+        }
+    }
+
+    let changed = false;
+    let needsPreviewHydration = false;
+    const nextScreens = screens.map((screen) => {
+        const entry = latestByPage.get(screen.id);
+        if (!entry) return screen;
+        const exec = entry.exec;
+        const nextTaskId = exec.taskId || screen.taskId;
+        const nextResourceId = exec.resourceId || screen.resourceId;
+        const resourceChanged = Boolean(exec.resourceId && exec.resourceId !== screen.resourceId);
+        const nextPreviewUrl = resourceChanged ? undefined : screen.previewUrl;
+        const nextErrorMessage = exec.status === "failed" ? exec.errorMessage || "生成失败" : exec.status === "canceled" ? exec.errorMessage || "任务已取消" : exec.status === "succeeded" ? undefined : exec.errorMessage;
+        const nextProgress = exec.status === "succeeded" ? 100 : screen.progress;
+
+        if (nextResourceId && !nextPreviewUrl) {
+            needsPreviewHydration = true;
+        }
+
+        const prevExec = screen.execution;
+        const sameExec =
+            prevExec?.id === exec.id && prevExec?.status === exec.status && prevExec?.taskId === exec.taskId && prevExec?.resourceId === exec.resourceId && prevExec?.errorMessage === exec.errorMessage && prevExec?.updatedAt === exec.updatedAt;
+
+        if (sameExec && nextTaskId === screen.taskId && nextResourceId === screen.resourceId && nextPreviewUrl === screen.previewUrl && nextErrorMessage === screen.errorMessage && nextProgress === screen.progress) {
+            return screen;
+        }
+
+        changed = true;
+        return {
+            ...screen,
+            execution: exec,
+            taskId: nextTaskId,
+            resourceId: nextResourceId,
+            previewUrl: nextPreviewUrl,
+            errorMessage: nextErrorMessage,
+            progress: nextProgress,
+            ...(resourceChanged ? { pixelWidth: undefined, pixelHeight: undefined } : {}),
+        };
+    });
+
+    return {
+        screens: changed ? nextScreens : (screens as DetailScreenItem[]),
+        changed,
+        hasInFlight,
+        needsPreviewHydration,
+    };
+}
+
+export interface ShopDetailPreset {
+    key: string;
+    label: string;
+    category: string;
+    style: string;
+    instruction: string;
+    ratio: string;
+    resolution: string;
+}
+
+const SHOP_DETAIL_PRESETS: Record<string, ShopDetailPreset> = {
+    "luxury-detail": {
+        key: "luxury-detail",
+        label: "旗舰款详情页首屏",
+        category: "消费品 / 旗舰单品",
+        style: "高端商业棚拍，主视觉克制留白，参数分区清晰",
+        instruction: "首屏主视觉聚焦核心卖点，预留清晰标题安全区与参数对比排版空间。",
+        ratio: "3:4",
+        resolution: "2k",
+    },
+    "drink-poster": {
+        key: "drink-poster",
+        label: "饮品清爽光影海报",
+        category: "食品饮品",
+        style: "明亮通透冰爽光影，水珠凝结高光与清爽留白",
+        instruction: "突出冰饮口感、配料卖点与清透色彩氛围，搭配简洁爽感视觉留白。",
+        ratio: "3:4",
+        resolution: "2k",
+    },
+    "white-diffuser": {
+        key: "white-diffuser",
+        label: "香薰扩香瓶纯白棚拍",
+        category: "家居香氛",
+        style: "纯白无缝背景静物棚拍，柔光勾勒通透材质边缘",
+        instruction: "保留真实自然倒影与清晰材质纹理，多屏逐步展开香调与使用场景。",
+        ratio: "1:1",
+        resolution: "2k",
+    },
+    "studio-chat": {
+        key: "studio-chat",
+        label: "多图融合质感主图",
+        category: "综合商拍",
+        style: "柔和石材纹理与定向侧逆光，品牌高级感",
+        instruction: "主体居中突出，围绕质感细节与使用场景构建立体层次。",
+        ratio: "3:4",
+        resolution: "2k",
+    },
+    "watch-macro": {
+        key: "watch-macro",
+        label: "腕表微距金属精修",
+        category: "腕表珠宝",
+        style: "沉稳暗调微距摄影，金属拉丝与折射细节",
+        instruction: "强化工艺微距与材质光泽表现，减少杂乱高光反射。",
+        ratio: "1:1",
+        resolution: "2k",
+    },
+};
+
+export function resolveShopDetailPreset(presetKey?: string | null): ShopDetailPreset | null {
+    if (!presetKey) return null;
+    const key = presetKey.trim();
+    return SHOP_DETAIL_PRESETS[key] || null;
+}

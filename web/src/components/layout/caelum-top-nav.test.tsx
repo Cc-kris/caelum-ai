@@ -202,17 +202,31 @@ describe("CaelumTopNav", () => {
         assert.equal(isResourceToolPathActive("/toolbox/image", "/assets"), false);
     });
 
-    it("falls back silently to [] when GET /api/shop/active-jobs returns 404 or non-OK", async () => {
+    it("propagates non-abort errors from GET /api/shop/active-jobs and normalizes valid jobs", async () => {
         const { fetchShopActiveJobs } = topNavModule;
-        const notFound = await fetchShopActiveJobs(undefined, async () => {
-            throw new ApiError("Not Found", { status: 404 });
-        });
-        assert.deepEqual(notFound, []);
+        await assert.rejects(
+            () =>
+                fetchShopActiveJobs(undefined, async () => {
+                    throw new ApiError("Not Found", { status: 404 });
+                }),
+            (error: unknown) => error instanceof ApiError && error.status === 404,
+        );
 
-        const serverError = await fetchShopActiveJobs(undefined, async () => {
-            throw new ApiError("Internal Server Error", { status: 500 });
-        });
-        assert.deepEqual(serverError, []);
+        await assert.rejects(
+            () =>
+                fetchShopActiveJobs(undefined, async () => {
+                    throw new ApiError("Internal Server Error", { status: 500 });
+                }),
+            (error: unknown) => error instanceof ApiError && error.status === 500,
+        );
+
+        await assert.rejects(
+            () =>
+                fetchShopActiveJobs(undefined, async () => {
+                    throw new TypeError("Failed to fetch");
+                }),
+            { name: "TypeError" },
+        );
 
         await assert.rejects(
             () =>
@@ -244,6 +258,97 @@ describe("CaelumTopNav", () => {
         assert.equal(wrapped[0].id, "vr1");
         assert.equal(wrapped[1].kind, "smart_clip");
         assert.equal(wrapped[1].id, "sc1");
+    });
+
+    it("distinguishes load failure with retry action from confirmed empty state in ActiveJobsPanel", async () => {
+        const { ActiveJobsPanel } = topNavModule;
+        const container = dom.document.createElement("div");
+        dom.document.body.appendChild(container);
+        const root = createRoot(container as unknown as Element);
+        let retried = 0;
+
+        try {
+            await act(async () => {
+                root.render(
+                    <MemoryRouter>
+                        <ActiveJobsPanel
+                            generalTasks={[]}
+                            shopJobs={[]}
+                            shopError
+                            taskCenterEnabled
+                            onRetry={() => {
+                                retried += 1;
+                            }}
+                        />
+                    </MemoryRouter>,
+                );
+            });
+
+            assert.equal(container.innerHTML.includes("暂无运行中任务"), false);
+            assert.equal(container.innerHTML.includes("任务列表加载失败"), true);
+            const retryButton = container.querySelector(".caelum-top-nav-jobs-retry-btn") as HTMLButtonElement | null;
+            assert.ok(retryButton, "expected retry button in error state");
+            await act(async () => {
+                retryButton.click();
+            });
+            assert.equal(retried, 1);
+
+            await act(async () => {
+                root.render(
+                    <MemoryRouter>
+                        <ActiveJobsPanel generalTasks={[]} shopJobs={[]} shopError={false} generalError={false} taskCenterEnabled onRetry={() => {}} />
+                    </MemoryRouter>,
+                );
+            });
+            assert.equal(container.innerHTML.includes("暂无运行中任务"), true);
+            assert.equal(container.innerHTML.includes("任务列表加载失败"), false);
+        } finally {
+            await act(async () => {
+                root.unmount();
+            });
+            container.remove();
+        }
+    });
+
+    it("renders inline error banner when some tasks loaded while shop active jobs failed", async () => {
+        const { ActiveJobsPanel } = topNavModule;
+        const container = dom.document.createElement("div");
+        dom.document.body.appendChild(container);
+        const root = createRoot(container as unknown as Element);
+        let retried = 0;
+        const tasks: GenerationTask[] = [{ id: "t1", type: "canvas_image", status: "running", prompt: "生成主图", attempts: 1, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }];
+
+        try {
+            await act(async () => {
+                root.render(
+                    <MemoryRouter>
+                        <ActiveJobsPanel
+                            generalTasks={tasks}
+                            shopJobs={[]}
+                            shopError
+                            taskCenterEnabled
+                            onRetry={() => {
+                                retried += 1;
+                            }}
+                        />
+                    </MemoryRouter>,
+                );
+            });
+
+            assert.equal(container.innerHTML.includes("active-jobs-error-banner"), true);
+            assert.equal(container.innerHTML.includes("生成主图"), true);
+            const retryButton = container.querySelector(".caelum-top-nav-jobs-retry-btn") as HTMLButtonElement | null;
+            assert.ok(retryButton);
+            await act(async () => {
+                retryButton.click();
+            });
+            assert.equal(retried, 1);
+        } finally {
+            await act(async () => {
+                root.unmount();
+            });
+            container.remove();
+        }
     });
 
     it("groups active jobs across general, replication, and smart clip sections", () => {

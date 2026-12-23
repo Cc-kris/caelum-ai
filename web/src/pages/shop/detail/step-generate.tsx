@@ -173,7 +173,7 @@ export function StepGenerate(props: StepGenerateProps) {
                                         </div>
                                     ) : null}
                                     <Button size="small" icon={<RefreshCw size={13} />} loading={props.regeneratingPageId === screen.id} disabled={props.readOnly || !props.hasProject} onClick={() => openRegenerateModal(screen)}>
-                                        单屏重绘
+                                        {statusKey === "failed" ? "重试此屏" : "单屏重绘"}
                                     </Button>
                                 </div>
                             </article>
