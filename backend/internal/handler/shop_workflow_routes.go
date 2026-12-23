@@ -83,6 +83,10 @@ func RegisterShopWorkflowRoutes(api *gin.RouterGroup, svc *service.Service) {
 	})
 
 	shop.GET("/submissions/:id/cover", func(c *gin.Context) {
+		if c.Query("access") == "1" {
+			fail(c, http.StatusBadRequest, errors.New("工作流封面仅支持图片流读取"))
+			return
+		}
 		var actor *model.User
 		if user, err := svc.CurrentUser(sessionCookie(c)); err == nil {
 			actor = user

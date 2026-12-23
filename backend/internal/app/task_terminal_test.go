@@ -16,6 +16,7 @@ type taskTerminalRepositoryStub struct {
 	terminalCalls    int
 	terminalError    error
 	terminalConflict bool
+	releaseCalls     int
 }
 
 func (r *taskTerminalRepositoryStub) Task(string) (*model.Task, error) {
@@ -42,6 +43,35 @@ func (r *taskTerminalRepositoryStub) UpdateTaskTerminalDiagnostic(task *model.Ta
 		r.task.CompletedAt = &completedAt
 	}
 	return true, nil
+}
+
+func (r *taskTerminalRepositoryStub) ReleaseCloudAgentResourceLeases(string, string) error {
+	r.releaseCalls++
+	return nil
+}
+
+func TestCommerceExecutionSyncFailureDoesNotSkipTaskBilling(t *testing.T) {
+	task := &model.Task{ID: "task-sync-warning", UserID: "user-1", BillingOrderID: "order-1"}
+	repo := &taskTerminalRepositoryStub{task: task}
+	billing := &taskTerminalBillingStub{}
+	logger := &taskTerminalLoggerStub{}
+	coordinator := newTaskTerminalCoordinatorForTest(repo, billing, &taskTerminalReplayStub{}, logger, &taskTerminalOutputStub{})
+	syncErr := errors.New("execution sync unavailable")
+	coordinator.syncCommerceExecution = func(*model.Task) error { return syncErr }
+
+	providerErr := errors.New("provider unavailable")
+	if err := coordinator.handleExecutionFailure(task, providerErr, false, true); !errors.Is(err, providerErr) || errors.Is(err, syncErr) {
+		t.Fatalf("handleExecutionFailure() error = %v, want provider error without sync error", err)
+	}
+	if len(billing.refund) != 1 || len(billing.uncertain) != 0 {
+		t.Fatalf("billing cleanup skipped: refund=%v uncertain=%v", billing.refund, billing.uncertain)
+	}
+	if repo.releaseCalls != 1 {
+		t.Fatalf("lease release calls = %d, want 1", repo.releaseCalls)
+	}
+	if len(logger.messages) == 0 {
+		t.Fatal("expected warning log for execution sync failure")
+	}
 }
 
 func TestTaskTerminalConflictDoesNotRefundOrFinalize(t *testing.T) {

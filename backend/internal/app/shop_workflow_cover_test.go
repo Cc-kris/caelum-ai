@@ -64,4 +64,19 @@ func TestShopWorkflowSubmissionCoverVisibilityAndStream(t *testing.T) {
 	if _, err := svc.PrepareShopWorkflowSubmissionCover(&model.User{ID: "user-a", Role: model.UserRoleUser}, pending.ID, assets.VariantOriginal, ""); err != nil {
 		t.Fatalf("owner pending cover: %v", err)
 	}
+	if delivery.Access.ResourceID != "" {
+		t.Fatalf("cover delivery leaked resource ID: %q", delivery.Access.ResourceID)
+	}
+
+	videoResource := &model.Resource{ID: "workflow-cover-video", UserID: "user-a", Kind: "video", MimeType: "video/mp4", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "users/user-a/video/workflow-cover.mp4"}
+	if err := db.Create(videoResource).Error; err != nil {
+		t.Fatal(err)
+	}
+	videoSubmission := &model.ShopWorkflowSubmission{ID: "video-cover", UserID: "user-a", Title: "视频封面", Category: "general", CoverResourceID: videoResource.ID, Status: model.ShopWorkflowStatusApproved}
+	if err := db.Create(videoSubmission).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PrepareShopWorkflowSubmissionCover(nil, videoSubmission.ID, assets.VariantOriginal, ""); err == nil {
+		t.Fatal("non-image cover should be rejected")
+	}
 }

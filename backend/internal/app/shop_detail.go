@@ -25,6 +25,7 @@ import (
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/outbound"
+	"yingce/backend/internal/repository"
 )
 
 const (
@@ -224,55 +225,78 @@ func (s *Service) researchShopDetailWithTextModel(ctx context.Context, userID, p
 	const maxResearchOutputTokens = 768
 	cfg.TextMaxOutputTokens = maxResearchOutputTokens
 	prompt := fmt.Sprintf("为商品详情页生成研究结果。只返回 JSON，不要 Markdown，字段必须是 highlights、painPoints、competitorAngles，每个字段是 2 到 5 条简洁中文字符串。商品：%s；卖点：%s；类目：%s；平台：%s；语言：%s；内置知识提示：%s；知识引用：%s。不得虚构具体品牌、销量、检测或法规结论。", productName, sellingPoints, category, platform, language, strings.Join(kbHints, "；"), strings.Join(kbRefs, "、"))
-	quoteParams := map[string]any{
-		"prompt":          prompt,
-		"maxOutputTokens": maxResearchOutputTokens,
-		"config":          map[string]any{"maxOutputTokens": maxResearchOutputTokens},
+	const system = "你是电商详情页研究助手。严格输出可解析 JSON，内容必须基于用户商品参数和给定内置知识，不能把推测写成事实。"
+	const scene = "shop_detail_research"
+	credits, err := s.FeatureEnabled(FeatureCredits)
+	if err != nil {
+		return nil, err
 	}
-	quote := CommerceQuoteResult{}
-	logicalModelID, channelModelID := "", ""
-	if setting, err := s.EcommerceAgentSetting(); err == nil {
-		ref := setting.planningRef()
-		logicalModelID, channelModelID = ref.LogicalModelID, ref.ChannelModelID
-	}
-	if priced, err := s.QuoteCommerceAction(CommerceQuoteRequest{
-		UserID:         userID,
-		Capability:     "text",
-		LogicalModelID: logicalModelID,
-		ChannelModelID: channelModelID,
-		Scene:          "shop_detail_research",
-		Units:          1,
-		Params:         quoteParams,
-	}); err == nil {
-		quote = priced
-	} else {
-		var appErr *AppError
-		if errors.As(err, &appErr) && strings.EqualFold(string(appErr.Reason), "INSUFFICIENT_CREDITS") {
+	var order *model.BillingOrder
+	if credits {
+		provider := cfg.TextProvider
+		if provider == nil {
+			// Direct endpoints may only use a price for the same upstream model.
+			lookup := cfg
+			lookup.TextKey = ""
+			resolved, err := s.ecommerceConfiguredText(userID, lookup)
+			if err != nil || resolved.TextProvider == nil || resolved.TextModel != cfg.TextModel {
+				return nil, nil
+			}
+			provider = resolved.TextProvider
+		}
+		estimate := tokenBillingEstimate{InputTokens: estimatedTokens([]byte(system + "\n\n" + prompt)), OutputTokens: maxResearchOutputTokens}
+		order, err = s.newBillingOrderWithPriceTier(userID, "", "shop-detail-research:"+newID(), provider.ChannelID, provider.ChannelModelKey, "text", scene, 1, estimate, "")
+		if err != nil {
 			return nil, err
+		}
+		order.ChargeLimitSet = true
+		order.ChargeLimitMicrocredits = order.AmountMicrocredits
+		if err := s.repo.ReserveBillingOrder(order); err != nil {
+			if errors.Is(err, repository.ErrInsufficientCredits) {
+				available, _, balanceErr := s.commerceAvailableCredits(userID, "text")
+				if balanceErr != nil {
+					return nil, balanceErr
+				}
+				return nil, insufficientCreditsAppError(CommerceQuoteResult{TotalMicrocredits: order.AmountMicrocredits, AvailableCredits: available})
+			}
+			return nil, err
+		}
+		if err := s.repo.MarkBillingRunning(order.ID); err != nil {
+			return nil, errors.Join(err, s.repo.RefundBillingOrder(order.ID, "详情页调研启动失败"))
+		}
+		analytics := providerAnalyticsContext{Service: s, Billing: s.taskBilling(), UserID: userID, ChannelID: order.ChannelID, Model: order.Model,
+			BillingOrderID: order.ID, BillingMode: order.BillingMode, Capability: "text", Operation: scene, RequestKind: "create"}
+		if cfg.TextProvider != nil {
+			if channel, err := s.SystemChannel(order.ChannelID); err == nil && channel != nil {
+				analytics.ProxyURL = channel.ProxyURL
+			}
+		}
+		ctx = context.WithValue(ctx, providerAnalyticsKey{}, analytics)
+	}
+
+	var generated ShopDetailResearchResult
+	runErr := s.ecommerceChatJSON(ctx, cfg, "shop-detail-research", system, prompt, nil, &generated)
+	generated.Highlights = compactStrings(generated.Highlights, 5)
+	generated.PainPoints = compactStrings(generated.PainPoints, 5)
+	generated.CompetitorAngles = compactStrings(generated.CompetitorAngles, 5)
+	if runErr != nil || len(generated.Highlights) == 0 || len(generated.PainPoints) == 0 || len(generated.CompetitorAngles) == 0 {
+		if order != nil {
+			if runErr != nil && billingFailureUncertain(runErr) {
+				return nil, s.repo.MarkBillingUncertain(order.ID, "详情页调研上游调用结果不确定，待核对")
+			}
+			if err := s.repo.RefundBillingOrder(order.ID, "详情页调研失败或返回内容无效"); err != nil {
+				return nil, errors.Join(err, s.repo.MarkBillingUncertain(order.ID, "详情页调研退款失败，待核对"))
+			}
 		}
 		return nil, nil
 	}
-	if !quote.Sufficient {
-		return nil, insufficientCreditsAppError(quote)
+	if order != nil {
+		if err := s.repo.SettleBillingOrder(order.ID, ""); err != nil {
+			return nil, errors.Join(err, s.repo.MarkBillingUncertain(order.ID, "详情页调研结算失败或缺少上游用量，待核对"))
+		}
 	}
-
-	var generated struct {
-		Highlights       []string `json:"highlights"`
-		PainPoints       []string `json:"painPoints"`
-		CompetitorAngles []string `json:"competitorAngles"`
-	}
-	if err := s.ecommerceChatJSON(ctx, cfg, "shop-detail-research", "你是电商详情页研究助手。严格输出可解析 JSON，内容必须基于用户商品参数和给定内置知识，不能把推测写成事实。", prompt, nil, &generated); err != nil {
-		return nil, nil
-	}
-	if len(generated.Highlights) == 0 || len(generated.PainPoints) == 0 || len(generated.CompetitorAngles) == 0 {
-		return nil, nil
-	}
-	return &ShopDetailResearchResult{
-		Highlights:       compactStrings(generated.Highlights, 5),
-		PainPoints:       compactStrings(generated.PainPoints, 5),
-		CompetitorAngles: compactStrings(generated.CompetitorAngles, 5),
-		KnowledgeRefs:    kbRefs,
-	}, nil
+	generated.KnowledgeRefs = kbRefs
+	return &generated, nil
 }
 
 func compactStrings(values []string, limit int) []string {

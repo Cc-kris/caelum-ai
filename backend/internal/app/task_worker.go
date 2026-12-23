@@ -132,6 +132,9 @@ func (w *taskWorkerCoordinator) processNextTask() error {
 
 func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot *platform.SlotLease) error {
 	s := w.service
+	if syncErr := s.syncCommerceExecutionFromTask(task); syncErr != nil {
+		_ = s.log(task.UserID, task.ID, "warn", "领取任务后同步电商 execution running 态失败", syncErr.Error())
+	}
 	terminal := s.terminalCoordinator()
 	policyCtx, cancelPolicy := context.WithTimeout(context.Background(), 3*time.Second)
 	reader := &Service{repo: s.repo.WithContext(policyCtx)}

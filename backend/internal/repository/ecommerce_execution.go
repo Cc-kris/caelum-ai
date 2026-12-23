@@ -172,12 +172,13 @@ func (r *Repository) SyncEcommerceExecutionFromTask(userID, taskID, status, reso
 		model.EcommerceExecutionStatusQueued,
 		model.EcommerceExecutionStatusRunning,
 	}
+	resourceID = strings.TrimSpace(resourceID)
 	query := r.db.Model(&model.EcommerceExecution{}).
 		Where("user_id = ? AND task_id = ?", userID, taskID)
-	if status == model.EcommerceExecutionStatusSucceeded {
+	if status == model.EcommerceExecutionStatusSucceeded && resourceID != "" {
 		query = query.Where("status IN ? OR (status = ? AND resource_id = '')", activeStatuses, model.EcommerceExecutionStatusSucceeded)
 	} else {
-		query = query.Where("status IN ?", activeStatuses)
+		query = query.Where("status IN ? AND status <> ?", activeStatuses, status)
 	}
 	updates := map[string]any{
 		"status":        status,
@@ -186,7 +187,7 @@ func (r *Repository) SyncEcommerceExecutionFromTask(userID, taskID, status, reso
 		"error_message": errorMessage,
 	}
 	if status == model.EcommerceExecutionStatusSucceeded {
-		if resourceID = strings.TrimSpace(resourceID); resourceID != "" {
+		if resourceID != "" {
 			updates["resource_id"] = resourceID
 		}
 		updates["finished_at"] = finishedAt

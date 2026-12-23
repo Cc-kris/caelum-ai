@@ -251,7 +251,7 @@ func (c *taskTerminalCoordinator) handleSuccessWithSettlement(task *model.Task, 
 	}
 	if completedTask != nil && c.syncCommerceExecution != nil {
 		if syncErr := c.syncCommerceExecution(completedTask); syncErr != nil {
-			completionErr = errors.Join(completionErr, fmt.Errorf("同步电商 execution 成功态失败：%w", syncErr))
+			_ = c.logger.log(task.UserID, task.ID, "warn", "同步电商 execution 成功态失败，继续任务收尾", syncErr.Error())
 		}
 	}
 	settleBilling := func() error {
@@ -316,7 +316,7 @@ func (c *taskTerminalCoordinator) markTerminalState(task *model.Task) error {
 	}
 	if c.syncCommerceExecution != nil {
 		if syncErr := c.syncCommerceExecution(task); syncErr != nil {
-			return fmt.Errorf("同步电商 execution 终态失败：%w", syncErr)
+			_ = c.logger.log(task.UserID, task.ID, "warn", "同步电商 execution 终态失败，继续任务收尾", syncErr.Error())
 		}
 	}
 	if leases, ok := c.repo.(interface {

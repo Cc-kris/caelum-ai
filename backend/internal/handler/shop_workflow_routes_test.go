@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +123,78 @@ func TestShopWorkflowRoutesFeatureGateAndAdmin(t *testing.T) {
 	adminOut := doReq(http.MethodGet, "/api/admin/shop/workflows", "sess-admin.admin-token", "")
 	if adminOut.Code != http.StatusOK {
 		t.Fatalf("admin overview status=%d, want 200: %s", adminOut.Code, adminOut.Body.String())
+	}
+}
+
+func TestShopWorkflowCoverHTTPDoesNotExposeResourceID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := database.MigrateSchema(db); err != nil {
+		t.Fatal(err)
+	}
+
+	admin := &model.User{ID: "admin-cover", Username: "admin-cover", Role: model.UserRoleAdmin, Status: model.UserStatusActive}
+	user := &model.User{ID: "user-cover", Username: "user-cover", Role: model.UserRoleUser, Status: model.UserStatusActive}
+	for _, row := range []any{admin, user,
+		&model.AuthSession{ID: "session-cover-user", UserID: user.ID, TokenHash: auth.HashToken("cover-user-token"), ExpiresAt: time.Now().Add(time.Hour)},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dataDir := t.TempDir()
+	svc := service.New(repository.New(db), dataDir)
+	t.Cleanup(func() { _ = svc.Close() })
+	if _, err := svc.UpdateFeatureAvailability(admin, service.FeatureAvailability{ShopWorkflowsEnabled: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	objectKey := "users/user-cover/image/workflow-cover.png"
+	fullPath := filepath.Join(dataDir, "resources", filepath.FromSlash(objectKey))
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fullPath, []byte("cover-image"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	resourceID := "private-cover-resource"
+	if err := db.Create(&model.Resource{ID: resourceID, UserID: user.ID, Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: objectKey, Size: 11}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ShopWorkflowSubmission{ID: "approved-cover-http", UserID: user.ID, Title: "已审核模板", Category: "general", CoverResourceID: resourceID, Status: model.ShopWorkflowStatusApproved}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	router := gin.New()
+	RegisterShopWorkflowRoutes(router.Group("/api"), svc)
+	request := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "session-cover-user.cover-user-token"})
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		return out
+	}
+
+	out := request("/api/shop/workflows/submissions/approved-cover-http/cover")
+	if out.Code != http.StatusOK || out.Body.String() != "cover-image" {
+		t.Fatalf("cover response status=%d body=%q", out.Code, out.Body.String())
+	}
+	if strings.Contains(out.Body.String(), resourceID) {
+		t.Fatalf("cover bytes exposed resource ID: %q", out.Body.String())
+	}
+
+	accessOut := request("/api/shop/workflows/submissions/approved-cover-http/cover?access=1")
+	if accessOut.Code != http.StatusBadRequest || strings.Contains(accessOut.Body.String(), resourceID) || strings.Contains(accessOut.Body.String(), `"resourceId"`) {
+		t.Fatalf("cover access response status=%d body=%q", accessOut.Code, accessOut.Body.String())
 	}
 }

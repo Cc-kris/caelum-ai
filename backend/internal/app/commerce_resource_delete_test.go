@@ -142,13 +142,93 @@ func TestCommerceResourceDeleteBlockedWhenReferencedByVideoReplicationOrMarketin
 	}
 }
 
+func TestCommerceResourceDeleteJSONReferences(t *testing.T) {
+	const raw = `{"nested":{"resourceId":"res-json"}}`
+	for _, tc := range []struct {
+		column, reason string
+		row            any
+	}{
+		{"shop_clip_resources.params_json", "抖音成片素材参数", &model.ShopClipResource{ID: "clip", ProjectID: "p", UserID: "user-1", ResourceID: "other", ParamsJSON: raw}},
+		{"shop_script_characters.metadata_json", "电商脚本角色", &model.ShopScriptCharacter{ID: "char", UserID: "user-1", MetadataJSON: raw}},
+		{"video_replication_voices.metadata_json", "视频复刻音色", &model.VideoReplicationVoice{ID: "voice", UserID: "user-1", MetadataJSON: raw}},
+		{"marketing_campaigns.source_json", "营销活动来源", &model.MarketingCampaign{ID: "campaign", UserID: "user-1", SourceJSON: raw}},
+		{"marketing_assets.metadata_json", "营销排期素材", &model.MarketingAsset{ID: "ma", CampaignID: "campaign", UserID: "user-1", ResourceID: "other", MetadataJSON: raw}},
+		{"marketing_platform_drafts.extra_json", "营销平台草稿", &model.MarketingPlatformDraft{ID: "draft", CampaignID: "campaign", UserID: "user-1", ExtraJSON: raw}},
+	} {
+		t.Run(tc.column, func(t *testing.T) {
+			svc, db, dir := newResourceDeletionTestService(t)
+			key := "users/user-1/image/json.png"
+			path := writeLocalResourceFile(t, dir, key)
+			for _, row := range []any{
+				&model.Resource{ID: "res-json", UserID: "user-1", Provider: "local", ObjectKey: key, Status: model.ResourceStatusReady},
+				&model.Asset{ID: "a", UserID: "user-1", Status: model.AssetVersionStatusConfirmed, PayloadJSON: `{"storageKey":"resource:res-json"}`}, tc.row,
+			} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := svc.DeleteUserAsset("user-1", "a"); err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("ordinary delete: %v", err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.PurgeUserAsset("user-1", "a"); err != nil {
+				t.Fatalf("historical reference blocked purge: %v", err)
+			}
+			svc.drainResourceDeletionJobs(16)
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("expected physical deletion, stat: %v", err)
+			}
+		})
+	}
+}
+
+func TestCommerceResourceDeletePurgeAfterRunVersionSwitch(t *testing.T) {
+	svc, db, dir := newResourceDeletionTestService(t)
+	key := "users/user-1/video/segment.mp4"
+	path := writeLocalResourceFile(t, dir, key)
+	for _, row := range []any{
+		&model.Resource{ID: "segment-video", UserID: "user-1", Provider: "local", ObjectKey: key, Status: model.ResourceStatusReady},
+		&model.Asset{ID: "a", UserID: "user-1", Status: model.AssetVersionStatusConfirmed, PayloadJSON: `{"storageKey":"resource:segment-video"}`},
+		&model.VideoReplicationProject{ID: "p", UserID: "user-1", Status: model.VideoReplicationStatusRunning},
+		&model.VideoReplicationRun{ID: "old", UserID: "user-1", ProjectID: "p", IdempotencyKey: "old", IsActive: true, Status: model.VideoReplicationStatusRunning},
+		&model.VideoReplicationRun{ID: "new", UserID: "user-1", ProjectID: "p", IdempotencyKey: "new", Version: 2, Status: model.VideoReplicationStatusCompleted},
+		&model.VideoReplicationSegment{ID: "seg", UserID: "user-1", ProjectID: "p", RunID: "old", IsActive: true, Status: model.VideoReplicationStatusSucceeded, OutputResourceID: "segment-video"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.repo.SwitchActiveVideoReplicationRun("p", "new"); err != nil {
+		t.Fatal(err)
+	}
+	old, err := svc.repo.VideoReplicationRunForUser("user-1", "old")
+	if err != nil || old.IsActive || old.Status != model.VideoReplicationStatusRunning {
+		t.Fatalf("old run = %+v, err=%v", old, err)
+	}
+	if err := svc.PurgeUserAsset("user-1", "a"); err == nil || !strings.Contains(err.Error(), "已完成分镜") {
+		t.Fatalf("purge running version: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.repo.UpdateVideoReplicationRun("old", map[string]any{"status": model.VideoReplicationStatusCompleted}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PurgeUserAsset("user-1", "a"); err != nil {
+		t.Fatalf("purge completed version: %v", err)
+	}
+}
+
 func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *testing.T) {
-	cases := []struct {
+	type purgeCase struct {
 		name      string
 		wantBlock bool
 		wantText  string
 		setupRefs func(resID string, dbCreate func(any))
-	}{
+	}
+	cases := []purgeCase{
 		{
 			name:      "approved workflow cover",
 			wantBlock: true,
@@ -243,6 +323,17 @@ func TestCommerceResourceDeletePurgeBlockedForApprovedShopWorkflowTemplate(t *te
 				})
 			},
 		},
+		{
+			name: "historical execution JSON does not block purge",
+			setupRefs: func(resID string, create func(any)) {
+				create(&model.EcommerceExecution{ID: "exec", UserID: "user-1", Status: model.EcommerceExecutionStatusSucceeded, ParamsJSON: `{"resourceId":"` + resID + `"}`})
+			},
+		},
+	}
+	for _, status := range []string{model.ShopBatchStatusPending, model.ShopBatchStatusRunning, model.ShopBatchStatusCompleted} {
+		cases = append(cases, purgeCase{"batch without items: " + status, status != model.ShopBatchStatusCompleted, "进行中的批量生图任务", func(resID string, create func(any)) {
+			create(&model.ShopBatchJob{ID: "job", UserID: "user-1", IdempotencyKey: "job", Status: status, CommonConfigJSON: `{"styleResourceId":"` + resID + `"}`})
+		}})
 	}
 
 	for _, tc := range cases {
@@ -326,9 +417,14 @@ func TestCommerceProtectedResourceIDsCoversActiveRunBatchAndJSONDocuments(t *tes
 	if err != nil {
 		t.Fatalf("CommerceProtectedResourceIDs() error = %v", err)
 	}
-	for _, resourceID := range resourceIDs {
+	for _, resourceID := range resourceIDs[:6] {
 		if protected[resourceID] == "" {
 			t.Fatalf("resource %s was not protected: %#v", resourceID, protected)
+		}
+	}
+	for _, resourceID := range resourceIDs[6:] {
+		if protected[resourceID] != "" {
+			t.Fatalf("historical JSON unexpectedly blocked purge: %s", resourceID)
 		}
 	}
 

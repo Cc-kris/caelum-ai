@@ -55,7 +55,8 @@ func (s *Service) syncCommerceExecutionFromTask(task *model.Task) error {
 func (s *Service) syncShopImageExecutionRows(userID string, rows []model.EcommerceExecution) error {
 	for i := range rows {
 		row := &rows[i]
-		if row.TaskID == "" {
+		if row.TaskID == "" || row.Status == model.EcommerceExecutionStatusFailed || row.Status == model.EcommerceExecutionStatusCanceled ||
+			(row.Status == model.EcommerceExecutionStatusSucceeded && row.ResourceID != "") {
 			continue
 		}
 		task, err := s.repo.TaskForUser(userID, row.TaskID)
@@ -65,21 +66,23 @@ func (s *Service) syncShopImageExecutionRows(userID string, rows []model.Ecommer
 		if err != nil {
 			return err
 		}
-		if err := s.syncCommerceExecutionFromTask(task); err != nil {
-			return err
-		}
 		status, resourceID, errorCode, errorMessage, finishedAt := commerceExecutionStateFromTask(task)
-		if status == "" {
+		if status == "" || (row.Status == status && resourceID == "") {
 			continue
 		}
-		row.Status = status
-		if resourceID != "" {
-			row.ResourceID = resourceID
+		changed, err := s.repo.SyncEcommerceExecutionFromTask(userID, row.TaskID, status, resourceID, errorCode, errorMessage, finishedAt)
+		if err != nil {
+			return err
 		}
-		row.ErrorCode = errorCode
-		row.ErrorMessage = errorMessage
-		row.FinishedAt = finishedAt
-		row.UpdatedAt = time.Now()
+		// A concurrent worker can win the conditional update. Return the durable
+		// row, including its actual timestamp, rather than replaying a stale task.
+		stored, err := s.repo.EcommerceExecutionByID(userID, row.ID)
+		if err != nil {
+			return err
+		}
+		if changed || stored.Status != row.Status || stored.ResourceID != row.ResourceID {
+			*row = *stored
+		}
 	}
 	return nil
 }

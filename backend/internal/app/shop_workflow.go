@@ -796,6 +796,9 @@ func (s *Service) PrepareShopWorkflowSubmissionCover(actor *model.User, id strin
 		}
 		return nil, err
 	}
+	if resource.Kind != "image" {
+		return nil, BadAuthRequest("工作流封面必须是图片资源")
+	}
 	if resource.Status != model.ResourceStatusReady {
 		return nil, NewAppError(http.StatusConflict, "工作流封面尚未就绪")
 	}
@@ -821,7 +824,9 @@ func (s *Service) PrepareShopWorkflowSubmissionCover(actor *model.User, id strin
 		Resource: stream.Resource,
 		Stream:   stream,
 		Access: &assets.ResourceAccess{
-			ResourceID:       resource.ID,
+			// The cover endpoint streams bytes and must never serialize the owner's
+			// private resource identifier, including access=1 diagnostic branches.
+			ResourceID:       "",
 			RequestedVariant: variant,
 			ActualVariant:    actualVariant,
 			Delivery:         assets.DeliveryProxy,

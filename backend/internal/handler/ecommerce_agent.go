@@ -174,15 +174,21 @@ func RegisterEcommerceAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return nil
 		}
 		stop := make(chan struct{})
-		defer close(stop)
+		heartbeatDone := make(chan struct{})
+		requestCtx := c.Request.Context()
+		defer func() {
+			close(stop)
+			<-heartbeatDone
+		}()
 		go func() {
+			defer close(heartbeatDone)
 			ticker := time.NewTicker(15 * time.Second)
 			defer ticker.Stop()
 			for {
 				select {
 				case <-stop:
 					return
-				case <-c.Request.Context().Done():
+				case <-requestCtx.Done():
 					return
 				case <-ticker.C:
 					mu.Lock()

@@ -510,6 +510,26 @@ func (r *Repository) commerceDocumentReferences(userID string, wanted map[string
 		docs = append(docs, ResourceReferenceDocument{Kind: "营销活动来源", ID: row.ID, Title: row.Title, PrimaryJSON: row.SourceJSON})
 	}
 
+	var marketingAssets []model.MarketingAsset
+	q = applyCommerceUserScope(r.db.Select("campaign_id", "metadata_json"), "user_id", userID).
+		Where("metadata_json <> ''")
+	if err := q.Find(&marketingAssets).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range marketingAssets {
+		docs = append(docs, ResourceReferenceDocument{Kind: "营销排期素材", ID: row.CampaignID, PrimaryJSON: row.MetadataJSON})
+	}
+
+	var drafts []model.MarketingPlatformDraft
+	q = applyCommerceUserScope(r.db.Select("campaign_id", "title", "extra_json"), "user_id", userID).
+		Where("extra_json <> ''")
+	if err := q.Find(&drafts).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range drafts {
+		docs = append(docs, ResourceReferenceDocument{Kind: "营销平台草稿", ID: row.CampaignID, Title: row.Title, PrimaryJSON: row.ExtraJSON})
+	}
+
 	// Marketing publish schedules: payload_json.
 	var schedules []model.PublishSchedule
 	q = applyCommerceUserScope(r.db.Select("id", "platform_key", "payload_json"), "user_id", userID).
@@ -632,7 +652,7 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 
 	// 2. Active video replication runs, projects, analyses, voices, and segments.
 	var activeRuns []model.VideoReplicationRun
-	if err := applyCommerceUserScope(r.db.Select("id", "project_id", "voice_id", "is_active", "merged_resource_id", "comparison_resource_id", "config_json"), "user_id", userID).
+	if err := applyCommerceUserScope(r.db.Select("id", "project_id", "voice_id", "merged_resource_id", "comparison_resource_id", "config_json"), "user_id", userID).
 		Where("status IN ?", activeVRStatuses).
 		Find(&activeRuns).Error; err != nil {
 		return nil, err
@@ -641,9 +661,8 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	activeVoiceIDs := map[string]struct{}{}
 	activeVRRunIDs := map[string]struct{}{}
 	for _, run := range activeRuns {
-		if run.IsActive {
-			activeVRRunIDs[run.ID] = struct{}{}
-		}
+		// Switching the displayed version does not stop an older run from merging segments.
+		activeVRRunIDs[run.ID] = struct{}{}
 		if run.ProjectID != "" {
 			activeVRProjectIDs[run.ProjectID] = struct{}{}
 		}
@@ -910,16 +929,12 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 	}
 
 	var activeBatchItems []model.ShopBatchItem
-	if err := applyCommerceUserScope(r.db.Select("batch_id", "source_resource_id", "output_resource_id", "override_json"), "user_id", userID).
+	if err := applyCommerceUserScope(r.db.Select("source_resource_id", "output_resource_id", "override_json"), "user_id", userID).
 		Where("status IN ?", activeExecStatuses).
 		Find(&activeBatchItems).Error; err != nil {
 		return nil, err
 	}
-	activeBatchIDs := map[string]struct{}{}
 	for _, item := range activeBatchItems {
-		if item.BatchID != "" {
-			activeBatchIDs[item.BatchID] = struct{}{}
-		}
 		record(item.SourceResourceID, "进行中的批量生图任务")
 		record(item.OutputResourceID, "进行中的批量生图任务")
 		if strings.TrimSpace(item.OverrideJSON) != "" {
@@ -928,43 +943,21 @@ func (r *Repository) CommerceProtectedResourceIDs(userID string, resourceIDs []s
 			}
 		}
 	}
-	if len(activeBatchIDs) > 0 {
-		var activeBatchJobs []model.ShopBatchJob
-		if err := applyCommerceUserScope(r.db.Select("id", "title", "common_config_json"), "user_id", userID).
-			Where("id IN ?", sortedKeySlice(activeBatchIDs)).
-			Find(&activeBatchJobs).Error; err != nil {
-			return nil, err
-		}
-		for _, job := range activeBatchJobs {
-			if strings.TrimSpace(job.CommonConfigJSON) == "" {
-				continue
-			}
-			reason := "进行中的批量生图任务"
-			if title := strings.TrimSpace(job.Title); title != "" {
-				reason += "「" + title + "」"
-			}
-			for rid := range assets.DocumentReferencedIDs(job.CommonConfigJSON, wanted) {
-				record(rid, reason)
-			}
-		}
-	}
 
-	// Protect resources referenced by persisted commerce JSON documents as well.
-	// This keeps purge behavior aligned with the complete reference inventory,
-	// including fields whose ownership is represented only inside JSON.
-	_, documents, err := r.commerceDocumentReferences(userID, wanted, ShopWorkSelfExclude{})
-	if err != nil {
+	// Jobs need their shared inputs even before the first item is dispatched.
+	var activeBatchJobs []model.ShopBatchJob
+	if err := applyCommerceUserScope(r.db.Select("id", "title", "common_config_json"), "user_id", userID).
+		Where("status IN ?", []string{model.ShopBatchStatusPending, model.ShopBatchStatusRunning}).
+		Find(&activeBatchJobs).Error; err != nil {
 		return nil, err
 	}
-	for _, document := range documents {
-		reason := document.Kind
-		if title := strings.TrimSpace(document.Title); title != "" {
+	for _, job := range activeBatchJobs {
+		reason := "进行中的批量生图任务"
+		if title := strings.TrimSpace(job.Title); title != "" {
 			reason += "「" + title + "」"
 		}
-		for _, raw := range []string{document.PrimaryJSON, document.SecondaryJSON} {
-			for resourceID := range assets.DocumentReferencedIDs(raw, wanted) {
-				record(resourceID, reason)
-			}
+		for rid := range assets.DocumentReferencedIDs(job.CommonConfigJSON, wanted) {
+			record(rid, reason)
 		}
 	}
 
