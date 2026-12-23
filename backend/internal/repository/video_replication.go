@@ -1,11 +1,13 @@
 package repository
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"yingce/backend/internal/model"
 )
 
@@ -111,10 +113,28 @@ func (r *Repository) UpdateVideoReplicationProjectForUser(userID, id string, upd
 	return r.VideoReplicationProjectForUser(userID, id)
 }
 
+func (r *Repository) LockVideoReplicationProject(userID, id string) (*model.VideoReplicationProject, error) {
+	var project model.VideoReplicationProject
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", id, userID).First(&project).Error
+	return &project, err
+}
+
+// Keep old orders and leases addressable for reconciliation, but retire their results.
+func (r *Repository) RetireVideoReplicationAnalyses(userID, projectID string) error {
+	q := r.db.Model(&model.VideoReplicationAnalysis{}).Where("user_id = ? AND project_id = ?", userID, projectID)
+	var count int64
+	if err := q.Session(&gorm.Session{}).Where("status IN ?", []string{model.VideoReplicationStatusQueued, model.VideoReplicationStatusRunning}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return ErrVideoReplicationProjectActive
+	}
+	return q.Update("error_code", "source_replaced").Error
+}
+
 func (r *Repository) DeleteVideoReplicationProjectForUser(userID, id string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		var project model.VideoReplicationProject
-		if err := tx.Where("id = ? AND user_id = ?", id, userID).First(&project).Error; err != nil {
+		if _, err := New(tx).LockVideoReplicationProject(userID, id); err != nil {
 			return err
 		}
 		var activeAnalyses int64
@@ -126,6 +146,15 @@ func (r *Repository) DeleteVideoReplicationProjectForUser(userID, id string) err
 			return err
 		}
 		if activeAnalyses > 0 || activeRuns > 0 {
+			return ErrVideoReplicationProjectActive
+		}
+		analysisOrders := tx.Model(&model.VideoReplicationAnalysis{}).Select("billing_order_id").Where("project_id = ? AND user_id = ?", id, userID)
+		segmentOrders := tx.Model(&model.VideoReplicationSegment{}).Select("billing_order_id").Where("project_id = ? AND user_id = ?", id, userID)
+		var outstanding int64
+		if err := tx.Model(&model.BillingOrder{}).Where("status IN ? AND (id IN (?) OR id IN (?))", []string{string(model.BillingStatusReserved), string(model.BillingStatusUncertain)}, analysisOrders, segmentOrders).Count(&outstanding).Error; err != nil {
+			return err
+		}
+		if outstanding > 0 {
 			return ErrVideoReplicationProjectActive
 		}
 		var runIDs []string
@@ -150,6 +179,12 @@ func (r *Repository) DeleteVideoReplicationProjectForUser(userID, id string) err
 		}
 		return tx.Where("id = ? AND user_id = ?", id, userID).Delete(&model.VideoReplicationProject{}).Error
 	})
+}
+
+func (r *Repository) VideoAgentOrderIDs(userID, taskID string) ([]string, error) {
+	var ids []string
+	err := r.db.Model(&model.BillingOrder{}).Where("user_id = ? AND task_id = ?", userID, taskID).Pluck("id", &ids).Error
+	return ids, err
 }
 
 // --- Analyses ---
@@ -178,7 +213,7 @@ func (r *Repository) VideoReplicationAnalysisByID(id string) (*model.VideoReplic
 
 func (r *Repository) ListVideoReplicationAnalysesForProject(userID, projectID string) ([]model.VideoReplicationAnalysis, error) {
 	var items []model.VideoReplicationAnalysis
-	err := r.db.Where("user_id = ? AND project_id = ?", userID, projectID).
+	err := r.db.Where("user_id = ? AND project_id = ? AND COALESCE(error_code, '') <> ?", userID, projectID, "source_replaced").
 		Order("created_at desc, id desc").
 		Find(&items).Error
 	return items, err
@@ -260,22 +295,76 @@ func (r *Repository) ActiveVideoReplicationRunIDs(limit int) ([]string, error) {
 	return ids, err
 }
 
-func (r *Repository) UpdateVideoReplicationRun(runID string, updates map[string]any) error {
-	if len(updates) == 0 {
-		return nil
+var ErrVideoRunLimit = errors.New("video replication concurrency limit reached")
+var ErrVideoVersionChanged = errors.New("active segment version changed")
+
+type VideoRunLimits struct {
+	Concurrent, Segments int
+	DurationMs           int64
+}
+
+// Serialize admissions for the same owner across projects, including reactivation.
+func lockVideoOwner(tx *gorm.DB, userID string) error {
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(&model.User{}, "id = ?", userID).Error
+}
+
+func checkVideoAdmission(tx *gorm.DB, userID string, limit int) error {
+	count, err := New(tx).CountActiveVideoReplicationRunsForUser(userID)
+	if err != nil {
+		return err
 	}
-	return r.db.Model(&model.VideoReplicationRun{}).
-		Where("id = ?", runID).
-		Updates(updates).Error
+	if count >= int64(limit) {
+		return ErrVideoRunLimit
+	}
+	return nil
+}
+
+func videoEvent(tx *gorm.DB, runID, userID, kind string, idx *int, payload any) error {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return tx.Create(&model.VideoReplicationRunEvent{RunID: runID, UserID: userID, EventType: kind, SegmentIndex: idx, PayloadJSON: string(raw), CreatedAt: time.Now().UTC()}).Error
+}
+
+func segmentEvent(tx *gorm.DB, seg model.VideoReplicationSegment, kind string) error {
+	return videoEvent(tx, seg.RunID, seg.UserID, kind, &seg.SegmentIndex, map[string]any{"segmentIndex": seg.SegmentIndex, "version": seg.Version, "segmentId": seg.ID, "taskId": seg.TaskID, "status": seg.Status, "outputResourceId": seg.OutputResourceID, "error": seg.ErrorMessage, "unitMicrocredits": seg.UnitMicrocredits})
+}
+
+func (r *Repository) SaveVideoMerge(run *model.VideoReplicationRun, active []model.VideoReplicationSegment, updates, payload map[string]any) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&model.VideoReplicationRun{}, "id = ? AND user_id = ?", run.ID, run.UserID).Error; err != nil {
+			return err
+		}
+		current, err := New(tx).ListActiveVideoReplicationSegments(run.ID)
+		if err != nil {
+			return err
+		}
+		if len(current) != len(active) {
+			return ErrVideoVersionChanged
+		}
+		for i, seg := range current {
+			if seg.ID != active[i].ID || seg.OutputResourceID != active[i].OutputResourceID {
+				return ErrVideoVersionChanged
+			}
+		}
+		if err := tx.Model(&model.VideoReplicationRun{}).Where("id = ?", run.ID).Updates(updates).Error; err != nil {
+			return err
+		}
+		return videoEvent(tx, run.ID, run.UserID, "run.merged", nil, payload)
+	})
 }
 
 // CreateVideoReplicationRunWithSegments atomically creates a run, switches it to
 // active using two-step updates (preventing idx_video_replication_run_active conflicts),
 // and inserts all initial segments with is_active=true.
-func (r *Repository) CreateVideoReplicationRunWithSegments(run *model.VideoReplicationRun, segments []model.VideoReplicationSegment, initialEvent *model.VideoReplicationRunEvent) (*model.VideoReplicationRun, bool, error) {
+func (r *Repository) CreateVideoReplicationRunWithSegments(run *model.VideoReplicationRun, segments []model.VideoReplicationSegment, initialEvent *model.VideoReplicationRunEvent, limit int) (*model.VideoReplicationRun, bool, error) {
 	var created *model.VideoReplicationRun
 	reused := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockVideoOwner(tx, run.UserID); err != nil {
+			return err
+		}
 		var existing model.VideoReplicationRun
 		res := tx.Where("user_id = ? AND idempotency_key = ?", run.UserID, run.IdempotencyKey).Limit(1).Find(&existing)
 		if res.Error != nil {
@@ -287,6 +376,12 @@ func (r *Repository) CreateVideoReplicationRunWithSegments(run *model.VideoRepli
 			return nil
 		}
 
+		if err := checkVideoAdmission(tx, run.UserID, limit); err != nil {
+			return err
+		}
+		if _, err := New(tx).LockVideoReplicationProject(run.UserID, run.ProjectID); err != nil {
+			return err
+		}
 		var maxVer int
 		if err := tx.Model(&model.VideoReplicationRun{}).
 			Where("project_id = ?", run.ProjectID).
@@ -406,30 +501,84 @@ func (r *Repository) ActiveVideoReplicationSegment(runID string, segIdx int) (*m
 	return &seg, nil
 }
 
-func (r *Repository) UpdateVideoReplicationSegmentState(id string, expectedStatuses []string, updates map[string]any) (bool, error) {
-	q := r.db.Model(&model.VideoReplicationSegment{}).Where("id = ?", id)
-	if len(expectedStatuses) > 0 {
-		q = q.Where("status IN ?", expectedStatuses)
+// Apply the task snapshot and its event together; stale snapshots cannot undo cancellation.
+func (r *Repository) SyncVideoSegment(seg model.VideoReplicationSegment, previous string) (bool, error) {
+	applied := false
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&model.VideoReplicationSegment{}).Where("id = ? AND task_id = ? AND status = ?", seg.ID, seg.TaskID, previous).Updates(map[string]any{"status": seg.Status, "error_code": seg.ErrorCode, "error_message": seg.ErrorMessage, "output_resource_id": seg.OutputResourceID, "finished_at": seg.FinishedAt, "updated_at": seg.UpdatedAt})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
+		}
+		applied = true
+		return segmentEvent(tx, seg, "segment."+seg.Status)
+	})
+	return applied && err == nil, err
+}
+
+func prepareVideoVersion(tx *gorm.DB, userID, runID string) (*model.VideoReplicationRun, error) {
+	if err := lockVideoOwner(tx, userID); err != nil {
+		return nil, err
 	}
-	res := q.Updates(updates)
-	return res.RowsAffected > 0, res.Error
+	var run model.VideoReplicationRun
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&run, "id = ? AND user_id = ?", runID, userID).Error; err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+func activateVideoVersion(tx *gorm.DB, run *model.VideoReplicationRun, seg *model.VideoReplicationSegment, limits VideoRunLimits, kind string) error {
+	if err := switchActiveSegmentTx(tx, seg.RunID, seg.SegmentIndex, seg.Version); err != nil {
+		return err
+	}
+	active, err := New(tx).ListActiveVideoReplicationSegments(seg.RunID)
+	if err != nil {
+		return err
+	}
+	remaining := limits.DurationMs
+	for _, item := range active {
+		if len(active) > limits.Segments || item.DurationMs <= 0 || item.DurationMs > remaining {
+			return ErrVideoSegmentLimit
+		}
+		remaining -= item.DurationMs
+	}
+	updates := map[string]any{"merged_resource_id": "", "comparison_resource_id": "", "updated_at": time.Now().UTC()}
+	if videoActive(seg.Status) {
+		if !videoActive(run.Status) {
+			if err := checkVideoAdmission(tx, run.UserID, limits.Concurrent); err != nil {
+				return err
+			}
+		}
+		updates["status"] = model.VideoReplicationStatusRunning
+		updates["finished_at"] = nil
+	}
+	if err := tx.Model(&model.VideoReplicationRun{}).Where("id = ?", run.ID).Updates(updates).Error; err != nil {
+		return err
+	}
+	seg.IsActive = true
+	return segmentEvent(tx, *seg, kind)
+}
+
+var ErrVideoSegmentLimit = errors.New("video segment count or total duration exceeds limit")
+
+func videoActive(status string) bool {
+	return status == model.VideoReplicationStatusPending || status == model.VideoReplicationStatusQueued || status == model.VideoReplicationStatusRunning
 }
 
 // SwitchActiveVideoReplicationSegment performs a strict two-step transaction to
 // switch which version is active for (runID, segIdx) without violating
 // partial unique index idx_vr_seg_active.
-func (r *Repository) SwitchActiveVideoReplicationSegment(runID string, segIdx, targetVersion int) (*model.VideoReplicationSegment, error) {
+func (r *Repository) SwitchActiveVideoReplicationSegment(userID, runID string, segIdx, targetVersion int, limits VideoRunLimits) (*model.VideoReplicationSegment, error) {
 	var activated model.VideoReplicationSegment
 	err := r.db.Transaction(func(tx *gorm.DB) error {
+		run, err := prepareVideoVersion(tx, userID, runID)
+		if err != nil {
+			return err
+		}
 		if err := tx.Where("run_id = ? AND segment_index = ? AND version = ?", runID, segIdx, targetVersion).
 			First(&activated).Error; err != nil {
 			return err
 		}
-		if err := switchActiveSegmentTx(tx, runID, segIdx, targetVersion); err != nil {
-			return err
-		}
-		activated.IsActive = true
-		return nil
+		return activateVideoVersion(tx, run, &activated, limits, "segment.activated")
 	})
 	if err != nil {
 		return nil, err
@@ -453,8 +602,19 @@ func switchActiveSegmentTx(tx *gorm.DB, runID string, segIdx, targetVersion int)
 
 // CreateRegeneratedVideoReplicationSegment appends a new version for (runID, segIdx)
 // and activates it via the two-step transaction so the bounded dispatcher can pick it up.
-func (r *Repository) CreateRegeneratedVideoReplicationSegment(seg *model.VideoReplicationSegment) (*model.VideoReplicationSegment, error) {
+func (r *Repository) CreateRegeneratedVideoReplicationSegment(seg *model.VideoReplicationSegment, previousID string, limits VideoRunLimits) (*model.VideoReplicationSegment, error) {
 	err := r.db.Transaction(func(tx *gorm.DB) error {
+		run, err := prepareVideoVersion(tx, seg.UserID, seg.RunID)
+		if err != nil {
+			return err
+		}
+		current, err := New(tx).ActiveVideoReplicationSegment(seg.RunID, seg.SegmentIndex)
+		if err != nil {
+			return err
+		}
+		if current.ID != previousID {
+			return ErrVideoVersionChanged
+		}
 		var maxVer int
 		if err := tx.Model(&model.VideoReplicationSegment{}).
 			Where("run_id = ? AND segment_index = ?", seg.RunID, seg.SegmentIndex).
@@ -467,17 +627,7 @@ func (r *Repository) CreateRegeneratedVideoReplicationSegment(seg *model.VideoRe
 		if err := tx.Create(seg).Error; err != nil {
 			return err
 		}
-		if err := switchActiveSegmentTx(tx, seg.RunID, seg.SegmentIndex, seg.Version); err != nil {
-			return err
-		}
-		seg.IsActive = true
-		return tx.Model(&model.VideoReplicationRun{}).
-			Where("id = ?", seg.RunID).
-			Updates(map[string]any{
-				"status":      model.VideoReplicationStatusRunning,
-				"finished_at": nil,
-				"updated_at":  time.Now(),
-			}).Error
+		return activateVideoVersion(tx, run, seg, limits, "segment.regenerated")
 	})
 	if err != nil {
 		return nil, err
@@ -485,48 +635,53 @@ func (r *Repository) CreateRegeneratedVideoReplicationSegment(seg *model.VideoRe
 	return seg, nil
 }
 
-// CancelPendingVideoReplicationSegments atomically transitions all pending active
-// segments in runID to canceled (0 charge, never dispatched) and returns:
-//   - canceledPendingCount: number of pending segments canceled in-DB
-//   - dispatched: queued/running segments that may require CancelTask / refund
-func (r *Repository) CancelPendingVideoReplicationSegments(userID, runID string, now time.Time) (int64, []model.VideoReplicationSegment, error) {
-	var canceledPending int64
-	var dispatched []model.VideoReplicationSegment
+// Binding and cancellation compete on the same queued, unbound row. A lost
+// CAS must use the newly committed task ID, never the pre-update snapshot.
+func (r *Repository) CancelPendingVideoReplicationSegments(userID, runID string, now time.Time) ([]model.VideoReplicationSegment, []model.VideoReplicationSegment, error) {
+	var canceled, bound []model.VideoReplicationSegment
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var run model.VideoReplicationRun
-		if err := tx.Where("id = ? AND user_id = ?", runID, userID).First(&run).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&run, "id = ? AND user_id = ?", runID, userID).Error; err != nil {
 			return err
 		}
-		upd := tx.Model(&model.VideoReplicationSegment{}).
-			Where("run_id = ? AND status = ?", runID, model.VideoReplicationStatusPending).
-			Updates(map[string]any{
-				"status":        model.VideoReplicationStatusCanceled,
-				"error_code":    "canceled",
-				"error_message": "用户已取消复刻任务",
-				"finished_at":   now,
-				"updated_at":    now,
-			})
-		if upd.Error != nil {
-			return upd.Error
-		}
-		canceledPending = upd.RowsAffected
-
-		if err := tx.Where("run_id = ? AND status IN ?", runID,
-			[]string{model.VideoReplicationStatusQueued, model.VideoReplicationStatusRunning}).
-			Order("segment_index asc, version asc").
-			Find(&dispatched).Error; err != nil {
+		var segments []model.VideoReplicationSegment
+		if err := tx.Where("run_id = ? AND user_id = ? AND status IN ?", runID, userID, []string{"pending", "queued", "running"}).Order("segment_index, version").Find(&segments).Error; err != nil {
 			return err
+		}
+		for _, seg := range segments {
+			if seg.TaskID == "" {
+				res := tx.Model(&model.VideoReplicationSegment{}).Where("id = ? AND status IN ? AND (task_id = '' OR task_id IS NULL)", seg.ID, []string{"pending", "queued"}).Updates(map[string]any{"status": model.VideoReplicationStatusCanceled, "error_code": "canceled", "error_message": "用户已取消复刻任务", "finished_at": now, "updated_at": now})
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected == 1 {
+					canceled = append(canceled, seg)
+					seg.Status = model.VideoReplicationStatusCanceled
+					if err := segmentEvent(tx, seg, "segment.canceled"); err != nil {
+						return err
+					}
+					continue
+				}
+				var latest model.VideoReplicationSegment
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&latest, "id = ?", seg.ID).Error; err != nil {
+					return err
+				}
+				seg = latest
+			}
+			if videoActive(seg.Status) {
+				bound = append(bound, seg)
+			}
 		}
 		return nil
 	})
-	return canceledPending, dispatched, err
+	return canceled, bound, err
 }
 
 // RecomputeVideoReplicationRun tallies active segment statuses onto the parent run.
 func (r *Repository) RecomputeVideoReplicationRun(runID string, now time.Time) (*model.VideoReplicationRun, error) {
 	var run model.VideoReplicationRun
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("id = ?", runID).First(&run).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", runID).First(&run).Error; err != nil {
 			return err
 		}
 		var segs []model.VideoReplicationSegment
@@ -595,6 +750,11 @@ func (r *Repository) RecomputeVideoReplicationRun(runID string, now time.Time) (
 		}
 		if err := tx.Model(&model.VideoReplicationRun{}).Where("id = ?", runID).Updates(updates).Error; err != nil {
 			return err
+		}
+		if status != run.Status {
+			if err := videoEvent(tx, run.ID, run.UserID, "run."+status, nil, map[string]any{"status": status, "succeededCount": succeeded, "failedCount": failed, "canceledCount": canceled}); err != nil {
+				return err
+			}
 		}
 		run.SegmentCount = total
 		run.SucceededCount = succeeded

@@ -189,19 +189,7 @@ func newCommerceBillingE2EService(t *testing.T, generalAvail, imageAvail, videoA
 		t.Fatalf("create credit account: %v", err)
 	}
 
-	// Seed channel, channel models, price tiers, and logical video model for commerce routing.
-	if err := db.Create(&model.ModelChannel{
-		ID:        "channel",
-		Scope:     model.ChannelScopeSystem,
-		Enabled:   true,
-		Name:      "Commerce E2E Channel",
-		BaseURL:   "https://example.invalid/v1",
-		APIKey:    "test-only-placeholder",
-		APIFormat: "openai",
-	}).Error; err != nil {
-		t.Fatalf("create channel: %v", err)
-	}
-	seedCommerceAdmissionModels(t, db)
+	seedVideoReplicationLogicalModel(t, db)
 	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm-img").Updates(map[string]any{
 		"unit_price_microcredits": e2eBaseImagePrice,
 		"price_configured":        true,
@@ -227,52 +215,6 @@ func newCommerceBillingE2EService(t *testing.T, generalAvail, imageAvail, videoA
 		"price_configured":        true,
 	}).Error; err != nil {
 		t.Fatal(err)
-	}
-
-	// Seed logical model + active revision + route so VideoReplication routes with real pricing.
-	now := time.Now().UTC()
-	videoProfile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceVolcengineArkVideo), "doubao-seedance-2-5")
-	videoSpec, err := CapabilitySpecFromModelCapabilityConfig(videoProfile, "video")
-	if err != nil {
-		t.Fatalf("CapabilitySpecFromModelCapabilityConfig: %v", err)
-	}
-	videoSpecJSON, err := json.Marshal(videoSpec)
-	if err != nil {
-		t.Fatalf("marshal video spec: %v", err)
-	}
-	lm := &model.LogicalModel{
-		ID:               "lm-video-commerce",
-		Code:             "commerce-video-v1",
-		Name:             "电商复刻视频模型",
-		Capability:       "video",
-		PricePolicy:      "channel",
-		Enabled:          true,
-		ActiveRevisionID: "lmr-video-commerce-1",
-		CreatedAt:        now,
-		UpdatedAt:        now,
-	}
-	lmr := &model.LogicalModelRevision{
-		ID:                 "lmr-video-commerce-1",
-		LogicalModelID:     lm.ID,
-		Version:            1,
-		CapabilitySpecJSON: string(videoSpecJSON),
-		DefaultOptionsJSON: `{"vquality":"480p","size":"16:9","videoSeconds":5}`,
-		CreatedAt:          now,
-	}
-	route := &model.LogicalModelRoute{
-		ID:                     "route-video-commerce-1",
-		LogicalModelRevisionID: lmr.ID,
-		ChannelModelID:         "cm-vid",
-		Priority:               1,
-		Weight:                 100,
-		Enabled:                true,
-		CreatedAt:              now,
-		UpdatedAt:              now,
-	}
-	for _, row := range []any{lm, lmr, route} {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatalf("seed logical model row: %v", err)
-		}
 	}
 
 	// Explicitly disable native toolbox switches to guarantee commerce independence.
@@ -786,6 +728,7 @@ func TestCommerceBillingE2E(t *testing.T) {
 
 		proj, err := env.svc.CreateVideoReplicationProject(env.user.ID, CreateVideoReplicationProjectRequest{
 			Title:            "爆款视频复刻计费对账",
+			SourceResourceID: videoTestResource(t, env.svc, env.user.ID, 20),
 			SourceDurationMs: 20_000,
 			SourceSizeBytes:  5 << 20,
 		})
@@ -1191,4 +1134,66 @@ func TestCommerceBillingE2E(t *testing.T) {
 			t.Fatalf("0-credit local actions created CreditLedgerEntries: before=%d after=%d", before.LedgerCount, after.LedgerCount)
 		}
 	})
+}
+
+func seedVideoReplicationLogicalModel(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	// Seed channel, channel models, price tiers, and logical video model for commerce routing.
+	if err := db.Create(&model.ModelChannel{
+		ID:        "channel",
+		Scope:     model.ChannelScopeSystem,
+		Enabled:   true,
+		Name:      "Commerce E2E Channel",
+		BaseURL:   "https://example.invalid/v1",
+		APIKey:    "test-only-placeholder",
+		APIFormat: "openai",
+	}).Error; err != nil {
+		t.Fatalf("create channel: %v", err)
+	}
+	seedCommerceAdmissionModels(t, db)
+	// Seed logical model + active revision + route so VideoReplication routes with real pricing.
+	now := time.Now().UTC()
+	videoProfile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceVolcengineArkVideo), "doubao-seedance-2-5")
+	videoSpec, err := CapabilitySpecFromModelCapabilityConfig(videoProfile, "video")
+	if err != nil {
+		t.Fatalf("CapabilitySpecFromModelCapabilityConfig: %v", err)
+	}
+	videoSpecJSON, err := json.Marshal(videoSpec)
+	if err != nil {
+		t.Fatalf("marshal video spec: %v", err)
+	}
+	lm := &model.LogicalModel{
+		ID:               "lm-video-commerce",
+		Code:             "commerce-video-v1",
+		Name:             "电商复刻视频模型",
+		Capability:       "video",
+		PricePolicy:      "channel",
+		Enabled:          true,
+		ActiveRevisionID: "lmr-video-commerce-1",
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	lmr := &model.LogicalModelRevision{
+		ID:                 "lmr-video-commerce-1",
+		LogicalModelID:     lm.ID,
+		Version:            1,
+		CapabilitySpecJSON: string(videoSpecJSON),
+		DefaultOptionsJSON: `{"vquality":"480p","size":"16:9","videoSeconds":5}`,
+		CreatedAt:          now,
+	}
+	route := &model.LogicalModelRoute{
+		ID:                     "route-video-commerce-1",
+		LogicalModelRevisionID: lmr.ID,
+		ChannelModelID:         "cm-vid",
+		Priority:               1,
+		Weight:                 100,
+		Enabled:                true,
+		CreatedAt:              now,
+		UpdatedAt:              now,
+	}
+	for _, row := range []any{lm, lmr, route} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("seed logical model row: %v", err)
+		}
+	}
 }

@@ -42,6 +42,18 @@ func effectiveVideoReplicationLimits(settings VideoAgentSettings) (int64, int) {
 	return maxDuration, maxSegments
 }
 
+func (cfg VideoAgentSettings) allowsVideoModel(id string) bool {
+	if len(cfg.EnabledModels) == 0 {
+		return true
+	}
+	for _, allowed := range cfg.EnabledModels {
+		if strings.TrimSpace(allowed) == id {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) VideoReplicationModels(userID string) (*VideoReplicationModelCatalog, error) {
 	access, err := s.userGroupAccess(strings.TrimSpace(userID))
 	if err != nil {
@@ -52,19 +64,19 @@ func (s *Service) VideoReplicationModels(userID string) (*VideoReplicationModelC
 		return nil, err
 	}
 	settings := s.loadVideoAgentSettings()
-	allowed := make(map[string]bool, len(settings.EnabledModels))
-	for _, id := range settings.EnabledModels {
-		allowed[strings.TrimSpace(id)] = true
-	}
+	defaultID := ""
 	items := make([]VideoReplicationModelOption, 0)
 	for _, item := range models {
-		if item.Capability != "video" || !allowed[item.ID] {
+		if item.Capability != "video" || !item.Available || !settings.allowsVideoModel(item.ID) {
 			continue
+		}
+		if item.ID == settings.DefaultVideoModelID {
+			defaultID = item.ID
 		}
 		cfg := settings.ModelConfigs[item.ID]
 		items = append(items, VideoReplicationModelOption{ID: item.ID, Name: item.Name, Recommended: cfg.Recommended || item.ID == settings.DefaultVideoModelID, Tag: cfg.Tag, MaxDurationSec: settings.MaxDurationSec, MaxSegmentMicrocredits: cfg.MaxSegmentMicrocredits, Available: item.Available})
 	}
-	return &VideoReplicationModelCatalog{Models: items, DefaultVideoModelID: settings.DefaultVideoModelID}, nil
+	return &VideoReplicationModelCatalog{Models: items, DefaultVideoModelID: defaultID}, nil
 }
 
 func (s *Service) VideoReplicationCapabilities() VideoReplicationCapabilities {

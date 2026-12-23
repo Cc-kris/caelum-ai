@@ -70,18 +70,6 @@ func (s *Service) QuoteCommerceAction(req CommerceQuoteRequest) (CommerceQuoteRe
 	if err != nil {
 		return CommerceQuoteResult{}, err
 	}
-	if !creditsEnabled {
-		return CommerceQuoteResult{
-			UnitMicrocredits:  0,
-			TotalMicrocredits: 0,
-			TaskCount:         units,
-			OutputCount:       units,
-			CapabilityPool:    capabilityPool,
-			Sufficient:        true,
-			AvailableCredits:  available,
-		}, nil
-	}
-
 	input, err := normalizeTaskInput(req.Params)
 	if err != nil {
 		return CommerceQuoteResult{}, err
@@ -119,6 +107,21 @@ func (s *Service) QuoteCommerceAction(req CommerceQuoteRequest) (CommerceQuoteRe
 	if err != nil {
 		return CommerceQuoteResult{}, err
 	}
+	if logicalModelID != "" && (routed == nil || routed.LogicalModel.Capability != capability) {
+		return CommerceQuoteResult{}, InvalidModelSelection("所选逻辑模型能力不匹配")
+	}
+	if !creditsEnabled {
+		return CommerceQuoteResult{
+			UnitMicrocredits:  0,
+			TotalMicrocredits: 0,
+			TaskCount:         units,
+			OutputCount:       units,
+			CapabilityPool:    capabilityPool,
+			Sufficient:        true,
+			AvailableCredits:  available,
+		}, nil
+	}
+
 	if routed != nil {
 		task.LogicalModelID = routed.LogicalModel.ID
 		task.LogicalModelRevisionID = routed.Revision.ID
@@ -239,39 +242,34 @@ func commerceTaskTypeForCapability(capability string) string {
 }
 
 func applyCommerceQuoteAliases(capability string, input map[string]any, config map[string]any) {
-	copyIfEmpty := func(dstKey string, srcKey string) {
-		if existing := strings.TrimSpace(stringValue(config[dstKey])); existing != "" {
-			return
-		}
-		if raw, ok := input[srcKey]; ok && raw != nil {
-			if text := strings.TrimSpace(fmt.Sprint(raw)); text != "" && text != "<nil>" {
-				config[dstKey] = text
+	copyAliases := func(dstKey string, srcKeys ...string) {
+		for _, srcKey := range srcKeys {
+			if raw, ok := input[srcKey]; ok && raw != nil {
+				if text := strings.TrimSpace(fmt.Sprint(raw)); text != "" && text != "<nil>" {
+					config[dstKey] = text
+					return
+				}
 			}
 		}
 	}
 	switch capability {
 	case "image":
-		copyIfEmpty("size", "size")
-		copyIfEmpty("size", "ratio")
-		copyIfEmpty("quality", "quality")
-		copyIfEmpty("imageResolution", "imageResolution")
-		copyIfEmpty("imageResolution", "resolution")
-		copyIfEmpty("count", "count")
+		copyAliases("size", "size", "ratio")
+		copyAliases("quality", "quality")
+		copyAliases("imageResolution", "imageResolution", "resolution")
+		copyAliases("count", "count")
 	case "video":
-		copyIfEmpty("size", "size")
-		copyIfEmpty("size", "ratio")
-		copyIfEmpty("vquality", "vquality")
-		copyIfEmpty("vquality", "resolution")
-		copyIfEmpty("videoSeconds", "videoSeconds")
-		copyIfEmpty("videoSeconds", "durationSeconds")
+		copyAliases("priceTierId", "priceTierId")
+		copyAliases("size", "size", "ratio")
+		copyAliases("vquality", "vquality", "resolution")
+		copyAliases("videoSeconds", "videoSeconds", "durationSeconds")
 		if strings.TrimSpace(stringValue(config["videoSeconds"])) == "" {
 			if ms, ok := parsePositiveInt64(input["durationMs"]); ok {
 				config["videoSeconds"] = fmt.Sprintf("%d", (ms+999)/1000)
 			}
 		}
 	case "audio":
-		copyIfEmpty("audioSeconds", "audioSeconds")
-		copyIfEmpty("audioSeconds", "durationSeconds")
+		copyAliases("audioSeconds", "audioSeconds", "durationSeconds")
 		if strings.TrimSpace(stringValue(config["audioSeconds"])) == "" {
 			if ms, ok := parsePositiveInt64(input["durationMs"]); ok {
 				config["audioSeconds"] = fmt.Sprintf("%d", (ms+999)/1000)

@@ -11,6 +11,9 @@ import (
 )
 
 func (s *Service) runVideoReplicationAnalysisModel(ctx context.Context, userID, requestedModel, system, prompt string, images []string, out any) error {
+	if len(images) == 0 {
+		return fmt.Errorf("缺少分析参考画面")
+	}
 	if s.videoReplicationAnalysisRunner != nil {
 		return s.videoReplicationAnalysisRunner(ctx, userID, requestedModel, system, prompt, images, out)
 	}
@@ -29,26 +32,31 @@ func (s *Service) runVideoReplicationAnalysisModel(ctx context.Context, userID, 
 		cfg = resolved
 	} else {
 		setting, err := s.EcommerceAgentSetting()
-		if err == nil && (setting.LogicalModelID != "" || setting.ChannelModelID != "") {
-			resolved, resolveErr := s.ecommerceConfiguredTextFor(userID, cfg, setting.planningRef(), "视频分析")
+		if err != nil {
+			return err
+		}
+		ref := setting.visionRef()
+		if ref.LogicalModelID != "" || ref.ChannelModelID != "" {
+			resolved, resolveErr := s.ecommerceConfiguredTextFor(userID, cfg, ref, "视频分析")
 			if resolveErr != nil {
 				return resolveErr
 			}
 			cfg = resolved
 		} else {
-			resolved, resolveErr := s.ecommerceConfiguredText(userID, cfg)
-			if resolveErr != nil {
-				return resolveErr
+			if cfg.Mode != "live" || (strings.TrimSpace(cfg.TextKey) == "" && cfg.TextProvider == nil) || strings.TrimSpace(os.Getenv("TEXT_MODEL")) == "" {
+				return fmt.Errorf("未配置可用的视频分析模型")
 			}
-			cfg = resolved
+			if err := cfg.validate(); err != nil {
+				return err
+			}
 		}
 	}
 	return s.ecommerceChatJSON(ctx, cfg, "video-replication-analysis", system, prompt, images, out)
 }
 
-func (s *Service) videoReplicationAnalysisFrames(ctx context.Context, userID, resourceID string) ([]string, error) {
-	if strings.TrimSpace(resourceID) == "" {
-		return nil, nil
+func (s *Service) videoReplicationAnalysisFrames(ctx context.Context, userID, resourceID string, durationMs int64) ([]string, error) {
+	if strings.TrimSpace(resourceID) == "" || durationMs <= 0 {
+		return nil, fmt.Errorf("缺少有效参考视频")
 	}
 	ffmpeg, err := exec.LookPath(firstNonEmpty(strings.TrimSpace(os.Getenv("CANVAS_FFMPEG_PATH")), "ffmpeg"))
 	if err != nil {
@@ -63,10 +71,18 @@ func (s *Service) videoReplicationAnalysisFrames(ctx context.Context, userID, re
 	if err := s.downloadResourceToLocalFile(userID, resourceID, videoPath); err != nil {
 		return nil, err
 	}
-	pattern := filepath.Join(dir, "frame-%02d.jpg")
-	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-i", videoPath, "-vf", "fps=1/5,scale=960:-1", "-frames:v", "6", "-q:v", "4", pattern)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("参考视频抽帧失败：%s", strings.TrimSpace(string(output)))
+	info, err := probeMediaFile(ctx, videoPath)
+	if err != nil || info.DurationMs != durationMs || info.Width <= 0 {
+		return nil, fmt.Errorf("参考视频真实时长与项目不一致，请重新选择")
+	}
+	// Seek to the middle of each sixth so the final sample covers the source tail.
+	for i := 0; i < 6; i++ {
+		at := float64(durationMs) * float64(2*i+1) / 12000
+		path := filepath.Join(dir, fmt.Sprintf("frame-%02d.jpg", i))
+		cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-protocol_whitelist", "file", "-ss", fmt.Sprintf("%.6f", at), "-i", videoPath, "-vf", "scale=960:-1", "-frames:v", "1", "-q:v", "4", path)
+		if err := cmd.Run(); err != nil {
+			return nil, fmt.Errorf("参考视频抽帧失败：%w", err)
+		}
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, "frame-*.jpg"))
 	if err != nil {

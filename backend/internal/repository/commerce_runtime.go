@@ -275,7 +275,12 @@ func (r *Repository) ClaimNextPendingCommerceItemForUser(userID string) (*Commer
 			if upd.RowsAffected != 1 {
 				return nil
 			}
+			var run model.VideoReplicationRun
+			if err := tx.Select("voice_id").Where("id = ? AND user_id = ?", best.seg.RunID, best.seg.UserID).First(&run).Error; err != nil {
+				return err
+			}
 			claimed = &CommercePendingItem{
+				VoiceID:             run.VoiceID,
 				Kind:                CommercePendingVideoSegment,
 				ID:                  best.seg.ID,
 				UserID:              best.seg.UserID,
@@ -341,7 +346,7 @@ func (r *Repository) BindCommercePendingTask(item *CommercePendingItem, taskID s
 	}
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(target).
-			Where("id = ? AND status = ?", item.ID, model.EcommerceExecutionStatusQueued).
+			Where("id = ? AND status = ? AND (task_id = '' OR task_id IS NULL)", item.ID, model.EcommerceExecutionStatusQueued).
 			Updates(map[string]any{"task_id": taskID, "billing_order_id": billingOrderID, "updated_at": time.Now()})
 		if res.Error != nil {
 			return res.Error
@@ -363,7 +368,7 @@ func (r *Repository) RollbackCommercePendingItem(item *CommercePendingItem) erro
 		return nil
 	}
 	return r.db.Model(target).
-		Where("id = ? AND status = ?", item.ID, model.EcommerceExecutionStatusQueued).
+		Where("id = ? AND status = ? AND (task_id = '' OR task_id IS NULL)", item.ID, model.EcommerceExecutionStatusQueued).
 		Updates(map[string]any{
 			"status":     model.EcommerceExecutionStatusPending,
 			"updated_at": time.Now(),
@@ -381,11 +386,24 @@ func (r *Repository) FailCommercePendingItem(item *CommercePendingItem, errorCod
 	}
 	now := time.Now()
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(target).Where("id = ?", item.ID).Updates(map[string]any{"status": model.EcommerceExecutionStatusFailed, "error_code": errorCode, "error_message": errorMessage, "finished_at": now, "updated_at": now}).Error; err != nil {
-			return err
+		res := tx.Model(target).Where("id = ? AND status = ? AND (task_id = '' OR task_id IS NULL)", item.ID, model.EcommerceExecutionStatusQueued).Updates(map[string]any{"status": model.EcommerceExecutionStatusFailed, "error_code": errorCode, "error_message": errorMessage, "finished_at": now, "updated_at": now})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
 		}
 		return appendCommerceVideoSegmentEvent(tx, item, "segment.failed", map[string]any{"segmentIndex": item.SegmentIndex, "errorCode": errorCode, "errorMessage": errorMessage, "status": model.VideoReplicationStatusFailed})
 	})
+}
+
+func (r *Repository) CanceledVideoReplicationSegmentsWithOpenOrders(limit int) ([]model.VideoReplicationSegment, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	var items []model.VideoReplicationSegment
+	err := r.db.Model(&model.VideoReplicationSegment{}).
+		Joins("JOIN billing_orders ON billing_orders.id = video_replication_segments.billing_order_id").
+		Where("video_replication_segments.status = ? AND (video_replication_segments.task_id = '' OR video_replication_segments.task_id IS NULL) AND billing_orders.status = ?", model.VideoReplicationStatusCanceled, model.BillingStatusReserved).
+		Order("video_replication_segments.updated_at asc").Limit(limit).Find(&items).Error
+	return items, err
 }
 
 // FailedVideoReplicationAnalysesWithReservedOrders returns failed analyses whose refund remains pending.
@@ -396,7 +414,7 @@ func (r *Repository) FailedVideoReplicationAnalysesWithReservedOrders(limit int)
 	var items []model.VideoReplicationAnalysis
 	err := r.db.Model(&model.VideoReplicationAnalysis{}).
 		Joins("JOIN billing_orders ON billing_orders.id = video_replication_analyses.billing_order_id").
-		Where("video_replication_analyses.status = ? AND video_replication_analyses.billing_order_id <> '' AND billing_orders.status = ?", model.VideoReplicationStatusFailed, model.BillingStatusReserved).
+		Where("video_replication_analyses.status IN ? AND billing_orders.status = ?", []string{model.VideoReplicationStatusFailed, model.VideoReplicationStatusCanceled}, model.BillingStatusReserved).
 		Order("video_replication_analyses.updated_at asc").Limit(limit).Find(&items).Error
 	return items, err
 }
@@ -422,7 +440,7 @@ func (r *Repository) ExpireOrphanedVideoReplicationAnalyses(now time.Time) ([]mo
 			Updates(map[string]any{
 				"status":        model.VideoReplicationStatusFailed,
 				"error_code":    "lease_expired",
-				"error_message": "视频复刻分析租约已过期，服务启动时自动回收",
+				"error_message": "视频复刻分析租约已过期，后台自动回收",
 				"finished_at":   now,
 				"updated_at":    now,
 			})

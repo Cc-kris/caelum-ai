@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -336,11 +337,7 @@ func (s *Service) AdminUpdateVideoAgentSettings(actor *model.User, input VideoAg
 		return nil, BadAuthRequest("最大分段数不能超过 15 段")
 	}
 	if input.MaxConcurrentRunsPerUser == 0 {
-		input.MaxConcurrentRunsPerUser = 2
-		input.LinkParsingEnabled = true
-		input.OCREnabled = true
-		input.VoiceCloningEnabled = true
-		input.ComparisonExportEnabled = true
+		input.MaxConcurrentRunsPerUser = s.loadVideoAgentSettings().MaxConcurrentRunsPerUser
 	}
 	if input.MaxConcurrentRunsPerUser < 1 || input.MaxConcurrentRunsPerUser > 10 {
 		return nil, BadAuthRequest("每用户并发复刻任务数必须在 1 到 10 之间")
@@ -681,9 +678,44 @@ func (s *Service) AdminListVideoAgentTasks(actor *model.User, status, kind, user
 	return result, nil
 }
 
-// AdminCancelVideoAgentTask cancels either a run or an analysis by ID, refunding
-// pending/unsettled charges as appropriate.
-func (s *Service) AdminCancelVideoAgentTask(ctx context.Context, actor *model.User, kind, id string) (any, error) {
+type VideoAgentCancelReceipt struct {
+	TerminatedCount     int      `json:"terminatedCount"`
+	CancelPendingCount  int      `json:"cancelPendingCount"`
+	CancelFailedCount   int      `json:"cancelFailedCount"`
+	RefundedOrderCount  int      `json:"refundedOrderCount"`
+	UncertainOrderCount int      `json:"uncertainOrderCount"`
+	FailedItems         []string `json:"failedItems"`
+}
+
+func (r *VideoAgentCancelReceipt) fail(id, message string) {
+	r.CancelFailedCount++
+	r.FailedItems = append(r.FailedItems, fmt.Sprintf("%s: %s", id, redactUpstreamAddress(message)))
+}
+
+func (s *Service) includeVideoCancelBilling(r *VideoAgentCancelReceipt, ids []string) {
+	seen := make(map[string]bool)
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		order, err := s.repo.BillingOrder(id)
+		if err != nil {
+			r.fail(id, "账单查询失败")
+			continue
+		}
+		switch order.Status {
+		case model.BillingStatusRefunded:
+			r.RefundedOrderCount++
+		case model.BillingStatusUncertain:
+			r.UncertainOrderCount++
+		case model.BillingStatusReserved, model.BillingStatusRunning:
+			r.CancelPendingCount++
+		}
+	}
+}
+
+func (s *Service) AdminCancelVideoAgentTask(ctx context.Context, actor *model.User, kind, id string) (*VideoAgentCancelReceipt, error) {
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
@@ -691,47 +723,76 @@ func (s *Service) AdminCancelVideoAgentTask(ctx context.Context, actor *model.Us
 	if id == "" {
 		return nil, BadAuthRequest("缺少任务 ID")
 	}
-	normalized := strings.ToLower(strings.TrimSpace(kind))
-	if normalized == "analysis" {
-		analysis, err := s.repo.VideoReplicationAnalysisByID(id)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, NotFound("分析任务不存在")
-			}
-			return nil, err
-		}
-		return s.CancelVideoReplicationAnalysis(analysis.UserID, analysis.ID)
-	}
-	if normalized == "clip" {
-		attempt, err := s.repo.ShopClipAttemptByID(id)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, NotFound("成片任务不存在")
-			}
-			return nil, err
-		}
-		canceled, cancelErr := s.CancelShopClipAttempt(attempt.UserID, attempt.ProjectID, attempt.ID)
-		if cancelErr != nil {
-			return map[string]any{"terminatedCount": 0, "cancelPendingCount": 1, "cancelFailedCount": 1, "refundedOrderCount": 0, "uncertainOrderCount": 0, "failedItems": []string{cancelErr.Error()}}, cancelErr
-		}
-		return map[string]any{"terminatedCount": 1, "cancelPendingCount": 0, "cancelFailedCount": 0, "refundedOrderCount": 0, "uncertainOrderCount": 0, "failedItems": []string{}, "attempt": canceled}, nil
-	}
-	if normalized == "run" {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	receipt := &VideoAgentCancelReceipt{FailedItems: []string{}}
+	if kind == "run" || kind == "" {
 		run, err := s.repo.VideoReplicationRunByID(id)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, NotFound("复刻任务不存在")
+		if err == nil {
+			result, cancelErr := s.CancelVideoReplicationRun(ctx, run.UserID, id)
+			if cancelErr == nil {
+				return &result.VideoAgentCancelReceipt, nil
 			}
-			return nil, err
+			receipt.fail(id, cancelErr.Error())
+			segments, err := s.repo.ListVideoReplicationSegments(id)
+			if err != nil {
+				receipt.fail(id, err.Error())
+				return receipt, nil
+			}
+			var ids []string
+			for _, seg := range segments {
+				ids = append(ids, seg.BillingOrderID)
+			}
+			s.includeVideoCancelBilling(receipt, ids)
+			return receipt, nil
 		}
-		return s.CancelVideoReplicationRun(ctx, run.UserID, run.ID)
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			receipt.fail(id, err.Error())
+			return receipt, nil
+		}
+		if kind != "" {
+			return nil, NotFound("复刻任务不存在")
+		}
 	}
-	// Auto-detect by ID if kind is omitted.
-	if run, err := s.repo.VideoReplicationRunByID(id); err == nil && run != nil {
-		return s.CancelVideoReplicationRun(ctx, run.UserID, run.ID)
+	if kind == "analysis" || kind == "" {
+		analysis, err := s.repo.VideoReplicationAnalysisByID(id)
+		if err == nil {
+			if _, err := s.cancelVideoAnalysis(analysis, receipt); err != nil {
+				receipt.fail(id, err.Error())
+			}
+			s.includeVideoCancelBilling(receipt, []string{analysis.BillingOrderID})
+			return receipt, nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			receipt.fail(id, err.Error())
+			return receipt, nil
+		}
+		if kind != "" {
+			return nil, NotFound("分析任务不存在")
+		}
 	}
-	if analysis, err := s.repo.VideoReplicationAnalysisByID(id); err == nil && analysis != nil {
-		return s.CancelVideoReplicationAnalysis(analysis.UserID, analysis.ID)
+	if kind != "" && kind != "clip" {
+		return nil, BadAuthRequest("任务 kind 必须为 analysis、run 或 clip")
 	}
-	return nil, NotFound("未找到对应的复刻任务或分析任务")
+	attempt, err := s.repo.ShopClipAttemptByID(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, NotFound("成片任务不存在")
+	}
+	if err != nil {
+		receipt.fail(id, err.Error())
+		return receipt, nil
+	}
+	_, changed, err := s.repo.CancelShopClipAttemptForUser(attempt.UserID, attempt.ProjectID, id, time.Now().UTC())
+	if err != nil {
+		receipt.fail(id, err.Error())
+	} else if changed {
+		s.cancelShopClipJob(id)
+		receipt.TerminatedCount++
+	}
+	ids, err := s.repo.VideoAgentOrderIDs(attempt.UserID, id)
+	if err != nil {
+		receipt.fail(id, "账单查询失败")
+	} else {
+		s.includeVideoCancelBilling(receipt, ids)
+	}
+	return receipt, nil
 }

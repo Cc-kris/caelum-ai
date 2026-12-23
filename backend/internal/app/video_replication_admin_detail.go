@@ -83,6 +83,10 @@ func (s *Service) AdminGetVideoAgentTask(actor *model.User, kind, id string) (ma
 		}
 		result["task"] = item
 		result["events"] = []any{}
+		orderIDs, err = s.repo.VideoAgentOrderIDs(item.UserID, item.ID)
+		if err != nil {
+			return nil, err
+		}
 	default:
 		return nil, BadAuthRequest("任务 kind 必须为 analysis、run 或 clip")
 	}
@@ -90,7 +94,7 @@ func (s *Service) AdminGetVideoAgentTask(actor *model.User, kind, id string) (ma
 	for _, orderID := range orderIDs {
 		order, err := s.repo.BillingOrder(orderID)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		billing = append(billing, VideoAgentBillingSummary{ID: order.ID, Status: string(order.Status), ReservedMicrocredits: order.ReservedAmountMicrocredits, ActualMicrocredits: order.ActualAmountMicrocredits, RefundedMicrocredits: order.RefundedAmountMicrocredits, Uncertain: order.Status == model.BillingStatusUncertain})
 	}

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
 
@@ -326,6 +327,10 @@ func (s *Service) CommerceEnvHealth() CommerceEnvHealth {
 	return s.commerce.healthProbe
 }
 
+func commerceChromiumPath() string {
+	return firstNonEmpty(strings.TrimSpace(os.Getenv("CANVAS_CHROMIUM_PATH")), strings.TrimSpace(os.Getenv("CANVAS_VIDEO_PARSER_CHROMIUM")), strings.TrimSpace(os.Getenv("CHROME_BIN")))
+}
+
 func probeCommerceEnvHealth() CommerceEnvHealth {
 	hasAnyCmd := func(names ...string) bool {
 		for _, name := range names {
@@ -346,10 +351,15 @@ func probeCommerceEnvHealth() CommerceEnvHealth {
 		}
 		return false
 	}
+	chromium := commerceChromiumPath()
+	chromiumReady := hasAnyCmd(chromium)
+	if chromium == "" {
+		chromiumReady = hasAnyCmd("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
+	}
 	return CommerceEnvHealth{
-		FFmpegReady:    hasAnyCmd(os.Getenv("CANVAS_FFMPEG_PATH"), "ffmpeg"),
+		FFmpegReady:    hasAnyCmd(firstNonEmpty(strings.TrimSpace(os.Getenv("CANVAS_FFMPEG_PATH")), "ffmpeg")),
 		FFprobeReady:   hasAnyCmd("ffprobe"),
-		ChromiumReady:  hasAnyCmd(os.Getenv("CANVAS_CHROMIUM_PATH"), os.Getenv("CANVAS_VIDEO_PARSER_CHROMIUM"), os.Getenv("CHROME_BIN"), "chromium", "chromium-browser", "google-chrome"),
+		ChromiumReady:  chromiumReady,
 		Python3Ready:   hasAnyCmd("python3"),
 		TesseractReady: hasAnyCmd("tesseract"),
 		WhisperReady:   hasAnyEnv("CANVAS_WHISPER_BASE_URL"),
@@ -443,6 +453,9 @@ func (s *Service) startCommerceDispatchWorker(ctx context.Context) {
 	s.initCommerceServices()
 	_ = ctx
 	s.runWorkerLoop(func(loopCtx context.Context) {
+		recovery := time.NewTicker(VideoReplicationAnalysisRenewInterval)
+		defer recovery.Stop()
+		s.recoverVideoAnalysisLeases()
 		ticker := time.NewTicker(commerceDispatchInterval)
 		defer ticker.Stop()
 		for {
@@ -453,6 +466,8 @@ func (s *Service) startCommerceDispatchWorker(ctx context.Context) {
 			select {
 			case <-loopCtx.Done():
 				return
+			case <-recovery.C:
+				s.recoverVideoAnalysisLeases()
 			case <-s.commerce.dispatchWakeCh:
 			case <-ticker.C:
 			}
@@ -473,6 +488,16 @@ func (s *Service) recoverVideoAnalysisLeases() {
 		if item.BillingOrderID != "" {
 			if err := s.taskBilling().RefundBilling(item.BillingOrderID, "视频复刻分析租约过期，后台周期回收并退款"); err != nil {
 				slog.Warn("commerce orphaned analysis refund failed", "analysisId", item.ID, "orderId", item.BillingOrderID, "error", err)
+			}
+		}
+	}
+	segments, segmentErr := s.repo.CanceledVideoReplicationSegmentsWithOpenOrders(100)
+	if segmentErr != nil {
+		slog.Warn("commerce pending segment refund scan failed", "error", segmentErr)
+	} else {
+		for _, seg := range segments {
+			if refundErr := s.taskBilling().RefundBilling(seg.BillingOrderID, "视频复刻分段取消退款重试"); refundErr != nil {
+				slog.Warn("commerce segment refund retry failed", "segmentId", seg.ID, "orderId", seg.BillingOrderID, "error", refundErr)
 			}
 		}
 	}
@@ -555,7 +580,7 @@ func (s *Service) dispatchCommerceUserRound(ctx context.Context, userID string, 
 		if item == nil {
 			break
 		}
-		req, buildErr := s.buildCommerceDispatchTaskRequest(item)
+		req, buildErr := s.prepareCommerceDispatch(ctx, item)
 		if buildErr != nil {
 			if failErr := s.repo.FailCommercePendingItem(item, "invalid_request", buildErr.Error()); failErr != nil {
 				slog.Warn("commerce dispatch fail mark error", "itemId", item.ID, "error", failErr)
@@ -581,12 +606,14 @@ func (s *Service) dispatchCommerceUserRound(ctx context.Context, userID string, 
 		}
 		if bindErr := s.repo.BindCommercePendingTask(item, task.ID, task.BillingOrderID); bindErr != nil {
 			slog.Warn("commerce dispatch bind task failed", "itemId", item.ID, "taskId", task.ID, "error", bindErr)
-			if errors.Is(bindErr, repository.ErrCommerceBindingLost) {
-				if _, cancelErr := s.CancelTask(ctx, userID, task.ID); cancelErr != nil {
-					slog.Warn("commerce unbound task cancellation failed", "itemId", item.ID, "taskId", task.ID, "error", cancelErr)
+			if _, cancelErr := s.taskLifecycle().cancelTaskWithIntent(context.WithoutCancel(ctx), userID, task.ID, model.TaskCancellationIntent{Source: model.TaskCancellationParentCancelled, ActorID: userID}); cancelErr != nil {
+				slog.Error("commerce unbound task cancellation failed", "itemId", item.ID, "taskId", task.ID, "error", cancelErr)
+			} else if !errors.Is(bindErr, repository.ErrCommerceBindingLost) {
+				if err := s.repo.FailCommercePendingItem(item, "binding_failed", "任务绑定失败，已取消"); err != nil {
+					slog.Error("commerce binding failure persistence failed", "itemId", item.ID, "error", err)
 				}
-				continue
 			}
+			continue
 		}
 		dispatched++
 	}
@@ -654,7 +681,9 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 			config["quality"] = item.Resolution
 		}
 	}
-	if item.DurationMs > 0 && mode == "video" && stringValue(config["videoSeconds"]) == "" {
+	if item.Kind == repository.CommercePendingVideoSegment {
+		normalizeVideoSegmentParams(input, config, item.DurationMs)
+	} else if item.DurationMs > 0 && mode == "video" && stringValue(config["videoSeconds"]) == "" {
 		secs := (item.DurationMs + 999) / 1000
 		if secs > 0 {
 			config["videoSeconds"] = strconv.FormatInt(secs, 10)
@@ -680,7 +709,7 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 	if item.ReferenceResourceID != "" && mode == "video" {
 		ref := map[string]any{"storageKey": "resource:" + item.ReferenceResourceID}
 		if item.DurationMs > 0 {
-			ref["durationMs"] = item.DurationMs
+			ref["durationMs"] = videoReferenceDuration(item.StartMs, item.EndMs, item.DurationMs)
 		}
 		input["referenceVideos"] = []any{ref}
 		if item.EndMs > item.StartMs {
@@ -690,6 +719,16 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 	}
 	if strings.TrimSpace(item.AudioResourceID) != "" {
 		input["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + strings.TrimSpace(item.AudioResourceID)}}
+	}
+	if item.VoiceID != "" {
+		voice, err := s.repo.VideoReplicationVoiceForUser(item.UserID, item.VoiceID)
+		if err != nil {
+			return CreateTaskRequest{}, err
+		}
+		config["voiceId"] = firstNonEmpty(voice.ProviderVoiceID, voice.ID)
+		if item.AudioResourceID == "" && voice.SampleResourceID != "" {
+			input["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + voice.SampleResourceID}}
+		}
 	}
 	if strings.TrimSpace(item.ScriptText) != "" {
 		input["scriptText"] = item.ScriptText

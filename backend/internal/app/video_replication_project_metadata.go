@@ -21,6 +21,9 @@ func setVideoReplicationPackageVerified(raw string, verified bool) (string, erro
 			return "", err
 		}
 	}
+	if brief == nil {
+		brief = map[string]any{}
+	}
 	brief["packageVerified"] = verified
 	encoded, err := json.Marshal(brief)
 	return string(encoded), err
