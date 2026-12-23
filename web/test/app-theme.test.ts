@@ -44,4 +44,34 @@ describe("shared action colors and focus feedback", () => {
         expect(theme.components?.Button?.primaryColor).toBeUndefined();
         expect(theme.components?.Input?.activeShadow).toBe("none");
     });
+
+    for (const dark of [false, true]) {
+        test(`classic skin omits optional color override keys instead of setting undefined in ${dark ? "dark" : "light"} mode`, () => {
+            const token = getAntThemeConfig(dark).token ?? {};
+            for (const key of ["colorBgContainer", "colorText", "colorTextSecondary", "colorIcon", "colorIconHover"] as const) {
+                expect(Object.prototype.hasOwnProperty.call(token, key)).toBe(false);
+            }
+            const undefinedKeys = Object.entries(token)
+                .filter(([, value]) => value === undefined)
+                .map(([key]) => key);
+            expect(undefinedKeys).toEqual([]);
+        });
+
+        test(`custom skin propagates optional color override keys in ${dark ? "dark" : "light"} mode`, () => {
+            const skin = duplicateSkinDefinition(DEFAULT_CLASSIC_SKIN, ["classic"]);
+            Object.assign(skin.tokens[dark ? "dark" : "light"], {
+                text: "#111111",
+                textMuted: "#555555",
+                icon: "#222222",
+                iconActive: "#333333",
+                control: "#f8f8f8",
+            });
+            const token = getAntThemeConfig(dark, skin).token ?? {};
+            expect(token.colorText).toBe("#111111");
+            expect(token.colorTextSecondary).toBe("#555555");
+            expect(token.colorIcon).toBe("#222222");
+            expect(token.colorIconHover).toBe("#333333");
+            expect(token.colorBgContainer).toBe("#f8f8f8");
+        });
+    }
 });

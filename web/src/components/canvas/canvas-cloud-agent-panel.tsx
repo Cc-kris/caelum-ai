@@ -289,11 +289,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
     const onCollapse = useGlobalAgentStore((state) => state.closeAgent);
     const setDocked = useGlobalAgentStore((state) => state.setDocked);
     const dock = useAgentPanelDock();
-    useEffect(() => {
-        if (hidden && useGlobalAgentStore.getState().dock.docked) {
-            setDocked(false);
-        }
-    }, [hidden, setDocked]);
     const userId = useUserStore((state) => state.user?.id);
     const canUseSkills = useSkillLibraryAccess();
     const accountScope = getActiveUserScope();
@@ -492,7 +487,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         };
     }, []);
     // ⌘/Ctrl+J：任何页面打开 Agent 并把光标放进输入框；焦点已在 Agent 里时收起。
+    // 面板隐藏（如后台或电商非画布页）时不挂载快捷键，避免静默改变 open 状态。
     useEffect(() => {
+        if (hidden) return;
         const focusComposer = (attempt = 0) => {
             const input = document.querySelector<HTMLElement>('.canvas-agent-panel [aria-label="Agent 输入"]');
             if (input) input.focus();
@@ -513,7 +510,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel({ hidde
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, []);
+    }, [hidden]);
     const panelLayout = useAgentPanelLayout(dock);
     const lastSeqRef = useRef(0);
     const replayCursorRef = useRef({ runId: "", seq: 0 });

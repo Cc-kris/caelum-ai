@@ -509,17 +509,20 @@ export default function EcommerceDouyinPage() {
             description="管理 SandBase 数据源状态、类目定时采集策略、同步运行日志及前台爆款条目屏蔽。"
             scroll
             actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <AdminSegmented<AdminDouyinTab>
-                        ariaLabel="抖音爆款后台视图"
-                        value={activeTab}
-                        onChange={setActiveTab}
-                        options={[
-                            { value: "config", label: "采集类目策略配置" },
-                            { value: "logs", label: "运行日志与条目屏蔽" },
-                        ]}
-                    />
+                <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2">
+                    <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        <AdminSegmented<AdminDouyinTab>
+                            ariaLabel="抖音爆款后台视图"
+                            value={activeTab}
+                            onChange={setActiveTab}
+                            options={[
+                                { value: "config", label: "采集类目策略配置" },
+                                { value: "logs", label: "运行日志与条目屏蔽" },
+                            ]}
+                        />
+                    </div>
                     <Button
+                        className="shrink-0 whitespace-nowrap"
                         icon={<RefreshCw className="size-4" aria-hidden="true" />}
                         loading={configQuery.isFetching || (activeTab === "logs" && (runsQuery.isFetching || hotItemsQuery.isFetching))}
                         onClick={() => {

@@ -52,7 +52,7 @@ export default function EcommerceCategoriesPage() {
                 </Button>
             }
         >
-            {error ? <Alert type="error" showIcon message={error} /> : null}
+            {error ? <Alert type="error" showIcon title={error} /> : null}
             <Space wrap size={16}>
                 <Typography.Text>
                     <strong>{source?.roots ?? "—"}</strong> 个顶级行业
@@ -75,7 +75,7 @@ export default function EcommerceCategoriesPage() {
             <Alert
                 type="info"
                 showIcon
-                message="分类目录与专属创作方法分别统计。子品类优先使用最近上级的方法；继承覆盖不代表每个叶级品类都已单独生成验收。"
+                title="分类目录与专属创作方法分别统计。子品类优先使用最近上级的方法；继承覆盖不代表每个叶级品类都已单独生成验收。"
                 description={data ? `${data.coverage.industryMethods} 套行业方法、${data.coverage.specializedAncestors} 个细分方法祖先；开关在“电商 Skills”中管理。` : undefined}
             />
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>

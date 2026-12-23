@@ -103,7 +103,7 @@ export default function EcommerceKnowledgePage() {
                 </Space>
             }
         >
-            {error ? <Alert type="error" showIcon message={error} /> : null}
+            {error ? <Alert type="error" showIcon title={error} /> : null}
             <div className="eal-stats" aria-label="知识库概况">
                 <AdminStatTile label="知识条目" value={stats?.entryCount ?? "—"} detail={`来源 ${stats?.sourceCount ?? "—"} 个`} />
                 <AdminStatTile label="有效" value={stats?.approvedCount ?? "—"} detail="已审核且未过期" />
@@ -221,7 +221,7 @@ export default function EcommerceKnowledgePage() {
                                         ]}
                                     />
                                 </Space>
-                                {!loading && data?.total === 0 ? <Alert type="info" showIcon message="当前筛选没有匹配条目。可切换为“有效”或“全部”，或清空搜索词查看已有知识。" /> : null}
+                                {!loading && data?.total === 0 ? <Alert type="info" showIcon title="当前筛选没有匹配条目。可切换为“有效”或“全部”，或清空搜索词查看已有知识。" /> : null}
                                 <AdminDataTable<CommerceKnowledgeEntry>
                                     table={{
                                         rowKey: "id",

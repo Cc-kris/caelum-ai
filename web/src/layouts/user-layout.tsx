@@ -100,7 +100,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const globalAgent =
         userId && !teamWorkspace ? (
             <Suspense fallback={null}>
-                <GlobalAgentPanel key={userId} hidden={commerceNonCanvas} />
+                <GlobalAgentPanel key={userId} hidden={commerceNonCanvas || adminWorkspace} />
             </Suspense>
         ) : null;
 

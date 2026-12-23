@@ -119,7 +119,7 @@ export default function EcommerceSkillsPage() {
                 </Space>
             }
         >
-            {error ? <Alert type="error" showIcon message={error} /> : null}
+            {error ? <Alert type="error" showIcon title={error} /> : null}
             <Space wrap>
                 <Tag icon={<Sparkles size={12} />}>已安装 {skills.length}</Tag>
                 <Typography.Text>已启用 {skills.filter((skill) => skill.enabled).length}</Typography.Text>
@@ -127,7 +127,7 @@ export default function EcommerceSkillsPage() {
                     内置精选 {skills.filter((skill) => skill.origin === "github-curated").length} · 用户安装 {skills.filter((skill) => skill.origin === "user-installed").length}
                 </Typography.Text>
             </Space>
-            <Alert type="info" showIcon message="安装后默认启用，Agent 从全部已启用 Skills 中分析匹配，每轮按需调用最多 8 项。GitHub 安装自动跟随来源分支更新；已提交任务保留当时的技能快照。" />
+            <Alert type="info" showIcon title="安装后默认启用，Agent 从全部已启用 Skills 中分析匹配，每轮按需调用最多 8 项。GitHub 安装自动跟随来源分支更新；已提交任务保留当时的技能快照。" />
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
                 <Input.Search allowClear placeholder="搜索技能、用途或来源" value={search} onChange={(event) => setSearch(event.target.value)} style={{ width: 300, minWidth: 0, maxWidth: "100%", flex: "0 1 300px" }} />
                 <Select
@@ -233,7 +233,7 @@ export default function EcommerceSkillsPage() {
                     ],
                 }}
             />
-            <AppModal title="安装电商 Skills" open={installOpen} onCancel={() => !installing && setInstallOpen(false)} closable={!installing} maskClosable={!installing} footer={null}>
+            <AppModal title="安装电商 Skills" open={installOpen} onCancel={() => !installing && setInstallOpen(false)} closable={!installing} mask={{ closable: !installing }} footer={null}>
                 <Space orientation="vertical" size={16} style={{ width: "100%" }}>
                     <Alert
                         type="info"
