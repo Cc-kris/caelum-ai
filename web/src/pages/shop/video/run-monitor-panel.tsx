@@ -1,14 +1,21 @@
 import { Button, Input, Select, Tooltip } from "antd";
 import { AlertCircle, CheckCircle2, Download, Film, Layers, LoaderCircle, Play, RefreshCw, Sparkles, Square, Wallet, Wifi, WifiOff } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { formatCredits } from "@/constant/credits";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { resourceFileUrl } from "@/services/api/resources";
-import type { CommerceQuoteResult } from "@/services/api/shop-image";
-import { isVideoReplicationTerminalStatus, videoComparisonDownloadUrl, type VideoReplicationRun, type VideoReplicationRunEvent, type VideoReplicationSegment, type VideoReplicationStreamState } from "@/services/api/video-replication";
+import {
+    isVideoReplicationTerminalStatus,
+    videoComparisonDownloadUrl,
+    type VideoReplicationQuoteResult,
+    type VideoReplicationRun,
+    type VideoReplicationRunEvent,
+    type VideoReplicationSegment,
+    type VideoReplicationStreamState,
+} from "@/services/api/video-replication";
 
 import { ReplicationComparePlayer } from "./replication-compare-player";
 import { formatDurationMs, statusDisplay } from "./video-helpers";
@@ -20,9 +27,14 @@ export interface RunMonitorPanelProps {
     segments: VideoReplicationSegment[];
     events: VideoReplicationRunEvent[];
     streamState: VideoReplicationStreamState;
-    quote: CommerceQuoteResult | null;
+    quote: VideoReplicationQuoteResult | null;
     quoteLoading: boolean;
     quoteError: string | null;
+    modelNameMap?: Record<string, string>;
+    defaultComparisonLayout?: "side_by_side" | "top_bottom";
+    comparisonExportEnabled?: boolean;
+    comparisonStatus?: string | null;
+    comparisonError?: string | null;
     launching: boolean;
     canceling: boolean;
     merging: boolean;
@@ -56,6 +68,11 @@ export function RunMonitorPanel({
     quote,
     quoteLoading,
     quoteError,
+    modelNameMap,
+    defaultComparisonLayout = "side_by_side",
+    comparisonExportEnabled = true,
+    comparisonStatus,
+    comparisonError,
     launching,
     canceling,
     merging,
@@ -71,9 +88,16 @@ export function RunMonitorPanel({
     onRegenerateSegment,
     onActivateVersion,
 }: RunMonitorPanelProps) {
-    const [mergeLayout, setMergeLayout] = useState<"side_by_side" | "top_bottom">("side_by_side");
+    const [mergeLayout, setMergeLayout] = useState<"side_by_side" | "top_bottom">(defaultComparisonLayout);
+    const userPickedLayoutRef = useRef(false);
     const [regenTarget, setRegenTarget] = useState<{ segIdx: number; prompt: string; scriptText: string } | null>(null);
     const [showEvents, setShowEvents] = useState(false);
+
+    useEffect(() => {
+        if (!userPickedLayoutRef.current) {
+            setMergeLayout(defaultComparisonLayout);
+        }
+    }, [defaultComparisonLayout]);
 
     // 按 segmentIndex 分组，列出所有历史版本供下拉切换。
     const groupedSegments = useMemo(() => {
@@ -99,7 +123,9 @@ export function RunMonitorPanel({
 
     const sourceVideoUrl = sourceResourceId ? resourceFileUrl(sourceResourceId) : "";
     const mergedVideoUrl = selectedRun?.mergedResourceId ? resourceFileUrl(selectedRun.mergedResourceId) : "";
-    const comparisonDownloadHref = selectedRun?.comparisonResourceId ? videoComparisonDownloadUrl(selectedRun.id) : "";
+    const hideComparisonDownload = comparisonStatus === "failed" || comparisonStatus === "skipped";
+    const comparisonDownloadHref = selectedRun?.comparisonResourceId && !hideComparisonDownload ? videoComparisonDownloadUrl(selectedRun.id) : "";
+    const segmentQuotes = Array.isArray(quote?.segmentQuotes) ? quote.segmentQuotes : [];
 
     return (
         <div className="sv-monitor-wrap">
@@ -121,22 +147,36 @@ export function RunMonitorPanel({
                             {quoteError}
                         </span>
                     ) : quote ? (
-                        <div className="sv-quote-metrics">
-                            <span className="sv-quote-total">{formatCredits(quote.totalMicrocredits)} 积分</span>
-                            <span className="sv-muted-inline">
-                                （单段 {formatCredits(quote.unitMicrocredits)} × {quote.taskCount} 段 · 可用 {formatCredits(quote.availableMicrocredits)}）
-                            </span>
-                            {quote.sufficient ? (
-                                <span className="sv-pill" data-tone="ok">
-                                    <CheckCircle2 className="size-3" />
-                                    余额充足
+                        <div className="sv-quote-summary">
+                            <div className="sv-quote-metrics">
+                                <span className="sv-quote-total">{formatCredits(quote.totalMicrocredits)} 积分</span>
+                                <span className="sv-muted-inline">
+                                    （{quote.taskCount} 段 · 可用 {formatCredits(quote.availableMicrocredits)}）
                                 </span>
-                            ) : (
-                                <button type="button" className="sv-pill is-clickable" data-tone="danger" onClick={() => openWorkspaceWallet()}>
-                                    <Wallet className="size-3" />
-                                    余额不足，去充值
-                                </button>
-                            )}
+                                {quote.sufficient ? (
+                                    <span className="sv-pill" data-tone="ok">
+                                        <CheckCircle2 className="size-3" />
+                                        余额充足
+                                    </span>
+                                ) : (
+                                    <button type="button" className="sv-pill is-clickable" data-tone="danger" onClick={() => openWorkspaceWallet()}>
+                                        <Wallet className="size-3" />
+                                        余额不足，去充值
+                                    </button>
+                                )}
+                            </div>
+                            {segmentQuotes.length > 0 ? (
+                                <div className="sv-quote-breakdown" aria-label="逐段报价明细">
+                                    {segmentQuotes.map((sq, i) => {
+                                        const modelLabel = modelNameMap?.[sq.videoModelId] || sq.videoModelId;
+                                        return (
+                                            <span key={`${sq.segmentIndex}-${i}`} className="sv-quote-seg-chip">
+                                                分段 {sq.segmentIndex + 1} · {modelLabel} · {formatDurationMs(sq.durationMs)} · <strong>{formatCredits(sq.unitMicrocredits)}</strong>
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            ) : null}
                         </div>
                     ) : (
                         <span className="sv-muted-inline">配置分段与模型后自动计算报价</span>
@@ -208,20 +248,25 @@ export function RunMonitorPanel({
                                     <h3>并排同步对比播放</h3>
                                 </div>
                                 <div className="sv-merge-controls">
-                                    <Select
-                                        size="small"
-                                        className="sv-select-xs"
-                                        value={mergeLayout}
-                                        disabled={readOnly || merging}
-                                        onChange={(val) => setMergeLayout(val)}
-                                        options={[
-                                            { value: "side_by_side", label: "左右并排" },
-                                            { value: "top_bottom", label: "上下对比" },
-                                        ]}
-                                    />
+                                    {comparisonExportEnabled ? (
+                                        <Select
+                                            size="small"
+                                            className="sv-select-xs"
+                                            value={mergeLayout}
+                                            disabled={readOnly || merging}
+                                            onChange={(val) => {
+                                                userPickedLayoutRef.current = true;
+                                                setMergeLayout(val);
+                                            }}
+                                            options={[
+                                                { value: "side_by_side", label: "左右并排" },
+                                                { value: "top_bottom", label: "上下对比" },
+                                            ]}
+                                        />
+                                    ) : null}
                                     <Tooltip title={!allActiveSucceeded ? "所有活跃分段生成完成后即可合片" : undefined}>
                                         <Button icon={<Layers className="size-3.5" />} loading={merging} disabled={readOnly || !allActiveSucceeded} onClick={() => onMergeRun(mergeLayout)}>
-                                            {mergedVideoUrl ? "重新合成对比片" : "合成成片与对比片"}
+                                            {comparisonExportEnabled ? (mergedVideoUrl ? "重新合成对比片" : "合成成片与对比片") : mergedVideoUrl ? "重新合成成片" : "合成成片"}
                                         </Button>
                                     </Tooltip>
                                     {comparisonDownloadHref ? (
@@ -231,6 +276,18 @@ export function RunMonitorPanel({
                                     ) : null}
                                 </div>
                             </div>
+
+                            {comparisonStatus === "failed" ? (
+                                <div className="sv-banner" role="alert">
+                                    <AlertCircle className="sv-banner-icon size-4" />
+                                    <span>合片成功，但并排对比生成失败{comparisonError ? `：${comparisonError}` : ""}（已隐藏旧对比片下载入口，可稍后重新合成）。</span>
+                                </div>
+                            ) : comparisonStatus === "skipped" || !comparisonExportEnabled ? (
+                                <div className="sv-banner is-info" role="status">
+                                    <AlertCircle className="sv-banner-icon size-4" />
+                                    <span>已按站点设置跳过并排对比视频导出，您仍可在下方预览或下载成片。</span>
+                                </div>
+                            ) : null}
 
                             <ReplicationComparePlayer sourceSrc={sourceVideoUrl} resultSrc={mergedVideoUrl} />
                         </section>

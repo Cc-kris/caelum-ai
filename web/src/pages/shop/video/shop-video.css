@@ -797,6 +797,49 @@ html.dark .shop-video-page {
     gap: var(--space-2);
 }
 
+.sv-quote-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sv-quote-breakdown {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sv-quote-seg-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--sv-border);
+    border-radius: 999px;
+    background: var(--sv-card);
+    color: var(--sv-ink-secondary);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+}
+
+.sv-quote-seg-chip strong {
+    color: var(--sv-ink);
+    font-weight: 600;
+}
+
+.sv-model-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.sv-model-option-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sv-quote-total {
     font-size: var(--fs-heading, 16px);
     font-weight: 700;
