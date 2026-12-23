@@ -110,6 +110,7 @@ export default function ShopImagePage() {
     const presetParam = searchParams.get("preset") || "";
     const modeParam = searchParams.get("mode") || "";
     useEffect(() => {
+        if (readOnly) return;
         const key = `${presetParam}|${modeParam}`;
         if (appliedPresetKeyRef.current === key) return;
         appliedPresetKeyRef.current = key;
@@ -131,7 +132,7 @@ export default function ShopImagePage() {
             setRatio(SHOP_IMAGE_MODE_MAP[modeParam].defaultRatio);
             setCount(SHOP_IMAGE_MODE_MAP[modeParam].defaultCount);
         }
-    }, [presetParam, modeParam]);
+    }, [readOnly, presetParam, modeParam]);
 
     const activeModelMeta = useMemo(() => {
         if (!selectedModel) return { logicalModelId: "", channelModelId: "", label: "" };
@@ -177,7 +178,7 @@ export default function ShopImagePage() {
 
     // 实时调用 POST /api/shop/quote 计算预估积分、输出张数与任务数。
     useEffect(() => {
-        if (!activeModelMeta.logicalModelId && !activeModelMeta.channelModelId) {
+        if (readOnly || (!activeModelMeta.logicalModelId && !activeModelMeta.channelModelId)) {
             setQuoteState({ loading: false, data: null, error: null });
             return;
         }
@@ -219,9 +220,10 @@ export default function ShopImagePage() {
                 });
             });
         return () => controller.abort();
-    }, [debouncedQuoteSignature, activeModelMeta.logicalModelId, activeModelMeta.channelModelId]);
+    }, [readOnly, debouncedQuoteSignature, activeModelMeta.logicalModelId, activeModelMeta.channelModelId]);
 
     const handleModeChange = (next: ShopImageMode) => {
+        if (readOnly) return;
         setMode(next);
         const nextSpec = SHOP_IMAGE_MODE_MAP[next];
         setCount(clampShopImageCount(next, nextSpec.fixedCount ?? count));
@@ -242,7 +244,7 @@ export default function ShopImagePage() {
     };
 
     const handlePickerSelect = (items: SelectedShopMedia[]) => {
-        if (!items.length) return;
+        if (readOnly || !items.length) return;
         if (picker.slotType === "model") {
             setModelRef(items[0]);
             return;
@@ -443,7 +445,15 @@ export default function ShopImagePage() {
                             <Sparkles className="size-4 shrink-0" style={{ color: "var(--primary)" }} aria-hidden />
                             <span>已应用样片预设「{appliedPresetLabel}」，请补充对应商品或模特素材后即可发起生成。</span>
                         </div>
-                        <button type="button" className="shop-image-source-pill" aria-label="关闭预设提示" onClick={() => setAppliedPresetLabel(null)}>
+                        <button
+                            type="button"
+                            className="shop-image-source-pill"
+                            disabled={readOnly}
+                            aria-label="关闭预设提示"
+                            onClick={() => {
+                                if (!readOnly) setAppliedPresetLabel(null);
+                            }}
+                        >
                             <X className="size-3" aria-hidden />
                         </button>
                     </div>
@@ -455,7 +465,7 @@ export default function ShopImagePage() {
                         const Icon = MODE_ICONS[spec.mode];
                         const active = mode === spec.mode;
                         return (
-                            <button key={spec.mode} type="button" className="shop-image-mode-tab" aria-pressed={active} data-mode={spec.mode} onClick={() => handleModeChange(spec.mode)}>
+                            <button key={spec.mode} type="button" className="shop-image-mode-tab" disabled={readOnly} aria-pressed={active} data-mode={spec.mode} onClick={() => handleModeChange(spec.mode)}>
                                 <span className="shop-image-mode-tab-head">
                                     <span className="shop-image-mode-tab-title">
                                         <Icon className="size-4" aria-hidden />

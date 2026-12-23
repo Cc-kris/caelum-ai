@@ -14,6 +14,7 @@ export interface CoverLeaferStageProps {
     backgroundColor: string;
     backgroundUrl?: string;
     showSafeArea: boolean;
+    readOnly?: boolean;
     layers: CoverCanvasLayer[];
     selectedLayerId: string | null;
     onSelectLayer: (layerId: string | null) => void;
@@ -42,15 +43,15 @@ function clamp(value: number, min: number, max: number): number {
  * 基于仓库既有 leafer-ui v2 的封面图层画布。
  * 安全区参考线独立挂载在 guideGroup 中，导出 PNG/JPEG 时临时隐藏以保证零辅助线成品。
  */
-export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferStageProps>(function CoverLeaferStage({ safeArea, backgroundColor, backgroundUrl, showSafeArea, layers, selectedLayerId, onSelectLayer, onMoveLayer }, ref) {
+export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferStageProps>(function CoverLeaferStage({ safeArea, backgroundColor, backgroundUrl, showSafeArea, readOnly = false, layers, selectedLayerId, onSelectLayer, onMoveLayer }, ref) {
     const hostRef = useRef<HTMLDivElement>(null);
     const leaferRef = useRef<Leafer | null>(null);
     const contentGroupRef = useRef<Group | null>(null);
     const guideGroupRef = useRef<Group | null>(null);
     const selectionGroupRef = useRef<Group | null>(null);
 
-    const callbacksRef = useRef({ onSelectLayer, onMoveLayer });
-    callbacksRef.current = { onSelectLayer, onMoveLayer };
+    const callbacksRef = useRef({ onSelectLayer, onMoveLayer, readOnly });
+    callbacksRef.current = { onSelectLayer, onMoveLayer, readOnly };
     const showSafeAreaRef = useRef(showSafeArea);
     showSafeAreaRef.current = showSafeArea;
 
@@ -161,12 +162,13 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                         height: lh,
                         url: layer.imageUrl,
                         cornerRadius: 8,
-                        draggable: true,
-                        cursor: "move",
+                        draggable: !readOnly,
+                        cursor: readOnly ? "default" : "move",
                         crossOrigin: "anonymous",
                     });
                     imgNode.on(PointerEvent.DOWN, () => callbacksRef.current.onSelectLayer(layer.id));
                     imgNode.on(DragEvent.END, () => {
+                        if (callbacksRef.current.readOnly) return;
                         const nx = clamp((imgNode.x ?? 0) / width, -0.4, 0.95);
                         const ny = clamp((imgNode.y ?? 0) / height, -0.4, 0.95);
                         callbacksRef.current.onMoveLayer(layer.id, nx, ny);
@@ -184,8 +186,8 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                         strokeWidth: 1.5,
                         dashPattern: [6, 5],
                         cornerRadius: 12,
-                        draggable: true,
-                        cursor: "move",
+                        draggable: !readOnly,
+                        cursor: readOnly ? "default" : "move",
                     });
                     placeholder.add(
                         new Text({
@@ -200,6 +202,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                     );
                     placeholder.on(PointerEvent.DOWN, () => callbacksRef.current.onSelectLayer(layer.id));
                     placeholder.on(DragEvent.END, () => {
+                        if (callbacksRef.current.readOnly) return;
                         const nx = clamp((placeholder.x ?? 0) / width, -0.4, 0.95);
                         const ny = clamp((placeholder.y ?? 0) / height, -0.4, 0.95);
                         callbacksRef.current.onMoveLayer(layer.id, nx, ny);
@@ -234,8 +237,8 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                     height: lh,
                     fill: layer.fill || "#dc2626",
                     cornerRadius: layer.cornerRadius ?? 999,
-                    draggable: true,
-                    cursor: "move",
+                    draggable: !readOnly,
+                    cursor: readOnly ? "default" : "move",
                 });
                 badgeBox.add(
                     new Text({
@@ -254,6 +257,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 );
                 badgeBox.on(PointerEvent.DOWN, () => callbacksRef.current.onSelectLayer(layer.id));
                 badgeBox.on(DragEvent.END, () => {
+                    if (callbacksRef.current.readOnly) return;
                     const nx = clamp((badgeBox.x ?? 0) / width, 0, 0.95);
                     const ny = clamp((badgeBox.y ?? 0) / height, 0, 0.95);
                     callbacksRef.current.onMoveLayer(layer.id, nx, ny);
@@ -293,11 +297,12 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 strokeWidth: layer.strokeWidth && layer.strokeWidth > 0 ? Math.max(0.5, layer.strokeWidth * fontScale) : 0,
                 textAlign: "center",
                 lineHeight: { type: "percent", value: 120 },
-                draggable: true,
-                cursor: "move",
+                draggable: !readOnly,
+                cursor: readOnly ? "default" : "move",
             });
             textNode.on(PointerEvent.DOWN, () => callbacksRef.current.onSelectLayer(layer.id));
             textNode.on(DragEvent.END, () => {
+                if (callbacksRef.current.readOnly) return;
                 const nx = clamp((textNode.x ?? 0) / width, 0, 0.95);
                 const ny = clamp((textNode.y ?? 0) / height, 0, 0.95);
                 callbacksRef.current.onMoveLayer(layer.id, nx, ny);
@@ -359,7 +364,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
 
         guideGroup.visible = showSafeArea;
         selectionGroup.visible = Boolean(selectedLayerId);
-    }, [stageSize, safeArea, backgroundColor, backgroundUrl, showSafeArea, layers, selectedLayerId]);
+    }, [stageSize, safeArea, backgroundColor, backgroundUrl, showSafeArea, readOnly, layers, selectedLayerId]);
 
     useImperativeHandle(
         ref,

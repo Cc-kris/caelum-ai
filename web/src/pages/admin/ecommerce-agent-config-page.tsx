@@ -3,6 +3,7 @@ import { ArrowUpRight, Clapperboard, Globe, Image as ImageIcon, Layers3, ListChe
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { getAdminFeatureAvailability } from "@/services/api/auth";
+import { getEcommerceAgentReadiness, type CommerceAgentReadiness, type CommerceReadinessComponent } from "@/services/api/ecommerce-agent";
 import { getCommerceAgentSetting, type CommerceAgentModelRef, type CommerceAgentSetting } from "@/services/api/ecommerce-knowledge";
 import { getModelCatalog, listAdminLogicalModels, type AdminLogicalModel, type ModelCatalogResponse } from "@/services/api/logical-models";
 import type { FeatureAvailability } from "@/stores/use-user-store";
@@ -23,6 +24,19 @@ type EnvCheckRow = {
 
 const stageModelsAnchor = "eac-stage-models";
 const hasModel = (ref?: { logicalModelId?: string; channelModelId?: string }) => Boolean(ref?.logicalModelId || ref?.channelModelId);
+
+function readinessBadge(component: CommerceReadinessComponent | undefined, loading: boolean, failed: boolean): { label: string; tone: AdminStatusTone } {
+    if (failed) return { label: "探测失败", tone: "error" };
+    if (!component) return { label: loading ? "探测中…" : "待探测", tone: "neutral" };
+    return component.status === "configured" ? { label: "已配置", tone: "success" } : { label: "未配置", tone: "warning" };
+}
+
+function formatCheckedAt(value?: string): string {
+    if (!value) return "尚未探测";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleString("zh-CN", { hour12: false });
+}
 
 function countCatalogImageModels(catalog: ModelCatalogResponse | null): { total: number; fixedEditReady: number } {
     if (!catalog || catalog.source !== "system" || !Array.isArray(catalog.channels)) return { total: 0, fixedEditReady: 0 };
@@ -129,14 +143,30 @@ export default function EcommerceAgentConfigPage() {
     const [agentSetting, setAgentSetting] = useState<CommerceAgentSetting | null>(null);
     const [logicalModels, setLogicalModels] = useState<AdminLogicalModel[] | null>(null);
     const [catalog, setCatalog] = useState<ModelCatalogResponse | null>(null);
+    const [readiness, setReadiness] = useState<CommerceAgentReadiness | null>(null);
+    const [readinessError, setReadinessError] = useState("");
+    const [probing, setProbing] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [diagError, setDiagError] = useState("");
     const [loading, setLoading] = useState(false);
 
+    const probeReadiness = useCallback(async () => {
+        setProbing(true);
+        try {
+            const result = await getEcommerceAgentReadiness();
+            setReadiness(result);
+            setReadinessError("");
+        } catch (cause) {
+            setReadinessError(cause instanceof Error ? cause.message : "探测依赖就绪状态失败");
+        } finally {
+            setProbing(false);
+        }
+    }, []);
+
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const [availability, setting, modelsResult, catalogResult] = await Promise.all([
+            const [availability, setting, modelsResult, catalogResult, readinessResult] = await Promise.all([
                 getAdminFeatureAvailability(),
                 getCommerceAgentSetting(),
                 listAdminLogicalModels().then(
@@ -147,11 +177,22 @@ export default function EcommerceAgentConfigPage() {
                     (value) => ({ ok: true as const, value }),
                     (cause: unknown) => ({ ok: false as const, error: cause instanceof Error ? cause.message : "读取模型目录失败" }),
                 ),
+                getEcommerceAgentReadiness().then(
+                    (value) => ({ ok: true as const, value }),
+                    (cause: unknown) => ({ ok: false as const, error: cause instanceof Error ? cause.message : "探测依赖就绪状态失败" }),
+                ),
             ]);
             setFeatures(availability.features);
             setAgentSetting(setting);
             setLogicalModels(modelsResult.ok ? modelsResult.value.models : null);
             setCatalog(catalogResult.ok ? catalogResult.value : null);
+            if (readinessResult.ok) {
+                setReadiness(readinessResult.value);
+                setReadinessError("");
+            } else {
+                setReadiness(null);
+                setReadinessError(readinessResult.error);
+            }
             const diagErrors = [modelsResult.ok ? "" : modelsResult.error, catalogResult.ok ? "" : catalogResult.error].filter(Boolean);
             setDiagError(diagErrors.join("；"));
             setLoadError("");
@@ -213,38 +254,71 @@ export default function EcommerceAgentConfigPage() {
         [logicalModels],
     );
 
+    const probeBusy = loading || probing;
+    const searchFailed = Boolean(readinessError);
+    const volcConfigured = readiness?.volcSearch?.status === "configured";
+    const braveConfigured = readiness?.braveSearch?.status === "configured";
+    const searchReadyCount = (volcConfigured ? 1 : 0) + (braveConfigured ? 1 : 0);
+
     const searchEnvRows: EnvCheckRow[] = [
         {
             key: "volc-web-search",
             title: "火山引擎联网搜索",
             envName: "VOLC_WEB_SEARCH_API_KEY",
-            description: "服务端环境变量（.env / docker-compose.deploy.yml）。当前后端未提供密钥探测接口，不会向浏览器下发密钥值；请在宿主机部署配置中核查。",
-            badge: { label: "仅服务端配置", tone: "info" },
+            description: searchFailed
+                ? `实时探测失败：${readinessError}。密钥仅保存在服务端环境配置中。`
+                : volcConfigured
+                  ? "服务端已检测到有效环境变量配置，详情页 AI 调研将优先启用火山引擎联网搜索。"
+                  : "服务端尚未配置该环境变量；若 Brave 也未配置，详情页调研将自动降级至内置行业知识库。",
+            badge: readinessBadge(readiness?.volcSearch, probeBusy, searchFailed),
         },
         {
             key: "brave-web-search",
             title: "Brave 联网搜索",
             envName: "BRAVE_SEARCH_API_KEY",
-            description: "备用联网搜索源环境变量。同上，密钥仅保留在后端进程中，不在前端页面回显或存储。",
-            badge: { label: "仅服务端配置", tone: "info" },
+            description: searchFailed
+                ? `实时探测失败：${readinessError}。密钥仅保留在后端进程中，不在浏览器回显或存储。`
+                : braveConfigured
+                  ? "服务端已检测到有效环境变量配置，可作为备用联网搜索源使用。"
+                  : "服务端尚未配置该备用搜索环境变量；若火山搜索已配置则不受影响。",
+            badge: readinessBadge(readiness?.braveSearch, probeBusy, searchFailed),
         },
     ];
 
+    const visionComp = readiness?.visionModel;
+    const promotionComp = readiness?.promotionChannel;
+    const premiumComp = readiness?.premiumChannel;
+
     const channelEnvRows: EnvCheckRow[] = [
+        {
+            key: "vision-model-readiness",
+            title: "商品识别模型（服务端探测）",
+            envName: visionComp?.modelId || undefined,
+            description: searchFailed
+                ? `实时探测失败：${readinessError}`
+                : visionComp?.status === "configured"
+                  ? `已绑定识图模型${visionComp.modelId ? `（${visionComp.modelId}）` : ""}，可用于商品识别与卖点提取。`
+                  : "服务端未检测到可用的商品识别模型绑定，请在下方「阶段模型」中配置。",
+            badge: readinessBadge(visionComp, probeBusy, searchFailed),
+            action: { label: "阶段模型", run: openStageModels },
+        },
         {
             key: "channel-promotion",
             title: "推广 / 标准出图通道（promotion）",
-            envName: "ECOMMERCE_PROMOTION_CHANNEL_ID",
+            envName: promotionComp?.modelId ? `ECOMMERCE_PROMOTION_CHANNEL_ID · ${promotionComp.modelId}` : "ECOMMERCE_PROMOTION_CHANNEL_ID",
             description: `默认出图通道；要求 OpenAI Images 编辑协议、固定按次计费（fixed_request）且支持 ≥1 张参考图。当前目录可用符合条件的系统图模 ${imageCatalogStats.fixedEditReady} 个，逻辑模型 ${logicalImageFixedCount} 个。`,
-            badge: imageCatalogStats.fixedEditReady > 0 || logicalImageFixedCount > 0 ? { label: "有可选模型", tone: "success" } : { label: "待补渠道模型", tone: "warning" },
+            badge: readinessBadge(promotionComp, probeBusy, searchFailed),
             action: { label: "渠道管理", run: openChannels },
         },
         {
             key: "channel-premium",
             title: "精品 / 高阶出图通道（premium）",
-            envName: "ECOMMERCE_PREMIUM_CHANNEL_ID",
-            description: "高阶出图通道（独立计费档位与渠道 ID），协议与参考图要求同上。环境变量本身需在服务端核查。",
-            badge: { label: "仅服务端绑定", tone: "info" },
+            envName: premiumComp?.modelId ? `ECOMMERCE_PREMIUM_CHANNEL_ID · ${premiumComp.modelId}` : "ECOMMERCE_PREMIUM_CHANNEL_ID",
+            description:
+                premiumComp?.status === "configured"
+                    ? `服务端已配置高阶出图通道环境变量${premiumComp.modelId ? `（模型：${premiumComp.modelId}）` : ""}；协议与参考图要求同 promotion。`
+                    : "服务端尚未配置 ECOMMERCE_PREMIUM_CHANNEL_ID，高阶出图档位暂不可用。",
+            badge: readinessBadge(premiumComp, probeBusy, searchFailed),
             action: { label: "逻辑模型", run: openLogicalModels },
         },
     ];
@@ -322,9 +396,24 @@ export default function EcommerceAgentConfigPage() {
                     className="eac-section"
                     layout="stacked"
                     icon={<Globe className="size-4" aria-hidden="true" />}
-                    title="联网搜索环境变量（只读）"
-                    description="密钥仅保存在服务端环境配置中，后端未暴露探测接口时本页只展示核查清单，不回显敏感值。"
-                    status={<AdminStatusBadge label="只读状态" tone="info" />}
+                    title="联网搜索与依赖就绪探测"
+                    description="实时调用后端 /api/admin/ecommerce/agent-readiness 探测联网搜索与通道配置状态，仅返回 configured / missing，绝不回显密钥。"
+                    status={
+                        <AdminStatusBadge
+                            label={searchFailed ? "探测失败" : !readiness ? "探测中…" : searchReadyCount > 0 ? `${searchReadyCount}/2 搜索源就绪` : "未配置联网搜索"}
+                            tone={searchFailed ? "error" : !readiness ? "neutral" : searchReadyCount > 0 ? "success" : "warning"}
+                        />
+                    }
+                    footer={
+                        <>
+                            <span className="eac-save-state">{searchFailed ? `探测失败：${readinessError}` : `最后检查时间：${formatCheckedAt(readiness?.checkedAt)}`}</span>
+                            <div className="eac-save-actions">
+                                <Button size="small" icon={<RefreshCw className="size-3.5" />} loading={probeBusy} onClick={() => void probeReadiness()}>
+                                    重新探测
+                                </Button>
+                            </div>
+                        </>
+                    }
                 >
                     {renderEnvRows(searchEnvRows, <Globe className="size-4" aria-hidden="true" />)}
                 </SettingsSectionCard>
@@ -335,11 +424,16 @@ export default function EcommerceAgentConfigPage() {
                     icon={<ShieldCheck className="size-4" aria-hidden="true" />}
                     title="出图通道与逻辑模型绑定校验"
                     description="核查 promotion / premium 通道计费与协议要求，以及当前阶段模型在逻辑模型/渠道目录中的绑定状态。"
-                    status={<AdminStatusBadge label={diagError ? "部分校验失败" : agentSetting ? "已实时核验" : "读取中"} tone={diagError ? "warning" : agentSetting ? "success" : "neutral"} />}
+                    status={<AdminStatusBadge label={diagError || searchFailed ? "部分校验失败" : readiness && agentSetting ? "已实时核验" : "读取中"} tone={diagError || searchFailed ? "warning" : readiness && agentSetting ? "success" : "neutral"} />}
                     footer={
                         <>
-                            <span className="eac-save-state">{diagError ? `目录校验提示：${diagError}` : "数据来自 /admin/logical-models 与 /model-catalog"}</span>
+                            <span className="eac-save-state">
+                                {diagError ? `目录校验提示：${diagError}` : readiness ? `通道探测时间：${formatCheckedAt(readiness.checkedAt)}` : "数据来自 /admin/ecommerce/agent-readiness、/admin/logical-models 与 /model-catalog"}
+                            </span>
                             <div className="eac-save-actions">
+                                <Button size="small" icon={<RefreshCw className="size-3.5" />} loading={probeBusy} onClick={() => void probeReadiness()}>
+                                    重新探测
+                                </Button>
                                 <Button size="small" icon={<ImageIcon className="size-3.5" />} onClick={openChannels}>
                                     管理渠道
                                 </Button>
