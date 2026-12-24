@@ -106,7 +106,7 @@ html.dark .shop-script-page {
     gap: var(--space-3-half);
     overflow-y: auto;
     padding-right: 4px;
-    padding-bottom: var(--space-5);
+    padding-bottom: 0;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
 }
@@ -335,7 +335,9 @@ html.dark .shop-script-page {
     bottom: 0;
     z-index: 10;
     flex-shrink: 0;
+    margin-top: auto;
     margin-bottom: 0;
+    border-radius: var(--r-2xl) var(--r-2xl) 0 0;
     border-top: 1px solid var(--ss-border);
     background: var(--workspace-surface-strong, var(--ss-surface));
     box-shadow: 0 -10px 24px -14px rgb(0 0 0 / 20%);

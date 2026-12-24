@@ -1534,10 +1534,10 @@
     display: -webkit-box;
     overflow: hidden;
     color: var(--wb-ink-3);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     line-height: 1.45;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
 }
 .wb-empty-scene > svg {
     width: 14px;

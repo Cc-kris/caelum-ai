@@ -475,7 +475,7 @@ export function TasksSection() {
                     ) : null}
                     <AdminDataTable<TaskTableRow>
                         toolbar={
-                            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                                 <AdminSelect<string>
                                     ariaLabel="按状态筛选视频任务"
                                     value={taskStatus}
@@ -486,12 +486,13 @@ export function TasksSection() {
                                         setPage(1);
                                     }}
                                 />
-                                <Input allowClear placeholder="按用户 ID 筛选" className="w-[180px] shrink-0" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} />
+                                <Input allowClear placeholder="按用户 ID 筛选" style={{ width: 176 }} className="shrink-0" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} />
                                 <Input
                                     allowClear
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
                                     placeholder="搜索任务、项目或模型"
-                                    className="w-[260px] shrink-0"
+                                    style={{ width: 248 }}
+                                    className="shrink-0"
                                     value={keywordInput}
                                     onChange={(e) => setKeywordInput(e.target.value)}
                                 />
@@ -560,7 +561,8 @@ export function TasksSection() {
                                     allowClear
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
                                     placeholder="搜索模型、场景或用户名"
-                                    className="w-[260px] shrink-0"
+                                    style={{ width: 256 }}
+                                    className="shrink-0"
                                     value={billingSearchInput}
                                     onChange={(e) => setBillingSearchInput(e.target.value)}
                                 />

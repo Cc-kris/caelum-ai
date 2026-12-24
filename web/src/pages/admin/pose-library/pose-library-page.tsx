@@ -351,25 +351,23 @@ export default function PoseLibraryAdminPage() {
 
                 <AdminDataTable<AdminPoseLibraryItem>
                     toolbar={
-                        <AdminSearchInput
-                            allowClear
-                            className="w-[260px] shrink-0"
-                            prefix={<Search className="size-4 text-foreground/40" />}
-                            value={keyword}
-                            placeholder="搜索名称、分类或编号"
-                            aria-label={`搜索${itemNoun}`}
-                            onValueChange={(value) => {
-                                setKeyword(value);
-                                setPage(1);
-                            }}
-                        />
-                    }
-                    toolbarActive={filtered}
-                    toolbarFilters={
-                        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
+                            <AdminSearchInput
+                                allowClear
+                                style={{ width: 248 }}
+                                className="shrink-0"
+                                prefix={<Search className="size-4 text-foreground/40" />}
+                                value={keyword}
+                                placeholder="搜索名称、分类或编号"
+                                aria-label={`搜索${itemNoun}`}
+                                onValueChange={(value) => {
+                                    setKeyword(value);
+                                    setPage(1);
+                                }}
+                            />
                             <Select
                                 ariaLabel="来源"
-                                className="w-[160px] shrink-0"
+                                className="w-[144px] shrink-0"
                                 value={source}
                                 options={[{ value: "", label: "全部来源" }, ...sources.map((item) => ({ value: item.key, label: item.name }))]}
                                 onChange={(value: string) => {
@@ -379,7 +377,7 @@ export default function PoseLibraryAdminPage() {
                             />
                             <Select
                                 ariaLabel="体系"
-                                className="w-[160px] shrink-0"
+                                className="w-[144px] shrink-0"
                                 value={system}
                                 options={[{ value: "", label: "全部体系" }, ...Array.from(new Set(systems.map((item) => item.system))).map((name) => ({ value: name, label: name }))]}
                                 onChange={(value: string) => {
@@ -389,7 +387,7 @@ export default function PoseLibraryAdminPage() {
                             />
                             <Select
                                 ariaLabel="同步状态"
-                                className="w-[128px] shrink-0"
+                                className="w-[124px] shrink-0"
                                 value={status}
                                 options={[
                                     { value: "", label: "全部状态" },
@@ -404,6 +402,7 @@ export default function PoseLibraryAdminPage() {
                             />
                         </div>
                     }
+                    toolbarActive={filtered}
                     trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">共 {(data?.total || 0).toLocaleString()} 条</span>}
                     onReset={() => {
                         setKeyword("");
