@@ -51,7 +51,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-3-half);
     border-bottom: 1px solid var(--commerce-nav-border);
 }
 
@@ -64,9 +64,9 @@
     min-width: 0;
     overflow: hidden;
     color: var(--commerce-nav-ink);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -98,9 +98,9 @@
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-1-half);
     overflow-y: auto;
-    padding: var(--space-2-half) var(--space-2);
+    padding: var(--space-3) var(--space-2-half);
 }
 
 .commerce-sidebar-nav.is-collapsed .commerce-sidebar-scroll {
@@ -116,13 +116,11 @@
 }
 
 .commerce-sidebar-group + .commerce-sidebar-group {
-    padding-top: var(--space-2);
-    border-top: 1px solid color-mix(in srgb, var(--commerce-nav-border) 68%, transparent);
+    margin-top: var(--space-1);
 }
 
 .commerce-sidebar-nav.is-collapsed .commerce-sidebar-group + .commerce-sidebar-group {
-    padding-top: var(--space-1);
-    border-top: 0;
+    margin-top: var(--space-1);
 }
 
 .commerce-sidebar-group-toggle {
@@ -132,7 +130,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-1-half) var(--space-2);
+    padding: var(--space-1-half) var(--space-2-half);
     border: 0;
     border-radius: var(--r-md);
     background: transparent;
@@ -218,10 +216,10 @@
     min-height: 34px;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-1-half) var(--space-2) var(--space-1-half) var(--space-6);
+    padding: var(--space-1-half) var(--space-2-half) var(--space-1-half) 34px;
     border-radius: var(--r-md);
     color: var(--commerce-nav-ink-muted);
-    font-size: var(--fs-body);
+    font-size: var(--fs-ui);
     font-weight: 400;
     line-height: 1.35;
     text-decoration: none;

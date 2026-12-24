@@ -61,7 +61,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-label);
+    font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--user-ink);
 }

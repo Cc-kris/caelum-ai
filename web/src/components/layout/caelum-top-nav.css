@@ -2,10 +2,40 @@
     position: relative;
     z-index: var(--z-header, 40);
     height: 56px;
+    padding-inline: 16px;
+    gap: 12px;
     border-bottom: 1px solid var(--border-semantic);
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: blur(var(--glass-blur, 10px)) saturate(var(--glass-saturate, 112%));
     -webkit-backdrop-filter: blur(var(--glass-blur, 10px)) saturate(var(--glass-saturate, 112%));
+}
+
+@media (min-width: 1024px) {
+    .caelum-top-nav {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+    }
+
+    .caelum-top-nav-left {
+        justify-self: start;
+    }
+
+    .caelum-top-nav-links {
+        justify-self: center;
+    }
+
+    .caelum-top-nav-right {
+        justify-self: end;
+    }
+}
+
+.caelum-top-nav-divider {
+    width: 1px;
+    height: 16px;
+    flex-shrink: 0;
+    margin-inline: 2px;
+    background: var(--border-semantic);
 }
 
 .caelum-top-nav-left,
@@ -111,12 +141,12 @@
     align-items: center;
     gap: 4px;
     height: 34px;
-    padding-inline: 12px;
+    padding-inline: 14px;
     border: 0;
     border-radius: var(--r-md);
     background: transparent;
-    color: color-mix(in srgb, var(--foreground) 68%, transparent);
-    font-size: var(--fs-label, 13px);
+    color: color-mix(in srgb, var(--foreground) 66%, transparent);
+    font-size: var(--fs-body, 14px);
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
@@ -149,7 +179,7 @@
     border-radius: var(--r-md);
     background: var(--surface-card);
     color: var(--foreground);
-    font-size: var(--fs-label, 13px);
+    font-size: var(--fs-ui, 13px);
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
@@ -192,12 +222,12 @@
     align-items: center;
     gap: 6px;
     height: 32px;
-    padding-inline: 10px;
+    padding-inline: 11px;
     border: 1px solid var(--border-semantic);
     border-radius: var(--r-full, 9999px);
     background: var(--surface-card);
     color: color-mix(in srgb, var(--foreground) 78%, transparent);
-    font-size: var(--fs-label, 13px);
+    font-size: var(--fs-ui, 13px);
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -220,9 +250,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 30px;
-    padding-inline: 10px;
-    border: 0;
+    height: 32px;
+    padding-inline: 12px;
+    border: 1px solid var(--border-semantic);
     border-radius: var(--r-full, 9999px);
     background: var(--surface-active);
     color: var(--foreground);
@@ -284,7 +314,7 @@
     gap: 8px;
     padding: 4px 6px;
     border-radius: var(--r-md);
-    font-size: var(--fs-label, 13px);
+    font-size: var(--fs-ui, 13px);
     color: var(--foreground);
 }
 
@@ -347,7 +377,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-label, 13px);
+    font-size: var(--fs-ui, 13px);
     font-weight: 500;
     color: var(--foreground);
 }
@@ -405,7 +435,7 @@
 }
 
 .caelum-top-nav-jobs-error-state strong {
-    font-size: var(--fs-label, 13px);
+    font-size: var(--fs-ui, 13px);
     font-weight: 600;
 }
 

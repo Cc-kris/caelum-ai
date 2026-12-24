@@ -70,8 +70,11 @@
     --space-0: 0px;
     --space-half: 2px; /* 仅用于 1-2px 的视觉微调，不作为常规间距 */
     --space-1: 4px;
+    --space-1-half: 6px;
     --space-2: 8px;
+    --space-2-half: 10px;
     --space-3: 12px;
+    --space-3-half: 14px;
     --space-4: 16px;
     --space-5: 20px;
     --space-6: 24px;

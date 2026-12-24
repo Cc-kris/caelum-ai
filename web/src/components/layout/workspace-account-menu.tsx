@@ -83,7 +83,7 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false, onOpenCommandPa
 
                         <div className="workspace-topbar-account-section flex flex-col gap-1 border-t border-[var(--user-border)] pt-2">
                             {!teamId ? (
-                                <button type="button" className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-label)] text-foreground/58 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5" onClick={handleOpenCommandPalette}>
+                                <button type="button" className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-ui)] text-foreground/72 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5" onClick={handleOpenCommandPalette}>
                                     <Search aria-hidden />
                                     <span className="flex-1 text-left">{t("shell.palette.trigger", { defaultValue: "命令面板" })}</span>
                                     <Kbd className="text-[var(--fs-micro)]">⌘K</Kbd>
@@ -91,14 +91,14 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false, onOpenCommandPa
                             ) : null}
 
                             {feedbackEnabled ? (
-                                <div className="flex h-8 w-full items-center justify-between gap-2 rounded px-2 text-[var(--fs-label)] text-foreground/58">
+                                <div className="flex h-8 w-full items-center justify-between gap-2 rounded px-2 text-[var(--fs-ui)] text-foreground/72">
                                     <span>{t("account.feedback.buttonTitle", { defaultValue: "意见反馈" })}</span>
                                     <TopbarFeedbackButton />
                                 </div>
                             ) : null}
 
                             <AppChangelogButton
-                                className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-label)] text-foreground/58 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5"
+                                className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-ui)] text-foreground/72 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5"
                                 showLabel
                                 showVersion
                                 versionClassName="ml-auto text-[var(--fs-micro)] tabular-nums text-foreground/32"
@@ -115,8 +115,12 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false, onOpenCommandPa
             </Popover>
         </>
     ) : (
-        <AuthLoginLink className="inline-flex items-center gap-2 px-2 text-xs text-foreground/55" aria-label={t("shell.login")} title={t("shell.login")}>
-            <CircleUserRound className="size-5" />
+        <AuthLoginLink
+            className="inline-flex h-[34px] items-center gap-1.5 rounded-[var(--r-md)] border border-[var(--border-semantic)] bg-[var(--surface-card)] px-2.5 text-[var(--fs-ui)] font-medium text-foreground/80 transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground"
+            aria-label={t("shell.login")}
+            title={t("shell.login")}
+        >
+            <CircleUserRound className="size-4" />
             <span className="hidden sm:inline">{t("shell.guestShort")}</span>
         </AuthLoginLink>
     );

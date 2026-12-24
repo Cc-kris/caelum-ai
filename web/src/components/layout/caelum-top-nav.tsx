@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Dropdown, Popover, type MenuProps } from "antd";
-import { Activity, AlertCircle, ArrowRight, ChevronDown, Coins, Ellipsis, FolderOpen, History as HistoryIcon, PanelLeftClose, PanelLeftOpen, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Sparkles, Wrench } from "lucide-react";
+import { Activity, AlertCircle, ArrowRight, ChevronDown, Coins, Ellipsis, FolderOpen, History as HistoryIcon, PanelLeftClose, PanelLeftOpen, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -561,9 +561,8 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
 
                 <Dropdown trigger={["hover", "click"]} placement="bottom" menu={{ items: resourceDropdownItems }}>
                     <button type="button" data-nav-id="resources" aria-haspopup="menu" className={cn("caelum-top-nav-link", isResourcesActive && "is-active")}>
-                        <Wrench className="size-3.5 shrink-0 opacity-75" aria-hidden />
                         <span>{navLabels.resources}</span>
-                        <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
+                        <ChevronDown className="size-3.5 shrink-0 opacity-65" aria-hidden />
                     </button>
                 </Dropdown>
             </nav>
@@ -572,16 +571,19 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
                 <WorkspaceTopBarExtensionSlot />
 
                 {creditsEnabled ? (
-                    <div className="caelum-top-nav-wallet">
-                        <button type="button" className="caelum-top-nav-credit-pill" aria-label={t("shell.openWallet", { balance })} onClick={() => openWorkspaceWallet()}>
-                            <BalanceMark className="size-3.5 shrink-0" aria-hidden />
-                            <span className="hidden sm:inline">{t("shell.credits")}</span>
-                            <strong>{balance}</strong>
-                        </button>
-                        <button type="button" className="caelum-top-nav-topup-btn hidden xl:inline-flex" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
-                            {t("account.wallet.tabTopup")}
-                        </button>
-                    </div>
+                    <>
+                        <div className="caelum-top-nav-wallet">
+                            <button type="button" className="caelum-top-nav-credit-pill" aria-label={t("shell.openWallet", { balance })} onClick={() => openWorkspaceWallet()}>
+                                <BalanceMark className="size-3.5 shrink-0" aria-hidden />
+                                <span className="hidden sm:inline">{t("shell.credits")}</span>
+                                <strong>{balance}</strong>
+                            </button>
+                            <button type="button" className="caelum-top-nav-topup-btn hidden xl:inline-flex" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
+                                {t("account.wallet.tabTopup")}
+                            </button>
+                        </div>
+                        <span className="caelum-top-nav-divider hidden lg:block" aria-hidden="true" />
+                    </>
                 ) : null}
 
                 {user ? (
