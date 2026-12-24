@@ -24,6 +24,7 @@ export interface CommerceNavChild {
     defaultLabel: string;
     path: string;
     feature: keyof CommerceFeatureFlags | "anyCommerce";
+    requiredFeatures?: readonly (keyof CommerceFeatureFlags)[];
     icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
@@ -85,7 +86,7 @@ export const COMMERCE_NAV_GROUPS: readonly CommerceNavGroup[] = [
         defaultLabel: "视频生成",
         icon: Video,
         children: [
-            { id: "shop-product-video", labelKey: "nav.commerce.productVideo", defaultLabel: "商品视频", path: "/toolbox/video", feature: "videoWorkbenchEnabled", icon: Video },
+            { id: "shop-product-video", labelKey: "nav.commerce.productVideo", defaultLabel: "商品视频", path: "/toolbox/video", feature: "ecommerceVideoEnabled", requiredFeatures: ["ecommerceVideoEnabled", "videoWorkbenchEnabled"], icon: Video },
             { id: "shop-video", labelKey: "nav.commerce.video", defaultLabel: "视频 1:1 复刻", path: "/shop/video", feature: "videoReplicationEnabled", icon: Clapperboard },
             { id: "shop-script", labelKey: "nav.commerce.script", defaultLabel: "电商带货剧本", path: "/shop/script", feature: "ecommerceVideoEnabled", icon: FileText },
             { id: "shop-hot", labelKey: "nav.commerce.hot", defaultLabel: "抖音爆款中心", path: "/shop/hot", feature: "douyinHotEnabled", icon: Flame },
@@ -147,6 +148,9 @@ function fallbackExpandedGroups(activeGroup?: CommerceNavGroupKey | null): Comme
 }
 
 export function isCommerceNavChildEnabled(child: CommerceNavChild, features: CommerceFeatureFlags): boolean {
+    if (child.requiredFeatures?.length) {
+        return child.requiredFeatures.every((flag) => Boolean(features[flag]));
+    }
     if (child.feature === "anyCommerce") {
         return hasAnyCommerceFeature(features);
     }

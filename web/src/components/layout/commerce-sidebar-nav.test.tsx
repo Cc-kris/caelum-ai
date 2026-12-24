@@ -182,6 +182,18 @@ describe("CommerceSidebarNav", () => {
         );
     });
 
+    it("only shows product video (/toolbox/video) when both ecommerceVideoEnabled and videoWorkbenchEnabled are enabled", () => {
+        const hasProductVideo = (features: CommerceFeatureFlags) =>
+            filterCommerceNavGroups(features)
+                .flatMap((group) => group.children)
+                .some((child) => child.id === "shop-product-video");
+
+        assert.equal(hasProductVideo({ ...ALL_COMMERCE_FEATURES, ecommerceVideoEnabled: true, videoWorkbenchEnabled: true }), true);
+        assert.equal(hasProductVideo({ ...ALL_COMMERCE_FEATURES, ecommerceVideoEnabled: true, videoWorkbenchEnabled: false }), false);
+        assert.equal(hasProductVideo({ ...ALL_COMMERCE_FEATURES, ecommerceVideoEnabled: false, videoWorkbenchEnabled: true }), false);
+        assert.equal(hasProductVideo({ ...ALL_COMMERCE_FEATURES, ecommerceVideoEnabled: false, videoWorkbenchEnabled: false }), false);
+    });
+
     it("does not write localStorage collapsed preference when toggled on narrow desktop (1024-1279px)", async () => {
         setViewportWidth(1120);
         await renderSidebar({ path: "/shop" });
