@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ArrowUpRight, Clapperboard, Globe, Image as ImageIcon, Layers3, ListChecks, RefreshCw, ShieldCheck, ShoppingBag } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronDown, Clapperboard, Globe, Image as ImageIcon, Layers3, ListChecks, RefreshCw, ShieldCheck, ShoppingBag, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { getAdminFeatureAvailability } from "@/services/api/auth";
@@ -145,23 +145,11 @@ export default function EcommerceAgentConfigPage() {
     const [catalog, setCatalog] = useState<ModelCatalogResponse | null>(null);
     const [readiness, setReadiness] = useState<CommerceAgentReadiness | null>(null);
     const [readinessError, setReadinessError] = useState("");
-    const [probing, setProbing] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [diagError, setDiagError] = useState("");
     const [loading, setLoading] = useState(false);
-
-    const probeReadiness = useCallback(async () => {
-        setProbing(true);
-        try {
-            const result = await getEcommerceAgentReadiness();
-            setReadiness(result);
-            setReadinessError("");
-        } catch (cause) {
-            setReadinessError(cause instanceof Error ? cause.message : "探测依赖就绪状态失败");
-        } finally {
-            setProbing(false);
-        }
-    }, []);
+    const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+    const [refreshSignal, setRefreshSignal] = useState(0);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -204,6 +192,11 @@ export default function EcommerceAgentConfigPage() {
     }, []);
 
     useEffect(() => {
+        void load();
+    }, [load]);
+
+    const handleRefreshAll = useCallback(() => {
+        setRefreshSignal((prev) => prev + 1);
         void load();
     }, [load]);
 
@@ -254,11 +247,23 @@ export default function EcommerceAgentConfigPage() {
         [logicalModels],
     );
 
-    const probeBusy = loading || probing;
+    const probeBusy = loading;
     const searchFailed = Boolean(readinessError);
     const volcConfigured = readiness?.volcSearch?.status === "configured";
     const braveConfigured = readiness?.braveSearch?.status === "configured";
     const searchReadyCount = (volcConfigured ? 1 : 0) + (braveConfigured ? 1 : 0);
+    const coreReadyCount = (features?.ecommerceEnabled ? 1 : 0) + (visionReady && planningReady ? 1 : 0) + (searchReadyCount > 0 ? 1 : 0);
+    const summaryHint = loadError
+        ? "读取上线状态失败"
+        : !features
+          ? "正在探测环境与依赖状态…"
+          : missing > 0
+            ? `必需项还差 ${missing} 项`
+            : searchFailed
+              ? "联网搜索探测异常"
+              : searchReadyCount === 0
+                ? "未配置联网搜索（将降级至内置知识库）"
+                : "核心配置与依赖已就绪";
 
     const searchEnvRows: EnvCheckRow[] = [
         {
@@ -351,108 +356,119 @@ export default function EcommerceAgentConfigPage() {
     );
 
     return (
-        <AdminPageFrame title="电商 Agent 配置" description="按清单补齐开放状态和阶段模型，并核查联网搜索环境变量与出图通道绑定要求。" scroll>
-            <div className="admin-settings-stack eac-page">
-                <SettingsSectionCard
-                    className="eac-section"
-                    layout="stacked"
-                    icon={<ListChecks className="size-4" aria-hidden="true" />}
-                    title="上线检查"
-                    description="必需项全部就绪后，用户才能完整走完「上传商品 → 选方向 → 确认方案 → 出图 → 导出」。原生工具箱已与电商完全解耦。"
-                    status={features ? <AdminStatusBadge label={missing ? `还差 ${missing} 项` : "可以使用"} tone={missing ? "warning" : "success"} /> : undefined}
-                    footer={
-                        <>
-                            <span className="eac-save-state">{loadError ? `读取失败：${loadError}` : features ? "以服务端当前配置为准" : "正在读取…"}</span>
-                            <div className="eac-save-actions">
-                                <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void load()}>
-                                    刷新
-                                </Button>
-                            </div>
-                        </>
-                    }
-                >
-                    <ul className="eac-availability">
-                        {rows.map((row) => (
-                            <li key={row.key}>
-                                <span className="eac-availability-icon">{row.icon}</span>
-                                <div>
-                                    <strong>{row.title}</strong>
-                                    <span>{row.description}</span>
-                                </div>
-                                <div className="eac-readiness-actions">
-                                    <AdminStatusBadge label={row.ready ? "已就绪" : row.required ? "未完成" : "未开启"} tone={row.ready ? "success" : row.required ? "warning" : "neutral"} />
-                                    {row.ready ? null : (
-                                        <Button size="small" icon={<ArrowUpRight className="size-3.5" />} iconPlacement="end" onClick={row.action.run}>
-                                            {row.action.label}
-                                        </Button>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                </SettingsSectionCard>
-
-                <SettingsSectionCard
-                    className="eac-section"
-                    layout="stacked"
-                    icon={<Globe className="size-4" aria-hidden="true" />}
-                    title="联网搜索与依赖就绪探测"
-                    description="实时调用后端 /api/admin/ecommerce/agent-readiness 探测联网搜索与通道配置状态，仅返回 configured / missing，绝不回显密钥。"
-                    status={
-                        <AdminStatusBadge
-                            label={searchFailed ? "探测失败" : !readiness ? "探测中…" : searchReadyCount > 0 ? `${searchReadyCount}/2 搜索源就绪` : "未配置联网搜索"}
-                            tone={searchFailed ? "error" : !readiness ? "neutral" : searchReadyCount > 0 ? "success" : "warning"}
-                        />
-                    }
-                    footer={
-                        <>
-                            <span className="eac-save-state">{searchFailed ? `探测失败：${readinessError}` : `最后检查时间：${formatCheckedAt(readiness?.checkedAt)}`}</span>
-                            <div className="eac-save-actions">
-                                <Button size="small" icon={<RefreshCw className="size-3.5" />} loading={probeBusy} onClick={() => void probeReadiness()}>
-                                    重新探测
-                                </Button>
-                            </div>
-                        </>
-                    }
-                >
-                    {renderEnvRows(searchEnvRows, <Globe className="size-4" aria-hidden="true" />)}
-                </SettingsSectionCard>
-
-                <SettingsSectionCard
-                    className="eac-section"
-                    layout="stacked"
-                    icon={<ShieldCheck className="size-4" aria-hidden="true" />}
-                    title="出图通道与逻辑模型绑定校验"
-                    description="核查 promotion / premium 通道计费与协议要求，以及当前阶段模型在逻辑模型/渠道目录中的绑定状态。"
-                    status={<AdminStatusBadge label={diagError || searchFailed ? "部分校验失败" : readiness && agentSetting ? "已实时核验" : "读取中"} tone={diagError || searchFailed ? "warning" : readiness && agentSetting ? "success" : "neutral"} />}
-                    footer={
-                        <>
-                            <span className="eac-save-state">
-                                {diagError ? `目录校验提示：${diagError}` : readiness ? `通道探测时间：${formatCheckedAt(readiness.checkedAt)}` : "数据来自 /admin/ecommerce/agent-readiness、/admin/logical-models 与 /model-catalog"}
-                            </span>
-                            <div className="eac-save-actions">
-                                <Button size="small" icon={<RefreshCw className="size-3.5" />} loading={probeBusy} onClick={() => void probeReadiness()}>
-                                    重新探测
-                                </Button>
-                                <Button size="small" icon={<ImageIcon className="size-3.5" />} onClick={openChannels}>
-                                    管理渠道
-                                </Button>
-                                <Button size="small" icon={<Layers3 className="size-3.5" />} onClick={openLogicalModels}>
-                                    管理逻辑模型
-                                </Button>
-                            </div>
-                        </>
-                    }
-                >
-                    {renderEnvRows(channelEnvRows, <ImageIcon className="size-4" aria-hidden="true" />)}
-                    {bindingRows.length ? <div className="eac-divider-band">{renderEnvRows(bindingRows, <ShieldCheck className="size-4" aria-hidden="true" />)}</div> : null}
-                </SettingsSectionCard>
+        <AdminPageFrame
+            title="电商 Agent 配置"
+            description="配置商品识别与整套策划阶段的默认模型，并按需展开查看环境与依赖诊断。"
+            scroll
+            actions={
+                <Button icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={loading} onClick={handleRefreshAll}>
+                    刷新
+                </Button>
+            }
+        >
+            <div className="admin-settings-stack eac-page max-w-4xl">
+                <section className="eac-readiness-bar" aria-label="环境就绪状态">
+                    <div className="eac-readiness-bar-main">
+                        {coreReadyCount === 3 && !loadError && !searchFailed ? (
+                            <CheckCircle2 className="size-4 shrink-0 text-[var(--admin-status-success)]" aria-hidden="true" />
+                        ) : (
+                            <TriangleAlert className="size-4 shrink-0 text-[var(--admin-status-warning)]" aria-hidden="true" />
+                        )}
+                        <strong className="eac-readiness-bar-title tabular-nums">就绪度 {features ? `${coreReadyCount}/3` : "—/3"}</strong>
+                        <span className="eac-readiness-bar-sep" aria-hidden="true">
+                            ·
+                        </span>
+                        <span className="eac-readiness-bar-summary">{summaryHint}</span>
+                    </div>
+                    <Button size="small" type="text" aria-expanded={diagnosticsOpen} aria-controls="eac-diagnostics-panel" onClick={() => setDiagnosticsOpen((open) => !open)}>
+                        <span>{diagnosticsOpen ? "收起依赖诊断" : "展开查看依赖诊断"}</span>
+                        <ChevronDown className={`ml-1 size-3.5 transition-transform ${diagnosticsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                    </Button>
+                </section>
 
                 <div id={stageModelsAnchor}>
-                    <SettingsSectionCard className="eac-section" layout="stacked" icon={<Layers3 className="size-4" aria-hidden="true" />} title="阶段模型" description="电商页按下面的顺序调用模型，所有用户共用，前台不展示也不能更改。">
-                        <EcommerceStageModels embedded onSaved={() => void load()} />
+                    <SettingsSectionCard className="eac-section" layout="stacked" icon={<Layers3 className="size-4" aria-hidden="true" />} title="阶段模型绑定" description="电商页按以下顺序调用模型，所有用户共用，前台不展示也不能更改。">
+                        <EcommerceStageModels embedded refreshSignal={refreshSignal} onSaved={() => void load()} />
                     </SettingsSectionCard>
                 </div>
+
+                {diagnosticsOpen ? (
+                    <div id="eac-diagnostics-panel" className="admin-settings-stack">
+                        <SettingsSectionCard
+                            className="eac-section"
+                            layout="stacked"
+                            icon={<ListChecks className="size-4" aria-hidden="true" />}
+                            title="上线检查"
+                            description="必需项全部就绪后，用户才能完整走完「上传商品 → 选方向 → 确认方案 → 出图 → 导出」。"
+                            status={features ? <AdminStatusBadge label={missing ? `还差 ${missing} 项` : "可以使用"} tone={missing ? "warning" : "success"} /> : undefined}
+                            footer={<span className="eac-save-state">{loadError ? `读取失败：${loadError}` : features ? "以服务端当前配置为准" : "正在读取…"}</span>}
+                        >
+                            <ul className="eac-availability">
+                                {rows.map((row) => (
+                                    <li key={row.key}>
+                                        <span className="eac-availability-icon">{row.icon}</span>
+                                        <div>
+                                            <strong>{row.title}</strong>
+                                            <span>{row.description}</span>
+                                        </div>
+                                        <div className="eac-readiness-actions">
+                                            <AdminStatusBadge label={row.ready ? "已就绪" : row.required ? "未完成" : "未开启"} tone={row.ready ? "success" : row.required ? "warning" : "neutral"} />
+                                            {row.ready ? null : (
+                                                <Button size="small" icon={<ArrowUpRight className="size-3.5" />} iconPlacement="end" onClick={row.action.run}>
+                                                    {row.action.label}
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </SettingsSectionCard>
+
+                        <SettingsSectionCard
+                            className="eac-section"
+                            layout="stacked"
+                            icon={<Globe className="size-4" aria-hidden="true" />}
+                            title="联网搜索与依赖探测"
+                            description="实时探测服务端环境变量配置状态，仅返回就绪结果，绝不回显密钥。"
+                            status={
+                                <AdminStatusBadge
+                                    label={searchFailed ? "探测失败" : !readiness ? "探测中…" : searchReadyCount > 0 ? `${searchReadyCount}/2 搜索源就绪` : "未配置联网搜索"}
+                                    tone={searchFailed ? "error" : !readiness ? "neutral" : searchReadyCount > 0 ? "success" : "warning"}
+                                />
+                            }
+                            footer={<span className="eac-save-state">{searchFailed ? `探测失败：${readinessError}` : `最后检查时间：${formatCheckedAt(readiness?.checkedAt)}`}</span>}
+                        >
+                            {renderEnvRows(searchEnvRows, <Globe className="size-4" aria-hidden="true" />)}
+                        </SettingsSectionCard>
+
+                        <SettingsSectionCard
+                            className="eac-section"
+                            layout="stacked"
+                            icon={<ShieldCheck className="size-4" aria-hidden="true" />}
+                            title="出图通道与模型绑定校验"
+                            description="核查标准与高阶出图通道的计费协议要求，以及当前阶段模型在目录中的绑定状态。"
+                            status={
+                                <AdminStatusBadge label={diagError || searchFailed ? "部分校验失败" : readiness && agentSetting ? "已实时核验" : "读取中"} tone={diagError || searchFailed ? "warning" : readiness && agentSetting ? "success" : "neutral"} />
+                            }
+                            footer={
+                                <>
+                                    <span className="eac-save-state">{diagError ? `目录校验提示：${diagError}` : readiness ? `通道探测时间：${formatCheckedAt(readiness.checkedAt)}` : "正在读取通道与逻辑模型目录…"}</span>
+                                    <div className="eac-save-actions">
+                                        <Button size="small" icon={<ImageIcon className="size-3.5" />} onClick={openChannels}>
+                                            管理渠道
+                                        </Button>
+                                        <Button size="small" icon={<Layers3 className="size-3.5" />} onClick={openLogicalModels}>
+                                            管理逻辑模型
+                                        </Button>
+                                    </div>
+                                </>
+                            }
+                        >
+                            {renderEnvRows(channelEnvRows, <ImageIcon className="size-4" aria-hidden="true" />)}
+                            {bindingRows.length ? <div className="eac-divider-band">{renderEnvRows(bindingRows, <ShieldCheck className="size-4" aria-hidden="true" />)}</div> : null}
+                        </SettingsSectionCard>
+                    </div>
+                ) : null}
             </div>
         </AdminPageFrame>
     );

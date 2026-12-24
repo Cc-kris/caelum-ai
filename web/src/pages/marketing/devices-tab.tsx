@@ -8,7 +8,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { Callout } from "@/components/ui/product/callout";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { createPairingCode, downloadMarketingExtension, isMarketingDeviceOnline, revokeMarketingDevice, type MarketingDevice, type MarketingPairingCodeResult } from "@/services/api/marketing";
-import { isExtensionVersionCompatible, MARKETING_EXTENSION_INSTALL_STEPS, MARKETING_EXTENSION_ZIP_NAME, resolveMarketingServerOrigin, saveMarketingExtensionBlob, summarizeMarketingDevices } from "@/services/marketing-extension-bridge";
+import { isExtensionVersionCompatible, MARKETING_EXTENSION_ZIP_NAME, resolveMarketingServerOrigin, saveMarketingExtensionBlob, summarizeMarketingDevices } from "@/services/marketing-extension-bridge";
 
 import { formatMarketingDateTime } from "./marketing-shared";
 
@@ -104,7 +104,7 @@ export function DevicesTab({ devices, devicesLoading, readOnly, onRefreshDevices
             render: (_, device) => (
                 <div className="flex flex-col">
                     <span className="font-medium text-foreground">{device.deviceName}</span>
-                    <span className="text-[11px] text-muted-foreground">{device.browserInfo || "Chrome / Edge"}</span>
+                    <span className="text-[12px] text-muted-foreground">{device.browserInfo || "Chrome / Edge"}</span>
                 </div>
             ),
         },
@@ -132,7 +132,7 @@ export function DevicesTab({ devices, devicesLoading, readOnly, onRefreshDevices
                     return (
                         <div className="flex flex-col">
                             <Tag className="w-fit">已解绑</Tag>
-                            <span className="text-[11px] text-muted-foreground tabular-nums">{formatMarketingDateTime(device.revokedAt)}</span>
+                            <span className="text-[12px] text-muted-foreground tabular-nums">{formatMarketingDateTime(device.revokedAt)}</span>
                         </div>
                     );
                 }
@@ -143,7 +143,7 @@ export function DevicesTab({ devices, devicesLoading, readOnly, onRefreshDevices
                             <span className={`inline-block size-2 rounded-full ${online ? "bg-status-success" : "bg-status-warning"}`} aria-hidden="true" />
                             <span className={online ? "text-status-success" : "text-status-warning"}>{online ? "在线" : "离线"}</span>
                         </span>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">最后心跳：{formatMarketingDateTime(device.lastSeenAt)}</span>
+                        <span className="text-[12px] text-muted-foreground tabular-nums">最后心跳：{formatMarketingDateTime(device.lastSeenAt)}</span>
                     </div>
                 );
             },
@@ -192,9 +192,11 @@ export function DevicesTab({ devices, devicesLoading, readOnly, onRefreshDevices
                 </div>
 
                 {serverOrigin ? (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-secondary px-3 py-2 text-[12px]">
-                        <span className="text-muted-foreground">当前站点地址（填入扩展设置）：</span>
-                        <code className="font-mono font-medium text-foreground">{serverOrigin}</code>
+                    <div className="flex max-w-lg items-center gap-2 rounded-lg border border-border bg-surface-secondary px-3 py-1.5 text-[12px]">
+                        <span className="shrink-0 text-muted-foreground">当前站点地址</span>
+                        <code className="min-w-0 flex-1 truncate font-mono font-medium text-foreground" title={serverOrigin}>
+                            {serverOrigin}
+                        </code>
                         <Button size="small" type="text" icon={<Copy className="size-3.5" aria-hidden="true" />} onClick={() => void copyText(serverOrigin, "站点地址")}>
                             复制
                         </Button>
@@ -202,15 +204,31 @@ export function DevicesTab({ devices, devicesLoading, readOnly, onRefreshDevices
                 ) : null}
 
                 <div className="mkt-steps-grid">
-                    {MARKETING_EXTENSION_INSTALL_STEPS.map((item) => (
-                        <div key={item.step} className="mkt-step-card">
-                            <div className="flex items-center gap-2">
-                                <span className="mkt-step-number">{item.step}</span>
-                                <h3 className="m-0 text-[13px] font-semibold text-foreground">{item.title}</h3>
-                            </div>
-                            <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">{item.description}</p>
+                    <div className="mkt-step-card">
+                        <div className="flex items-center gap-2">
+                            <span className="mkt-step-number">1</span>
+                            <h3 className="m-0 text-[13px] font-semibold text-foreground">下载并解压扩展包</h3>
                         </div>
-                    ))}
+                        <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">
+                            点击上方按钮下载 <code className="mkt-inline-code">{MARKETING_EXTENSION_ZIP_NAME}</code>，解压到本地固定目录（安装后请勿移动或删除）。
+                        </p>
+                    </div>
+                    <div className="mkt-step-card">
+                        <div className="flex items-center gap-2">
+                            <span className="mkt-step-number">2</span>
+                            <h3 className="m-0 text-[13px] font-semibold text-foreground">在浏览器中加载扩展</h3>
+                        </div>
+                        <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">
+                            打开地址栏输入 <code className="mkt-inline-code">chrome://extensions</code>（Edge 为 <code className="mkt-inline-code">edge://extensions</code>），开启「开发者模式」后加载解压目录。
+                        </p>
+                    </div>
+                    <div className="mkt-step-card">
+                        <div className="flex items-center gap-2">
+                            <span className="mkt-step-number">3</span>
+                            <h3 className="m-0 text-[13px] font-semibold text-foreground">填写站点地址与配对码</h3>
+                        </div>
+                        <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">点击工具栏中的「Caelum 助手」图标，填入上方当前站点地址和本页生成的 8 位一次性配对码即可绑定。</p>
+                    </div>
                 </div>
             </section>
 
@@ -231,18 +249,7 @@ export function DevicesTab({ devices, devicesLoading, readOnly, onRefreshDevices
                 {devicesLoading ? (
                     <Skeleton active paragraph={{ rows: 3 }} />
                 ) : devices.length === 0 ? (
-                    <EmptyState
-                        icon={MonitorSmartphone}
-                        title="尚未绑定任何发布设备"
-                        description="请先下载并安装 Caelum 浏览器扩展，然后生成 8 位一次性配对码完成绑定。"
-                        action={
-                            !readOnly ? (
-                                <Button type="primary" icon={<KeyRound className="size-3.5" aria-hidden="true" />} onClick={() => pairingMutation.mutate()}>
-                                    生成配对码
-                                </Button>
-                            ) : undefined
-                        }
-                    />
+                    <EmptyState icon={MonitorSmartphone} title="尚未绑定任何发布设备" description="按上方步骤安装浏览器扩展后，点击右上角「生成 8 位配对码」即可完成绑定。" />
                 ) : (
                     <Table<MarketingDevice> rowKey="id" columns={columns} dataSource={devices} pagination={false} size="middle" scroll={{ x: 720 }} />
                 )}

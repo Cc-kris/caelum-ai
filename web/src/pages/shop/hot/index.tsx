@@ -4,7 +4,7 @@ import { Flame, RotateCcw, Search, Star, User } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 
-import { WorkspacePage } from "@/components/layout/workspace-page";
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState } from "@/components/layout/workspace-state";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { DOUYIN_CATEGORY_OPTIONS, douyinCategoryLabel, formatDouyinCount, formatDouyinDuration, listDouyinHot, toggleDouyinBookmark, type DouyinHotItem, type DouyinHotPage, type DouyinHotPeriod, type DouyinHotSort } from "@/services/api/douyin";
@@ -142,63 +142,49 @@ export default function ShopHotPage() {
     return (
         <WorkspacePage>
             <div className="shop-hot-page">
-                <header className="shop-hot-hero">
-                    <div className="shop-hot-hero-row">
-                        <div>
-                            <span className="shop-hot-eyebrow">
-                                <Flame size={14} aria-hidden="true" />
-                                抖音带货爆款灵感库
-                            </span>
-                            <div className="shop-hot-title-line">
-                                <h1 className="shop-hot-title">抖音爆款视频中心</h1>
-                                <em className="shop-hot-total-pill">{hotQuery.isLoading && !hotQuery.data ? "加载中…" : `${total} 条爆款视频`}</em>
-                            </div>
-                            <p className="shop-hot-desc">按类目、周期与热度筛选高转化带货短视频，点开查看播放与 AI 结构化拆解，一键跳转 1:1 换品复刻或拆解带货剧本。</p>
-                        </div>
-
-                        <div className="shop-hot-hero-actions">
+                <PageHeader
+                    title="抖音爆款视频中心"
+                    meta={<em className="shop-hot-total-pill">{hotQuery.isLoading && !hotQuery.data ? "加载中…" : `${total} 条`}</em>}
+                    description="筛选高转化带货短视频，查看结构拆解并一键复刻同款或生成剧本。"
+                    actions={
+                        <>
                             <Link to="/shop/script">
                                 <Button>带货剧本</Button>
                             </Link>
                             <Link to="/shop/video">
-                                <Button type="primary">1:1 换品复刻</Button>
+                                <Button type={items.length > 0 ? "primary" : "default"}>1:1 换品复刻</Button>
                             </Link>
-                        </div>
-                    </div>
-                </header>
+                        </>
+                    }
+                />
 
                 <section className="shop-hot-filters" aria-label="爆款视频筛选条件">
-                    <div className="shop-hot-filter-row">
-                        <div className="shop-hot-cats" role="group" aria-label="类目筛选">
-                            {dynamicCategories.map((opt) => (
-                                <button key={opt.value} type="button" className="shop-hot-pill" aria-pressed={category === opt.value} onClick={() => handleSelectCategory(opt.value)}>
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        {hasActiveFilter ? (
-                            <Button size="small" icon={<RotateCcw size={13} aria-hidden="true" />} onClick={handleResetFilters}>
-                                清空筛选
-                            </Button>
-                        ) : null}
+                    <div className="shop-hot-cats" role="tablist" aria-label="类目筛选">
+                        {dynamicCategories.map((opt) => (
+                            <button key={opt.value} type="button" role="tab" aria-selected={category === opt.value} className="shop-hot-pill" aria-pressed={category === opt.value} onClick={() => handleSelectCategory(opt.value)}>
+                                {opt.label}
+                            </button>
+                        ))}
                     </div>
 
-                    <div className="shop-hot-filter-row">
-                        <div className="shop-hot-controls">
-                            <Segmented<DouyinHotPeriod | "all"> aria-label="时间周期筛选" options={PERIOD_OPTIONS} value={period} onChange={handleSelectPeriod} />
-                            <Select<DouyinHotSort> aria-label="排序方式" value={sort} options={SORT_OPTIONS} onChange={handleSelectSort} className="w-[152px]" />
-                        </div>
-
+                    <div className="shop-hot-controls">
+                        <Segmented<DouyinHotPeriod | "all"> size="small" aria-label="时间周期筛选" options={PERIOD_OPTIONS} value={period} onChange={handleSelectPeriod} />
+                        <Select<DouyinHotSort> size="small" aria-label="排序方式" value={sort} options={SORT_OPTIONS} onChange={handleSelectSort} className="w-[136px]" />
                         <Input
+                            size="small"
                             allowClear
                             value={searchInput}
                             onChange={(event) => setSearchInput(event.target.value)}
-                            prefix={<Search size={14} className="text-muted-foreground" aria-hidden="true" />}
-                            placeholder="搜索视频标题或作者"
+                            prefix={<Search size={13} className="text-muted-foreground" aria-hidden="true" />}
+                            placeholder="搜索标题或作者"
                             aria-label="搜索爆款视频关键词"
                             className="shop-hot-search"
                         />
+                        {hasActiveFilter ? (
+                            <Button size="small" type="text" icon={<RotateCcw size={13} aria-hidden="true" />} onClick={handleResetFilters}>
+                                重置
+                            </Button>
+                        ) : null}
                     </div>
                 </section>
 

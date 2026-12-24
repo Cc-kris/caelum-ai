@@ -4,7 +4,7 @@ import { App, Button, Input, Pagination, Skeleton } from "antd";
 import { ArrowRight, GitBranch, Plus, Search, Sparkles, Upload, Users, Workflow } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
-import { WorkspacePage } from "@/components/layout/workspace-page";
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState } from "@/components/layout/workspace-state";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { cloneShopWorkflow, listMyShopWorkflowSubmissions, listShopWorkflows, type ShopWorkflowItem, type ShopWorkflowSubmission } from "@/services/api/shop-workflows";
@@ -118,30 +118,21 @@ export default function ShopCanvasPage() {
     return (
         <WorkspacePage>
             <div className="shop-canvas-market">
-                <header className="shop-canvas-hero">
-                    <div className="shop-canvas-hero-row">
-                        <div>
-                            <span className="shop-canvas-eyebrow">
-                                <Workflow className="size-3.5" aria-hidden />
-                                电商画布工作流广场
-                            </span>
-                            <div className="shop-canvas-title-line">
-                                <h1 className="shop-canvas-title">电商工作流模板</h1>
-                                <em className="shop-canvas-total-pill">{workflowsQuery.isLoading && !workflowsQuery.data ? "加载中…" : `${displayTotal} 套可用工作流`}</em>
-                            </div>
-                            <p className="shop-canvas-desc">一键克隆官方精选与社区过审工作流到个人电商画布，替换商品原图即可高效出图；你也可以将沉淀的画布结构脱敏投稿至广场。</p>
-                        </div>
-
-                        <div className="shop-canvas-hero-actions">
+                <PageHeader
+                    title="电商画布"
+                    meta={<em className="shop-canvas-total-pill">{workflowsQuery.isLoading && !workflowsQuery.data ? "加载中…" : `${displayTotal} 套`}</em>}
+                    description="一键复用精选工作流模板，或将个人画布公开分享至广场。"
+                    actions={
+                        <>
                             <Link to="/canvas">
                                 <Button>我的自由画布</Button>
                             </Link>
                             <Button type="primary" icon={<Upload className="size-4" aria-hidden />} onClick={() => setSubmitOpen(true)}>
-                                投稿我的工作流
+                                公开分享模板
                             </Button>
-                        </div>
-                    </div>
-                </header>
+                        </>
+                    }
+                />
 
                 <section className="shop-canvas-toolbar" aria-label="工作流浏览与筛选">
                     <div className="shop-canvas-toolbar-top">
@@ -160,6 +151,7 @@ export default function ShopCanvasPage() {
                         {activeTab === "catalog" ? (
                             <div className="shop-canvas-search-box">
                                 <Input
+                                    size="small"
                                     value={searchInput}
                                     onChange={(event) => setSearchInput(event.target.value)}
                                     onPressEnter={() => {
@@ -167,15 +159,15 @@ export default function ShopCanvasPage() {
                                         setDebouncedQuery(next);
                                         setPage(1);
                                     }}
-                                    prefix={<Search className="size-4 opacity-55" aria-hidden />}
+                                    prefix={<Search className="size-3.5 opacity-55" aria-hidden />}
                                     placeholder="搜索标题、场景、标签…"
                                     aria-label="搜索电商工作流"
                                     allowClear
                                 />
                             </div>
                         ) : (
-                            <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setSubmitOpen(true)}>
-                                新建投稿
+                            <Button size="small" icon={<Plus className="size-3.5" aria-hidden />} onClick={() => setSubmitOpen(true)}>
+                                新建分享
                             </Button>
                         )}
                     </div>
@@ -221,7 +213,7 @@ export default function ShopCanvasPage() {
                                         <Button onClick={handleResetFilters}>清空筛选</Button>
                                     ) : (
                                         <Button type="primary" onClick={() => setSubmitOpen(true)}>
-                                            投稿我的工作流
+                                            公开分享模板
                                         </Button>
                                     )
                                 }
@@ -261,17 +253,19 @@ export default function ShopCanvasPage() {
                                                     <div className="shop-canvas-card-meta">
                                                         <span className="shop-canvas-card-meta-group">
                                                             <span className="shop-canvas-card-stat">
-                                                                <GitBranch className="size-3" aria-hidden />
+                                                                <GitBranch className="size-3.5" aria-hidden />
                                                                 {item.nodeCount} 节点
                                                             </span>
-                                                            <span className="shop-canvas-card-stat">
-                                                                <Users className="size-3" aria-hidden />
-                                                                {item.useCount} 次
-                                                            </span>
+                                                            {item.useCount > 0 ? (
+                                                                <span className="shop-canvas-card-stat">
+                                                                    <Users className="size-3.5" aria-hidden />
+                                                                    {item.useCount} 次
+                                                                </span>
+                                                            ) : null}
                                                         </span>
                                                         <span className="shop-canvas-card-stat" style={{ color: "var(--sc-ink-secondary)" }}>
                                                             预览
-                                                            <ArrowRight className="size-3" aria-hidden />
+                                                            <ArrowRight className="size-3.5" aria-hidden />
                                                         </span>
                                                     </div>
                                                 </div>

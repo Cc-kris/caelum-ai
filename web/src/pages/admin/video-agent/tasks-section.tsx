@@ -282,7 +282,7 @@ export function TasksSection() {
             render: (_, row) => (
                 <div className="min-w-0">
                     <div className="truncate font-mono text-[12px] font-medium text-[var(--admin-text-primary)]">{row.id}</div>
-                    <div className="truncate font-mono text-[11px] text-[var(--admin-text-muted)]">项目: {row.projectId}</div>
+                    <div className="truncate font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]">项目: {row.projectId}</div>
                 </div>
             ),
         },
@@ -290,7 +290,7 @@ export function TasksSection() {
             title: "用户 ID",
             key: "userId",
             width: 168,
-            render: (_, row) => <span className="font-mono text-[11px] text-[var(--admin-text-secondary)]">{row.userId}</span>,
+            render: (_, row) => <span className="font-mono text-[var(--fs-caption)] text-[var(--admin-text-secondary)]">{row.userId}</span>,
         },
         {
             title: "摘要",
@@ -298,7 +298,7 @@ export function TasksSection() {
             render: (_, row) => (
                 <div className="min-w-0">
                     <div className="truncate text-[12px] text-[var(--admin-text-primary)]">{row.detailText}</div>
-                    {row.errorMessage ? <div className="truncate text-[11px] text-[var(--admin-text-danger,var(--admin-text-muted))]">{row.errorMessage}</div> : null}
+                    {row.errorMessage ? <div className="truncate text-[var(--fs-caption)] text-[var(--admin-status-error)]">{row.errorMessage}</div> : null}
                 </div>
             ),
         },
@@ -345,7 +345,7 @@ export function TasksSection() {
             render: (_, order) => (
                 <div className="min-w-0">
                     <div className="truncate font-mono text-[12px] font-medium text-[var(--admin-text-primary)]">{order.id}</div>
-                    <div className="truncate text-[11px] text-[var(--admin-text-muted)]">
+                    <div className="truncate text-[var(--fs-caption)] text-[var(--admin-text-muted)]">
                         {order.scene || "—"} · {order.model || "—"}
                     </div>
                 </div>
@@ -358,7 +358,7 @@ export function TasksSection() {
             render: (_, order) => (
                 <div className="min-w-0">
                     <div className="truncate text-[12px] text-[var(--admin-text-primary)]">{order.userDisplayName || order.userAccount || order.userId}</div>
-                    <div className="truncate font-mono text-[11px] text-[var(--admin-text-muted)]">{order.userId}</div>
+                    <div className="truncate font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{order.userId}</div>
                 </div>
             ),
         },
@@ -666,7 +666,7 @@ export function TasksSection() {
                                                             <span className="font-mono font-medium text-[var(--admin-text-primary)]">{order.id}</span>
                                                             <AdminStatusBadge label={meta.label} tone={meta.tone} />
                                                         </div>
-                                                        <div className="mt-1 text-[11px] text-[var(--admin-text-muted)] tabular-nums">
+                                                        <div className="mt-1 text-[var(--fs-caption)] text-[var(--admin-text-muted)] tabular-nums">
                                                             预授权 {formatCredits(order.reservedMicrocredits)} · 实扣 {formatCredits(order.actualMicrocredits)} · 退款 {formatCredits(order.refundedMicrocredits)}
                                                         </div>
                                                     </div>
@@ -708,7 +708,7 @@ export function TasksSection() {
                                 <section className="flex flex-col gap-2">
                                     <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">分段列表（{detail.segments.length}）</div>
                                     <div className="overflow-x-auto rounded-[var(--admin-radius)] border border-[var(--admin-border)]">
-                                        <table className="w-full border-collapse text-[11px]">
+                                        <table className="w-full border-collapse text-[var(--fs-caption)]">
                                             <thead className="bg-[var(--admin-layer-2)] text-[var(--admin-text-muted)]">
                                                 <tr>
                                                     <th className="px-2.5 py-2 text-left font-medium">段号</th>
@@ -746,7 +746,7 @@ export function TasksSection() {
                                     <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">运行事件日志（{detail.events.length}）</div>
                                     <div className="flex max-h-[260px] flex-col gap-1.5 overflow-auto rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
                                         {detail.events.map((ev) => (
-                                            <div key={ev.id} className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-1)] px-2.5 py-1.5 text-[11px]">
+                                            <div key={ev.id} className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-1)] px-2.5 py-1.5 text-[var(--fs-caption)]">
                                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                                     <span className="font-mono font-medium text-[var(--admin-text-primary)]">
                                                         #{ev.id} {ev.eventType}
@@ -763,7 +763,7 @@ export function TasksSection() {
 
                             <div className="flex flex-col gap-1">
                                 <div className="text-[12px] font-semibold text-[var(--admin-text-primary)]">{detail.kind === "run" ? "运行配置 (configJson)" : detail.kind === "analysis" ? "分析结果 (resultJson)" : "成片快照 (configSnapshotJson)"}</div>
-                                <pre className="m-0 max-h-[300px] overflow-auto whitespace-pre-wrap rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 font-mono text-[11px] leading-relaxed text-[var(--admin-text-primary)]">
+                                <pre className="m-0 max-h-[300px] overflow-auto whitespace-pre-wrap rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 font-mono text-[var(--fs-caption)] leading-relaxed text-[var(--admin-text-primary)]">
                                     {formatVideoAgentJson(detail.kind === "run" ? detail.task.configJson : detail.kind === "analysis" ? detail.task.resultJson : detail.task.configSnapshotJson)}
                                 </pre>
                             </div>
@@ -809,27 +809,27 @@ export function TasksSection() {
                         </div>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                             <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
-                                <div className="text-[11px] text-[var(--admin-text-muted)]">已终止</div>
+                                <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">已终止</div>
                                 <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.terminatedCount}</div>
                             </div>
                             <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
-                                <div className="text-[11px] text-[var(--admin-text-muted)]">终止等待中</div>
+                                <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">终止等待中</div>
                                 <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.cancelPendingCount}</div>
                             </div>
                             <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
-                                <div className="text-[11px] text-[var(--admin-text-muted)]">终止失败</div>
-                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-danger,var(--admin-text-primary))]">{cancelReceipt.receipt.cancelFailedCount}</div>
+                                <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">终止失败</div>
+                                <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-status-error)]">{cancelReceipt.receipt.cancelFailedCount}</div>
                             </div>
                             <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
-                                <div className="text-[11px] text-[var(--admin-text-muted)]">已退款订单</div>
+                                <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">已退款订单</div>
                                 <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.refundedOrderCount}</div>
                             </div>
                             <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
-                                <div className="text-[11px] text-[var(--admin-text-muted)]">待核对订单</div>
+                                <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">待核对订单</div>
                                 <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.uncertainOrderCount}</div>
                             </div>
                             <div className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-2.5">
-                                <div className="text-[11px] text-[var(--admin-text-muted)]">失败明细项</div>
+                                <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">失败明细项</div>
                                 <div className="text-[16px] font-semibold tabular-nums text-[var(--admin-text-primary)]">{cancelReceipt.receipt.failedItems.length}</div>
                             </div>
                         </div>
@@ -880,7 +880,7 @@ export function TasksSection() {
                                 if (resolveError) setResolveError("");
                             }}
                         />
-                        {resolveError ? <span className="text-[12px] text-[var(--admin-text-danger)]">{resolveError}</span> : null}
+                        {resolveError ? <span className="text-[12px] text-[var(--admin-status-error)]">{resolveError}</span> : null}
                     </div>
                 </div>
             </AppModal>

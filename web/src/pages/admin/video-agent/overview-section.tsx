@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Tag } from "antd";
-import { Activity, ArrowUpRight, AudioLines, BarChart3, BookOpen, CheckCircle2, Clapperboard, ListTodo, ShieldAlert, ToggleLeft } from "lucide-react";
+import { Activity, ArrowUpRight, AudioLines, BarChart3, BookOpen, CheckCircle2, Clapperboard, Info, ListTodo, ShieldAlert, ToggleLeft } from "lucide-react";
 import { useNavigate } from "react-router";
 
 import { AdminStatTile, AdminStatusBadge, SettingsSectionCard } from "@/pages/admin/components/admin-ui";
-import { Callout } from "@/pages/admin/ui/controls";
+import { AdminTooltip, Callout } from "@/pages/admin/ui/controls";
 import { ADMIN_BILLING_RESOLVE_ROUTE, VIDEO_AGENT_ENV_PROBES, getAdminVideoAgentOverview, normalizeVideoAgentStatusCounts, type AdminVideoAgentSection, type VideoAgentPeriodStats, type VideoAgentStatusCounts } from "@/services/api/admin-video-agent";
 
 import { VIDEO_AGENT_QUERY_KEYS, formatVideoAgentDateTime, getErrorMessage } from "./shared";
@@ -28,20 +28,20 @@ function PeriodStatsCard({ title, subtitle, stats, loading }: { title: string; s
         const c = normalizeVideoAgentStatusCounts(raw);
         return (
             <>
-                <td className="py-2.5 pr-3 text-right font-semibold text-[var(--admin-text-primary)] tabular-nums">{loading ? "—" : c.total}</td>
-                <td className="py-2.5 pr-3 text-right text-[var(--admin-status-success-text,var(--admin-text-primary))] tabular-nums">{loading ? "—" : c.succeeded}</td>
-                <td className="py-2.5 pr-3 text-right text-[var(--admin-text-danger,var(--admin-text-secondary))] tabular-nums">{loading ? "—" : c.failed}</td>
-                <td className="py-2.5 pr-3 text-right text-[var(--admin-text-muted)] tabular-nums">{loading ? "—" : c.canceled}</td>
-                <td className="py-2.5 text-right text-[var(--admin-text-secondary)] tabular-nums">{loading ? "—" : c.running}</td>
+                <td className="py-2 pr-3 text-right font-semibold text-[var(--admin-text-primary)] tabular-nums">{loading ? "—" : c.total}</td>
+                <td className="py-2 pr-3 text-right text-[var(--admin-status-success)] tabular-nums">{loading ? "—" : c.succeeded}</td>
+                <td className="py-2 pr-3 text-right text-[var(--admin-status-error)] tabular-nums">{loading ? "—" : c.failed}</td>
+                <td className="py-2 pr-3 text-right text-[var(--admin-text-muted)] tabular-nums">{loading ? "—" : c.canceled}</td>
+                <td className="py-2 text-right text-[var(--admin-text-secondary)] tabular-nums">{loading ? "—" : c.running}</td>
             </>
         );
     };
 
     return (
-        <div className="flex flex-col gap-3 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-4">
+        <div className="flex flex-col gap-2 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3.5">
             <div className="flex items-baseline justify-between gap-2">
                 <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{title}</div>
-                <span className="text-[11px] text-[var(--admin-text-muted)]">{subtitle}</span>
+                <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{subtitle}</span>
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-[12px]">
@@ -58,7 +58,7 @@ function PeriodStatsCard({ title, subtitle, stats, loading }: { title: string; s
                     <tbody className="divide-y divide-[var(--admin-divider)]">
                         {PERIOD_ROWS.map((row) => (
                             <tr key={row.key}>
-                                <td className="py-2.5 pr-3 font-medium text-[var(--admin-text-primary)]">{row.label}</td>
+                                <td className="py-2 pr-3 font-medium text-[var(--admin-text-primary)]">{row.label}</td>
                                 {renderCounts(stats?.[row.key])}
                             </tr>
                         ))}
@@ -92,8 +92,8 @@ export function OverviewSection() {
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
                 <AdminStatTile label="复刻项目总数" value={overviewQuery.isLoading ? "—" : (counts?.projects ?? 0)} detail="累计创建项目" />
-                <AdminStatTile label="复刻运行总数" value={overviewQuery.isLoading ? "—" : (counts?.runs ?? 0)} trend={{ value: `进行中 ${counts?.activeRuns ?? 0}`, tone: (counts?.activeRuns ?? 0) > 0 ? "info" : "neutral" }} />
-                <AdminStatTile label="参考分析总数" value={overviewQuery.isLoading ? "—" : (counts?.analyses ?? 0)} trend={{ value: `进行中 ${counts?.activeAnalyses ?? 0}`, tone: (counts?.activeAnalyses ?? 0) > 0 ? "info" : "neutral" }} />
+                <AdminStatTile label="复刻运行总数" value={overviewQuery.isLoading ? "—" : (counts?.runs ?? 0)} detail={`进行中 ${counts?.activeRuns ?? 0}`} />
+                <AdminStatTile label="参考分析总数" value={overviewQuery.isLoading ? "—" : (counts?.analyses ?? 0)} detail={`进行中 ${counts?.activeAnalyses ?? 0}`} />
                 <AdminStatTile label="活跃分段" value={overviewQuery.isLoading ? "—" : (counts?.pendingSegments ?? 0) + (counts?.runningSegments ?? 0)} detail={`排队 ${counts?.pendingSegments ?? 0} · 执行 ${counts?.runningSegments ?? 0}`} />
                 <AdminStatTile label="已注册音色" value={overviewQuery.isLoading ? "—" : (counts?.voices ?? 0)} detail="用户克隆/自建音色" />
                 <AdminStatTile label="模型知识卡" value={overviewQuery.isLoading ? "—" : (overview?.knowledgeCount ?? 0)} detail="内置视频模型指南" />
@@ -131,29 +131,44 @@ export function OverviewSection() {
                     </>
                 }
             >
-                <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2.5 p-3.5 md:grid-cols-2 xl:grid-cols-3">
                     {VIDEO_AGENT_ENV_PROBES.map((probe) => {
                         const ready = Boolean(env?.[probe.key]);
+                        const tooltipContent = (
+                            <div className="flex max-w-[320px] flex-col gap-1.5 text-[12px]">
+                                <div>
+                                    <span className="opacity-75">环境变量：</span>
+                                    <code className="break-all font-mono">{probe.envHint}</code>
+                                </div>
+                                {!ready && env ? (
+                                    <div>
+                                        <span className="opacity-75">缺失影响：</span>
+                                        <span>{probe.missingImpact}</span>
+                                    </div>
+                                ) : null}
+                            </div>
+                        );
                         return (
-                            <div key={probe.id} className="flex flex-col gap-2 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3.5">
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        {ready ? (
-                                            <CheckCircle2 className="size-4 shrink-0 text-[var(--admin-status-success-text,var(--admin-text-primary))]" aria-hidden="true" />
-                                        ) : (
-                                            <ShieldAlert className="size-4 shrink-0 text-[var(--admin-status-warning-text,var(--admin-text-secondary))]" aria-hidden="true" />
-                                        )}
-                                        <div>
-                                            <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{probe.label}</div>
-                                            <div className="font-mono text-[11px] text-[var(--admin-text-muted)]">{probe.envHint}</div>
-                                        </div>
+                            <div key={probe.id} className="flex h-full flex-col gap-1.5 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                        {ready ? <CheckCircle2 className="size-4 shrink-0 text-[var(--admin-status-success)]" aria-hidden="true" /> : <ShieldAlert className="size-4 shrink-0 text-[var(--admin-status-warning)]" aria-hidden="true" />}
+                                        <span className="truncate text-[13px] font-semibold text-[var(--admin-text-primary)]">{probe.label}</span>
+                                        <AdminTooltip title={tooltipContent} delay={150}>
+                                            <button
+                                                type="button"
+                                                className="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded text-[var(--admin-text-muted)] hover:bg-[var(--admin-layer-3)] hover:text-[var(--admin-text-primary)]"
+                                                aria-label={`查看 ${probe.label} 诊断信息`}
+                                            >
+                                                <Info className="size-3.5" aria-hidden="true" />
+                                            </button>
+                                        </AdminTooltip>
                                     </div>
                                     <AdminStatusBadge label={env ? (ready ? "已就绪" : "未就绪") : "未知"} tone={!env ? "neutral" : ready ? "success" : "warning"} />
                                 </div>
-                                <p className="m-0 text-[12px] leading-relaxed text-[var(--admin-text-secondary)]">{probe.role}</p>
-                                {!ready && env ? (
-                                    <p className="m-0 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-1)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--admin-text-muted)]">缺失影响：{probe.missingImpact}</p>
-                                ) : null}
+                                <p className="m-0 line-clamp-2 text-[12px] leading-snug text-[var(--admin-text-secondary)]" title={probe.role}>
+                                    {probe.role}
+                                </p>
                             </div>
                         );
                     })}

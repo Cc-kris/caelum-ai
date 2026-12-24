@@ -162,11 +162,19 @@ export const adminNavigation: AdminNavigationGroup[] = [
     },
 ];
 
-function isAdminNavigationPath(pathname: string, navigationPath: string) {
-    if (navigationPath === "/admin") {
-        return pathname === navigationPath;
+function normalizeAdminNavigationPath(pathname: string) {
+    if (pathname === "/admin/video-agent/models" || pathname.startsWith("/admin/video-agent/models/")) {
+        return pathname.replace("/admin/video-agent/models", "/admin/video-agent/video-models");
     }
-    return pathname === navigationPath || pathname.startsWith(`${navigationPath}/`);
+    return pathname;
+}
+
+function isAdminNavigationPath(pathname: string, navigationPath: string) {
+    const normalized = normalizeAdminNavigationPath(pathname);
+    if (navigationPath === "/admin") {
+        return normalized === navigationPath;
+    }
+    return normalized === navigationPath || normalized.startsWith(`${navigationPath}/`);
 }
 
 function findAdminNavigation(pathname: string) {
@@ -359,7 +367,7 @@ export function AdminPageFrame({
                         ) : null}
                         <div className="admin-page-title-block min-w-0">
                             <nav className="admin-page-location" aria-label="当前位置">
-                                <span className="admin-page-location-section">{current?.group.label ?? "管理后台"}</span>
+                                <span className="admin-page-location-section">{current && !back && current.group.label === title ? "管理后台" : (current?.group.label ?? "管理后台")}</span>
                                 <span className="admin-page-location-separator" aria-hidden="true">
                                     /
                                 </span>

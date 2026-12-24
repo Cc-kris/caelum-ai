@@ -120,28 +120,36 @@ export default function MarketingWorkbenchPage() {
                     </Callout>
                 ) : null}
 
-                {/* 顶部概览 */}
-                <div className="mkt-stats-row">
-                    <div className="mkt-stat-card">
-                        <span className="mkt-stat-label">营销主题包</span>
-                        <span className="mkt-stat-value">{campaigns.length}</span>
-                        <span className="mkt-stat-note">支持 {platforms.length} 个已启用平台</span>
-                    </div>
-                    <div className="mkt-stat-card">
-                        <span className="mkt-stat-label">进行中排期</span>
-                        <span className="mkt-stat-value">{pendingScheduleCount}</span>
-                        <span className="mkt-stat-note">含等待设备与待人工确认任务</span>
-                    </div>
-                    <div className="mkt-stat-card">
-                        <span className="mkt-stat-label">已发布成功</span>
-                        <span className="mkt-stat-value">{publishedScheduleCount}</span>
-                        <span className="mkt-stat-note">共 {schedules.length} 条排期记录</span>
-                    </div>
-                    <div className="mkt-stat-card">
-                        <span className="mkt-stat-label">发布设备状态</span>
-                        <span className="mkt-stat-value">{deviceSummary.onlineDevices.length}</span>
-                        <span className="mkt-stat-note">{deviceSummary.label}</span>
-                    </div>
+                {/* 顶部紧凑统计摘要条 */}
+                <div className="mkt-stats-strip" role="region" aria-label="营销工作台概览">
+                    <span className="mkt-stats-item">
+                        <span className="mkt-stats-label">主题包</span>
+                        <strong className="mkt-stats-value">{campaigns.length}</strong>
+                    </span>
+                    <span className="mkt-stats-sep" aria-hidden="true">
+                        ·
+                    </span>
+                    <span className="mkt-stats-item">
+                        <span className="mkt-stats-label">排期中</span>
+                        <strong className="mkt-stats-value">{pendingScheduleCount}</strong>
+                    </span>
+                    <span className="mkt-stats-sep" aria-hidden="true">
+                        ·
+                    </span>
+                    <span className="mkt-stats-item">
+                        <span className="mkt-stats-label">已发布</span>
+                        <strong className="mkt-stats-value">{publishedScheduleCount}</strong>
+                    </span>
+                    <span className="mkt-stats-sep" aria-hidden="true">
+                        ·
+                    </span>
+                    <span className="mkt-stats-item">
+                        <span className="mkt-stats-label">在线设备</span>
+                        <strong className="mkt-stats-value">{deviceSummary.onlineDevices.length} 台</strong>
+                    </span>
+                    <span className="mkt-stats-hint">
+                        已启用 {platforms.length} 个平台 · {deviceSummary.label}
+                    </span>
                 </div>
 
                 {/* 多 Tab 导航 */}

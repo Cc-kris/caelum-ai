@@ -27,7 +27,7 @@ export const ADMIN_COMMERCE_NAV_GROUPS: AdminNavigationGroup[] = [
             { path: "/admin/video-agent/features", keywords: "电商 视频 Agent 功能 开关 复刻 成片 权限 features", label: "功能开关", shortLabel: "开关", icon: <ToggleLeft className="size-4" /> },
             { path: "/admin/video-agent/analysis-voice", keywords: "电商 视频 分析 拆解 音色 配音 语音 TTS 复刻 analysis voice", label: "分析与配音", shortLabel: "配音", icon: <AudioLines className="size-4" /> },
             { path: "/admin/video-agent/video-models", keywords: "电商 视频 模型 复刻 生成 路由 渠道 models", label: "视频模型", shortLabel: "视频", icon: <Clapperboard className="size-4" /> },
-            { path: "/admin/video-agent/knowledge", keywords: "电商 视频 知识库 剧本 脚本 分镜 爆款 复刻 knowledge", label: "视频知识库", shortLabel: "知库", icon: <BookOpen className="size-4" /> },
+            { path: "/admin/video-agent/knowledge", keywords: "电商 视频 知识库 剧本 脚本 分镜 爆款 复刻 knowledge", label: "视频知识库", shortLabel: "知识库", icon: <BookOpen className="size-4" /> },
             { path: "/admin/video-agent/tasks", keywords: "电商 视频 任务 队列 复刻 诊断 排查 tasks", label: "视频任务", shortLabel: "任务", icon: <ListTodo className="size-4" /> },
         ],
     },

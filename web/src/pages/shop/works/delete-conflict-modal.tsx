@@ -36,7 +36,7 @@ export function DeleteConflictModal({ open, workTitle, references, onClose }: De
                         ))}
                     </ul>
                 ) : (
-                    <Alert type="warning" showIcon title="后端返回 409 引用保护冲突，但未返回引用明细。" />
+                    <Alert type="warning" showIcon title="该作品仍被其他内容引用，暂时无法显示详细引用列表，请检查关联画布或排期后重试。" />
                 )}
 
                 <div className="sw-conflict-footer">

@@ -234,7 +234,7 @@ export function FeaturesSection() {
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{item.title}</strong>
-                                        <span className="text-[11px] text-[var(--admin-text-muted)]">{item.location}</span>
+                                        <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{item.location}</span>
                                         <AdminStatusBadge label={saving ? "保存中" : checked ? "已开启" : "已关闭"} tone={saving ? "info" : checked ? "success" : "neutral"} />
                                     </div>
                                     <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">{item.description}</p>

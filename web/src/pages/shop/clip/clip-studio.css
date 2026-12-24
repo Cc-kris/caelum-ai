@@ -139,7 +139,7 @@ html.dark .clip-studio-shell {
     border-radius: var(--r-sm);
     background: var(--surface-hover);
     color: var(--foreground);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-weight: 500;
     line-height: 1.5;
     white-space: nowrap;
@@ -239,7 +239,7 @@ html.dark .clip-studio-shell {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--muted-foreground);
 }
 
@@ -311,7 +311,7 @@ html.dark .clip-studio-shell {
     border-radius: 999px;
     background: var(--surface-card);
     color: var(--foreground);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     cursor: pointer;
     transition:
         background-color 0.15s ease,
@@ -339,7 +339,7 @@ html.dark .clip-studio-shell {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--muted-foreground);
 }
 
@@ -364,7 +364,7 @@ html.dark .clip-studio-shell {
 }
 
 .clip-studio-mode-opt span {
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     opacity: 0.72;
 }
 

@@ -1,8 +1,38 @@
 /* 电商 Agent 配置页（/admin/ecommerce/agent）。分区沿用 SettingsSectionCard，卡内不再套卡：
-   分组之间只用分隔线，字段统一“标签 12px / 控件 / 说明 11px”三段。 */
+   分组之间只用分隔线，字段统一“标签 12px / 控件 / 说明 12px”三段。 */
 [data-admin-root] .eac-page {
-    max-width: 1080px;
+    max-width: 56rem;
     padding-bottom: 32px;
+}
+[data-admin-root] .eac-readiness-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--admin-card-border);
+    border-radius: var(--admin-radius-lg);
+    background: var(--admin-layer-1);
+}
+[data-admin-root] .eac-readiness-bar-main {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+[data-admin-root] .eac-readiness-bar-title {
+    color: var(--admin-text-primary);
+    font-weight: 600;
+}
+[data-admin-root] .eac-readiness-bar-sep {
+    color: var(--admin-text-placeholder);
+}
+[data-admin-root] .eac-readiness-bar-summary {
+    color: var(--admin-text-secondary);
+    font-size: 12px;
 }
 [data-admin-root] .eac-section {
     border: 1px solid var(--admin-card-border);
@@ -82,7 +112,7 @@
     border-radius: var(--admin-radius);
     background: var(--admin-layer-2);
     color: var(--admin-text-secondary);
-    font-size: 11px;
+    font-size: var(--fs-caption);
     font-weight: 500;
 }
 [data-admin-root] .eac-divider-band {

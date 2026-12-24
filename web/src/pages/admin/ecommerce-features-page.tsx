@@ -79,14 +79,14 @@ const NATIVE_TOOLBOX_ITEMS: CommerceSwitchItem[] = [
     {
         key: "imageWorkbenchEnabled",
         title: "原生图片工具箱",
-        location: "已从导航隐藏 · /toolbox/image",
+        location: "已从导航隐藏 · 遗留入口",
         description: "仅控制遗留原生图片工作台直达入口，不影响电商生图与商品图生成。",
         icon: <ImageIcon className="size-4" aria-hidden="true" />,
     },
     {
         key: "videoWorkbenchEnabled",
         title: "原生视频工具箱",
-        location: "已从导航隐藏 · /toolbox/video",
+        location: "已从导航隐藏 · 遗留入口",
         description: "仅控制遗留原生视频工作台直达入口，不影响电商视频生成与爆款复刻。",
         icon: <Video className="size-4" aria-hidden="true" />,
     },
@@ -182,8 +182,8 @@ export default function EcommerceFeaturesPage() {
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{item.title}</strong>
-                                <span className="text-[11px] text-[var(--admin-text-muted)]">{item.location}</span>
-                                <AdminStatusBadge label={itemPending ? "保存中" : checked ? "已开启" : "已关闭"} tone={itemPending ? "info" : checked ? "success" : "neutral"} />
+                                <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{item.location}</span>
+                                {itemPending ? <AdminStatusBadge label="保存中" tone="info" /> : null}
                             </div>
                             <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">{item.description}</p>
                         </div>
@@ -204,7 +204,7 @@ export default function EcommerceFeaturesPage() {
     return (
         <AdminPageFrame
             title="电商功能开关"
-            description="局部更新 9 项电商、营销与原生工具箱开关，与「功能开放」共享同一真源且不会覆写其他系统开关。"
+            description="集中管理 7 项电商与营销功能开关及 2 项遗留原生工具箱开关，与「功能开放」保持同步。"
             scroll
             actions={
                 <div className="flex flex-wrap gap-2">
@@ -217,10 +217,9 @@ export default function EcommerceFeaturesPage() {
                 </div>
             }
         >
-            <div className="admin-settings-stack max-w-[1080px] pb-8">
-                <Callout tone="info" title="原生工具箱已从导航隐藏且与电商能力完全解耦">
-                    原生 <code>imageWorkbenchEnabled</code> / <code>videoWorkbenchEnabled</code> 已从侧栏与命令面板隐藏，电商生图、商品视频与爆款复刻均不依赖这两个开关。本页每次切换仅提交单字段或电商子集至{" "}
-                    <code>PATCH /api/admin/settings/features/commerce</code>，不会改动短剧、积分、插件等其余系统配置。
+            <div className="admin-settings-stack max-w-4xl pb-8">
+                <Callout tone="info" title="原生工具箱已与电商能力解耦">
+                    原生图片与视频工具箱已从导航隐藏，电商生图、商品视频与爆款复刻均不依赖这两个开关。本页每次切换仅更新对应功能，不会影响短剧、积分、插件等其他系统设置。
                 </Callout>
 
                 {loadError ? (
@@ -242,7 +241,7 @@ export default function EcommerceFeaturesPage() {
                                 <Button size="small" disabled={!features || busy || enabledCommerceCount === COMMERCE_SWITCH_KEYS.length} onClick={() => handleBatchCommerce(true)}>
                                     全部开启
                                 </Button>
-                                <Button size="small" disabled={!features || busy || enabledCommerceCount === 0} onClick={() => handleBatchCommerce(false)}>
+                                <Button size="small" danger disabled={!features || busy || enabledCommerceCount === 0} onClick={() => handleBatchCommerce(false)}>
                                     全部关闭
                                 </Button>
                             </div>

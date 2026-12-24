@@ -71,7 +71,7 @@
     align-items: center;
     gap: 12px;
     padding: 12px;
-    border: 1px solid var(--admin-border-subtle);
+    border: 1px solid var(--border-semantic);
     border-radius: 12px;
     background: var(--admin-layer-1);
 }
@@ -117,7 +117,7 @@
     gap: 4px;
     margin: 20px 0 12px;
     padding-top: 16px;
-    border-top: 1px solid var(--admin-border-subtle);
+    border-top: 1px solid var(--border-semantic);
 }
 .admin-workbench-section-title small {
     color: var(--admin-text-muted);
@@ -187,7 +187,7 @@
 .admin-workbench-presets {
     margin-top: 24px;
     padding-top: 16px;
-    border-top: 1px solid var(--admin-border-subtle);
+    border-top: 1px solid var(--border-semantic);
 }
 .admin-workbench-presets > header {
     display: flex;

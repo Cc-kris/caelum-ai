@@ -50,7 +50,7 @@ function roleFromChoice(config: AiConfig, choice: StageChoice): CommerceOrchestr
 }
 
 /** 电商 Agent 的文本阶段模型：所有用户的电商页都用这里的配置，前台不展示也不能更改。 */
-export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?: boolean; onSaved?: () => void }) {
+export function EcommerceStageModels({ embedded = false, refreshSignal = 0, onSaved }: { embedded?: boolean; refreshSignal?: number; onSaved?: () => void }) {
     const { message } = App.useApp();
     const navigate = useNavigate();
     const [config, setConfig] = useState<AiConfig>();
@@ -79,7 +79,7 @@ export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?:
     }, []);
     useEffect(() => {
         void load();
-    }, [load]);
+    }, [load, refreshSignal]);
     const counts = useMemo(() => (config ? commerceStageModelCounts(config) : { text: 0, vision: 0 }), [config]);
     const visionReason = useCallback((value: string) => (config ? commerceVisionDisabledReason(config, value) : ""), [config]);
     const update = (key: StageKey, patch: Partial<StageChoice>) => {
@@ -129,9 +129,11 @@ export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?:
                         {config ? ` 当前目录 ${counts.text} 个文本模型，其中 ${counts.vision} 个已开启识图。` : ""}
                     </Typography.Paragraph>
                 </div>
-                <Button icon={<RefreshCw size={14} />} loading={loading} onClick={() => void load()}>
-                    刷新模型
-                </Button>
+                {embedded ? null : (
+                    <Button icon={<RefreshCw size={14} />} loading={loading} onClick={() => void load()}>
+                        刷新模型
+                    </Button>
+                )}
             </header>
             {error ? <Alert type="error" showIcon title={error} /> : null}
             {config && !counts.vision ? (

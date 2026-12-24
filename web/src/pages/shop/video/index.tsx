@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Progress, Tag } from "antd";
-import { AlertCircle, CheckCircle2, Clapperboard, FolderOpen, Link2, LoaderCircle, Lock, Plus, RefreshCw, ScanText, Sparkles, Square, Trash2, Upload, Video } from "lucide-react";
+import { AlertCircle, CheckCircle2, FolderOpen, Link2, LoaderCircle, Lock, Plus, RefreshCw, ScanText, Sparkles, Square, Trash2, Upload, Video } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { WorkspacePage } from "@/components/layout/workspace-page";
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -1565,27 +1565,23 @@ export default function ShopVideoPage() {
     return (
         <WorkspacePage>
             <div className="shop-video-page">
-                <header className="sv-header">
-                    <div>
-                        <span className="sv-eyebrow">
-                            <Clapperboard className="size-3.5" />
-                            电商视频复刻
-                        </span>
-                        <h1 className="sv-title">爆款视频 1:1 换品复刻</h1>
-                        <p className="sv-subtitle">导入参考视频 → 拆解分镜与商品包装 OCR → 3:1 无损补白分段配置 → SSE 实时监控、多版本重绘与同步并排对比导出。</p>
-                    </div>
-                    <div className="sv-header-actions">
-                        <Link to="/shop/hot">
-                            <Button>去爆款雷达选片</Button>
-                        </Link>
-                        <Button icon={<Plus className="size-3.5" />} disabled={readOnly} onClick={resetNewProject}>
-                            新建复刻项目
-                        </Button>
-                        <Button type="primary" loading={savingProject} disabled={readOnly} onClick={() => void handleSaveProjectMeta()}>
-                            保存草稿
-                        </Button>
-                    </div>
-                </header>
+                <PageHeader
+                    title="爆款视频 1:1 换品复刻"
+                    description="导入参考视频，自动拆解分镜与包装文案，配置换品分段并实时监控对比导出。"
+                    actions={
+                        <>
+                            <Link to="/shop/hot">
+                                <Button>去爆款雷达选片</Button>
+                            </Link>
+                            <Button icon={<Plus className="size-3.5" />} disabled={readOnly} onClick={resetNewProject}>
+                                新建
+                            </Button>
+                            <Button loading={savingProject} disabled={readOnly} onClick={() => void handleSaveProjectMeta()}>
+                                保存草稿
+                            </Button>
+                        </>
+                    }
+                />
 
                 {readOnly ? (
                     <div className="sv-banner" role="status">
@@ -1682,10 +1678,9 @@ export default function ShopVideoPage() {
                                         <Video className="size-4" />
                                         <h3>步骤 1：导入参考视频</h3>
                                     </div>
-                                    <span className="sv-muted-inline">支持 MP4 / MOV，单文件 ≤ 500MB 且时长 ≤ {effectiveMaxDurationSec} 秒</span>
                                 </div>
 
-                                <div className="sv-segment-subrow">
+                                <div className="sv-title-grid">
                                     <label className="sv-field">
                                         <span className="sv-field-label">项目标题</span>
                                         <Input placeholder="例如：春夏防晒衣爆款复刻" value={projectTitle} disabled={readOnly} onChange={(e) => setProjectTitle(e.target.value)} />
@@ -1713,7 +1708,7 @@ export default function ShopVideoPage() {
                                         <button type="button" className="sv-dropzone" disabled={readOnly || uploadingVideo} onClick={() => videoInputRef.current?.click()}>
                                             {uploadingVideo ? <LoaderCircle className="size-6 animate-spin" /> : <Upload className="size-6" />}
                                             <strong>{uploadingVideo ? `正在上传参考视频… ${uploadProgress}%` : "点击选择本地参考视频"}</strong>
-                                            <span className="sv-muted-inline">自动校验大小 ≤ 500MB、时长 ≤ {effectiveMaxDurationSec} 秒</span>
+                                            <span className="sv-muted-inline">支持 MP4 / MOV，单文件 ≤ 500MB 且时长 ≤ {effectiveMaxDurationSec} 秒</span>
                                         </button>
                                         {uploadingVideo ? <Progress percent={uploadProgress} showInfo={false} style={{ marginTop: 8 }} /> : null}
                                     </div>
@@ -1771,9 +1766,9 @@ export default function ShopVideoPage() {
                                 ) : null}
 
                                 <div className="sv-step-footer">
-                                    <span className="sv-muted-inline">完成参考视频导入后即可进入镜头拆解与商品 OCR 核验</span>
-                                    <Button type="primary" onClick={() => setActiveStep(1)}>
-                                        下一步：拆解与 OCR 核验
+                                    <span className="sv-muted-inline">{sourceVideo ? "参考视频已就绪，可进入下一步" : "请先导入参考视频"}</span>
+                                    <Button type="primary" disabled={!sourceVideo} onClick={() => setActiveStep(1)}>
+                                        下一步：拆解与核验
                                     </Button>
                                 </div>
                             </section>
@@ -1825,14 +1820,14 @@ export default function ShopVideoPage() {
                                 </div>
 
                                 {productImages.length === 0 ? (
-                                    <WorkspaceState compact icon="assets" kind="first-use" title="请上传 1~5 张商品或包装图" description="上传后自动生成 3:1 无损白边补白预览，并尝试识别包装文字供您核验。" />
+                                    <WorkspaceState compact icon="assets" kind="first-use" title="请上传 1~5 张商品或包装图" description="上传后自动留白保护包装完整度，并尝试识别包装文字供您核验。" />
                                 ) : (
                                     <div className="sv-product-grid">
                                         {productImages.map((img, i) => (
                                             <div key={img.resourceId} className="sv-product-card">
                                                 <div className="sv-product-preview">
-                                                    <img src={img.paddedPreviewUrl || img.url} alt={`商品图 ${i + 1} 3:1 补白预览`} />
-                                                    <span className="sv-product-raw-badge">3:1 无损补白预览</span>
+                                                    <img src={img.paddedPreviewUrl || img.url} alt={`商品图 ${i + 1} 白边保护预览`} />
+                                                    <span className="sv-product-raw-badge">白边保护预览</span>
                                                 </div>
                                                 <div className="sv-product-actions">
                                                     <Button size="small" loading={ocrRunning} disabled={readOnly || !ocrEnabled || ocrRunning || !activeProjectId} onClick={() => activeProjectId && void runPackageOCR(activeProjectId, img.resourceId)}>
@@ -1896,7 +1891,7 @@ export default function ShopVideoPage() {
                             <section className="sv-card">
                                 <div className="sv-section-head">
                                     <h3>步骤 3：分段镜头配置与音色</h3>
-                                    <span className="sv-muted-inline">支持 1~{effectiveMaxSegments} 段分镜独立设置景别、提示词、口播、参考图与 3:1 无损补白</span>
+                                    <span className="sv-muted-inline">支持 1~{effectiveMaxSegments} 段分镜独立设置景别、提示词、口播与参考图</span>
                                 </div>
 
                                 {modelsQuery.isFetched && videoModelOptions.length === 0 ? (
@@ -1971,7 +1966,7 @@ export default function ShopVideoPage() {
 
                                 <div className="sv-step-footer">
                                     <Button onClick={() => setActiveStep(2)}>返回调整分段</Button>
-                                    <span className="sv-muted-inline">SSE 事件流支持 Last-Event-ID 断线自动续传</span>
+                                    <span className="sv-muted-inline">进度实时同步，支持断线自动续传</span>
                                 </div>
                             </section>
                         ) : null}

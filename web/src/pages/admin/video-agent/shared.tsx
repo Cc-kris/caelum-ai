@@ -28,9 +28,9 @@ export const VIDEO_AGENT_SECTION_META: Record<AdminVideoAgentSection, { label: s
     },
     knowledge: {
         label: "视频知识库",
-        shortLabel: "知库",
-        title: "视频知识库与技能管理",
-        description: "统一启停、编辑覆盖与还原 10 张视频模型知识卡、9 项复刻技能与 33 项带货剧本技能。",
+        shortLabel: "知识库",
+        title: "视频知识库",
+        description: "管理视频模型知识卡、复刻技能及剧本与导演方法的启停和内容覆盖。",
     },
     tasks: {
         label: "视频任务",

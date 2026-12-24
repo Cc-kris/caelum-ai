@@ -206,7 +206,7 @@ export function SegmentEditor({
                                         {thumbSrc ? <img src={thumbSrc} alt={`分段 ${idx + 1} 参考图`} /> : <span>无参考图</span>}
                                     </div>
                                     <div className="sv-seg-pad-toggle">
-                                        <span>3:1 无损补白</span>
+                                        <span>包装白边保护</span>
                                         <Switch size="small" checked={seg.padProductImage} disabled={disabled} onChange={(checked) => updateSegment(idx, { padProductImage: checked })} />
                                     </div>
                                     <Select
