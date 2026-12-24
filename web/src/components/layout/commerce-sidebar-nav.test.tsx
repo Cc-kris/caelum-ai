@@ -154,12 +154,12 @@ describe("CommerceSidebarNav", () => {
         assert.deepEqual(pathsByGroup, {
             agent: ["/ecommerce"],
             image: ["/shop/image", "/shop/detail", "/shop/batch", "/shop/covers"],
-            video: ["/shop/video", "/shop/script", "/shop/hot"],
+            video: ["/toolbox/video", "/shop/video", "/shop/script", "/shop/hot"],
             tools: ["/shop/canvas", "/shop/works", "/marketing"],
         });
 
         const totalChildren = COMMERCE_NAV_GROUPS.reduce((sum, group) => sum + group.children.length, 0);
-        assert.equal(totalChildren, 11);
+        assert.equal(totalChildren, 12);
     });
 
     it("hides the entire video group when all video flags are disabled", () => {

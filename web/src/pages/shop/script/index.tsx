@@ -766,7 +766,7 @@ export default function ShopScriptPage() {
     const historyTotal = projectsQuery.data?.total ?? 0;
 
     return (
-        <WorkspacePage>
+        <WorkspacePage fluid scroll={false}>
             <div className="shop-script-page">
                 <PageHeader
                     title="电商带货剧本"

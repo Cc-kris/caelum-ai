@@ -22,10 +22,12 @@
     display: flex;
     width: 100%;
     max-width: 1600px;
+    height: 100%;
     margin: 0 auto;
+    overflow: hidden;
     flex-direction: column;
     gap: var(--space-3);
-    padding-bottom: var(--space-12);
+    padding: var(--space-4) var(--space-5) 0;
     color: var(--ss-ink);
 }
 
@@ -87,22 +89,26 @@ html.dark .shop-script-page {
 /* Workspace Grid */
 .ss-workspace {
     display: grid;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
     grid-template-columns: 396px minmax(0, 1fr);
     gap: var(--space-4);
-    align-items: start;
-}
-
-@media (max-width: 1180px) {
-    .ss-workspace {
-        grid-template-columns: minmax(0, 1fr);
-    }
+    align-items: stretch;
 }
 
 /* Left Parameters Panel */
 .ss-params-panel {
     display: flex;
+    height: 100%;
+    min-height: 0;
     flex-direction: column;
     gap: var(--space-3-half);
+    overflow-y: auto;
+    padding-right: 4px;
+    padding-bottom: var(--space-5);
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
 }
 
 .ss-panel-card {
@@ -328,10 +334,11 @@ html.dark .shop-script-page {
     position: sticky;
     bottom: 0;
     z-index: 10;
-    margin-bottom: -1px;
+    flex-shrink: 0;
+    margin-bottom: 0;
     border-top: 1px solid var(--ss-border);
-    background: var(--workspace-surface-strong, var(--ss-surface));
-    box-shadow: 0 -8px 20px -12px rgb(0 0 0 / 16%);
+    background: var(--ss-card);
+    box-shadow: 0 -10px 24px -14px rgb(0 0 0 / 20%);
 }
 
 /* Generate bar */
@@ -390,13 +397,20 @@ html.dark .shop-script-page {
 /* Main column */
 .ss-main-col {
     display: flex;
+    height: 100%;
     min-width: 0;
+    min-height: 0;
     flex-direction: column;
     gap: var(--space-3-half);
+    overflow-y: auto;
+    padding-bottom: var(--space-6);
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
 }
 
 .ss-handoff-bar {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
@@ -423,11 +437,35 @@ html.dark .shop-script-page {
 /* Storyboard Table */
 .ss-board-card {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     border: 1px solid var(--ss-border);
     border-radius: var(--r-2xl);
     background: var(--ss-card);
     overflow: hidden;
+}
+
+@media (max-width: 1180px) {
+    .shop-script-page {
+        height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+        padding: var(--space-3) var(--space-3) var(--space-10);
+    }
+
+    .ss-workspace {
+        flex: 0 0 auto;
+        overflow: visible;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ss-params-panel,
+    .ss-main-col {
+        height: auto;
+        overflow: visible;
+        padding-right: 0;
+        padding-bottom: 0;
+    }
 }
 
 .ss-board-toolbar {

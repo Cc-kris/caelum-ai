@@ -29,7 +29,7 @@ describe("workspace-routes and commerce-route-scope", () => {
     });
 
     it("distinguishes commerce non-canvas vs commerce canvas editor paths", () => {
-        for (const path of ["/shop", "/shop/", "/shop/workflows", "/shop/canvas", "/shop/canvas/", "/ecommerce", "/marketing", "/marketing/", "/marketing/content"]) {
+        for (const path of ["/shop", "/shop/", "/shop/workflows", "/shop/canvas", "/shop/canvas/", "/ecommerce", "/marketing", "/marketing/", "/marketing/content", "/toolbox/video", "/toolbox/video/"]) {
             assert.equal(isCommercePath(path), true);
             assert.equal(isCommerceCanvasEditorPath(path), false);
             assert.equal(isCommerceNonCanvasPath(path), true);
@@ -52,7 +52,7 @@ describe("workspace-routes and commerce-route-scope", () => {
     });
 
     it("does not misclassify /shopping or /canvas list", () => {
-        for (const path of ["/shopping", "/shoppings", "/shop-other", "/marketing-other", "/ecommerce-other"]) {
+        for (const path of ["/shopping", "/shoppings", "/shop-other", "/marketing-other", "/ecommerce-other", "/toolbox/video-other", "/toolbox/image"]) {
             assert.equal(isCommercePath(path), false);
             assert.equal(isCommerceCanvasEditorPath(path), false);
             assert.equal(isCommerceNonCanvasPath(path), false);

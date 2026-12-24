@@ -163,7 +163,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const config = useEffectiveConfig();
     const ecommerceEnabled = useUserStore((state) => state.features.ecommerceEnabled);
     const ecommerceVideoEnabled = useUserStore((state) => state.features.ecommerceVideoEnabled);
-    const videoReplicationEnabled = useUserStore((state) => state.features.videoReplicationEnabled);
+    const videoWorkbenchEnabled = useUserStore((state) => state.features.videoWorkbenchEnabled);
     const nickname = useUserStore((state) => state.user?.displayName?.trim() || state.user?.username?.trim() || "创作者");
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -2147,8 +2147,8 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
           ? `先在右侧添加${scene?.materials.required || "商品图"}，作品会显示在这里。`
           : commerceFlowNextStep(flowSteps);
     const roundDelivered = Boolean(plan && submitted > 0 && completed === total);
-    // 解除对原生 videoWorkbenchEnabled 的耦合：任一电商视频开关启用即开放入口，并跳转到 /shop/video。
-    const productVideoAvailable = isProductVideoAvailable({ ecommerceVideoEnabled, videoReplicationEnabled });
+    // 原版商品视频工作台为 /toolbox/video：开启商品视频或视频工作台任一即可进入。
+    const productVideoAvailable = isProductVideoAvailable({ ecommerceVideoEnabled, videoWorkbenchEnabled });
     const makeProductVideo = (resourceId?: string) => navigate(productVideoTarget(resourceId));
     const hasSuiteAgentReceipt = Boolean(project?.id && getEcommerceAgentRunReceipt(scope, project.id));
     const suiteAgentEligible = (draft.imageType === "set" || draft.imageType === "detail") && productReferences.length >= 1;

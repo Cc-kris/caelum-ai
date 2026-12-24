@@ -198,6 +198,8 @@ describe("CaelumTopNav", () => {
         assert.equal(isPrimaryNavItemActive("/canvas/abc", { id: "canvas", to: "/canvas" }), false);
         assert.equal(isPrimaryNavItemActive("/projects/123", { id: "projects", to: "/projects" }), true);
         assert.equal(isPrimaryNavItemActive("/shop/workflows", { id: "commerce", to: "/shop" }), true);
+        assert.equal(isPrimaryNavItemActive("/toolbox/video", { id: "commerce", to: "/shop" }), true);
+        assert.equal(isPrimaryNavItemActive("/toolbox/image", { id: "commerce", to: "/shop" }), false);
         assert.equal(isResourceToolPathActive("/skills/my-skill", "/skills"), true);
         assert.equal(isResourceToolPathActive("/assets", "/assets"), true);
         assert.equal(isResourceToolPathActive("/toolbox/image", "/assets"), false);

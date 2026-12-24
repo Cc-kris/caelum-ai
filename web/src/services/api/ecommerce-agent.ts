@@ -160,14 +160,14 @@ export type EcommerceAgentRunReceipt = {
     updatedAt: string;
 };
 
-/** 解除 productVideoAvailable 对原生 videoWorkbenchEnabled 的耦合，任一电商视频能力开启即可使用。 */
-export function isProductVideoAvailable(features: { ecommerceVideoEnabled?: boolean; videoReplicationEnabled?: boolean }): boolean {
-    return Boolean(features.ecommerceVideoEnabled || features.videoReplicationEnabled);
+/** 商品视频回归原版 /toolbox/video 工作台，开启商品视频或视频工作台任一即可使用。 */
+export function isProductVideoAvailable(features: { ecommerceVideoEnabled?: boolean; videoWorkbenchEnabled?: boolean }): boolean {
+    return Boolean(features.ecommerceVideoEnabled || features.videoWorkbenchEnabled);
 }
 
-/** 统一跳转到 /shop/video，携带 sourceImageId 参数供商品视频页承接首帧。 */
+/** 统一跳转到原版视频工作台 /toolbox/video，携带 ref 参数供页面承接首帧。 */
 export function productVideoTarget(resourceId?: string): string {
-    return resourceId ? `/shop/video?sourceImageId=${encodeURIComponent(resourceId)}` : "/shop/video";
+    return resourceId ? `/toolbox/video?ref=${encodeURIComponent(resourceId)}` : "/toolbox/video";
 }
 
 const platformNameMap: Record<string, string> = {

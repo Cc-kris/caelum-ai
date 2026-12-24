@@ -250,18 +250,19 @@ export default function ShopCanvasPage() {
                                                 <div className="shop-canvas-card-body">
                                                     <h2 className="shop-canvas-card-title">{item.title}</h2>
                                                     <p className="shop-canvas-card-desc">{item.description || "一键克隆至电商画布，替换商品参考图即可开始制作。"}</p>
+                                                    <div className="shop-canvas-card-tags">
+                                                        <span className="shop-canvas-card-node-pill">
+                                                            <GitBranch className="size-3" aria-hidden />
+                                                            {item.nodeCount} 节点
+                                                        </span>
+                                                        <span className="shop-canvas-card-cat-chip">{item.category}</span>
+                                                    </div>
                                                     <div className="shop-canvas-card-meta">
                                                         <span className="shop-canvas-card-meta-group">
                                                             <span className="shop-canvas-card-stat">
-                                                                <GitBranch className="size-3.5" aria-hidden />
-                                                                {item.nodeCount} 节点
+                                                                <Users className="size-3.5" aria-hidden />
+                                                                {item.useCount} 次使用
                                                             </span>
-                                                            {item.useCount > 0 ? (
-                                                                <span className="shop-canvas-card-stat">
-                                                                    <Users className="size-3.5" aria-hidden />
-                                                                    {item.useCount} 次
-                                                                </span>
-                                                            ) : null}
                                                         </span>
                                                         <span className="shop-canvas-card-stat" style={{ color: "var(--sc-ink-secondary)" }}>
                                                             预览

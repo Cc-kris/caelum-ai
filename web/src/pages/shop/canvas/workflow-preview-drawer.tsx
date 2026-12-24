@@ -31,8 +31,22 @@ export function WorkflowPreviewDrawer({ item, cloning, onClose, onUse }: Workflo
                             )}
                         </div>
 
+                        <div className="shop-canvas-drawer-metrics" aria-label="工作流元信息">
+                            <div className="shop-canvas-drawer-metric">
+                                <span>编排节点</span>
+                                <strong className="tabular-nums">{item.nodeCount} 节点</strong>
+                            </div>
+                            <div className="shop-canvas-drawer-metric">
+                                <span>业务分类</span>
+                                <strong>{item.category}</strong>
+                            </div>
+                            <div className="shop-canvas-drawer-metric">
+                                <span>累计复用</span>
+                                <strong className="tabular-nums">{item.useCount} 次</strong>
+                            </div>
+                        </div>
+
                         <div className="shop-canvas-drawer-tags">
-                            <Tag>{item.category}</Tag>
                             <Tag color={item.source === "official" ? "blue" : "purple"}>{item.source === "official" ? "官方精选" : "用户投稿"}</Tag>
                             {item.featured ? (
                                 <Tag color="gold">
@@ -57,18 +71,20 @@ export function WorkflowPreviewDrawer({ item, cloning, onClose, onUse }: Workflo
                         <section className="shop-canvas-drawer-section">
                             <h3>节点结构概览</h3>
                             <div className="shop-canvas-structure-flow" aria-label="节点流程示意">
-                                <span className="shop-canvas-structure-node">
-                                    <Layers className="size-3.5" aria-hidden />
-                                    输入素材节点
-                                </span>
-                                <ArrowRight className="size-3.5 opacity-50" aria-hidden />
-                                <span className="shop-canvas-structure-node">
-                                    <GitBranch className="size-3.5" aria-hidden />共 {item.nodeCount} 个节点编排
-                                </span>
-                                <ArrowRight className="size-3.5 opacity-50" aria-hidden />
-                                <span className="shop-canvas-structure-node">
-                                    <CheckCircle2 className="size-3.5" aria-hidden />约 {outputCount} 个产出步骤
-                                </span>
+                                <div className="shop-canvas-structure-node">
+                                    <Layers className="size-3.5 shrink-0" aria-hidden />
+                                    <span>素材输入</span>
+                                </div>
+                                <ArrowRight className="size-3.5 shrink-0 opacity-45" aria-hidden />
+                                <div className="shop-canvas-structure-node is-accent">
+                                    <GitBranch className="size-3.5 shrink-0" aria-hidden />
+                                    <span className="tabular-nums">{item.nodeCount} 节点编排</span>
+                                </div>
+                                <ArrowRight className="size-3.5 shrink-0 opacity-45" aria-hidden />
+                                <div className="shop-canvas-structure-node">
+                                    <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+                                    <span className="tabular-nums">约 {outputCount} 步产出</span>
+                                </div>
                             </div>
                             <p>克隆时会为当前账号生成独立画布副本与全新节点 ID，不会修改原始模板，也不包含任何私有商品素材。</p>
                         </section>

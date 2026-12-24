@@ -11,7 +11,7 @@ export type CommerceFeatureFlags = Partial<FeatureAvailability> & {
 const COMMERCE_CANVAS_EDITOR_RE = /^\/shop\/canvas\/[^/]+(?:\/|$)/;
 
 export function isCommercePath(pathname: string): boolean {
-    return pathname === "/shop" || pathname.startsWith("/shop/") || pathname === "/ecommerce" || pathname === "/marketing" || pathname.startsWith("/marketing/");
+    return pathname === "/shop" || pathname.startsWith("/shop/") || pathname === "/ecommerce" || pathname === "/marketing" || pathname.startsWith("/marketing/") || pathname === "/toolbox/video" || pathname.startsWith("/toolbox/video/");
 }
 
 export function isCommerceCanvasEditorPath(pathname: string): boolean {

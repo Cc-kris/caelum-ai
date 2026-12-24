@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Dropdown, Popover, type MenuProps } from "antd";
 import { AlertCircle, ArrowRight, ChevronDown, Coins, FolderOpen, History as HistoryIcon, ListChecks, PanelLeftClose, PanelLeftOpen, Puzzle, RefreshCw, ShoppingBag, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
+import { extractLogoBrandColor, type LogoBrandPalette } from "@/components/layout/logo-brand-color";
 import { LanguageMenu } from "@/components/layout/language-menu";
 import { SystemAnnouncementCenter } from "@/components/layout/system-announcement-center";
 import { WorkspaceAccountMenu } from "@/components/layout/workspace-account-menu";
@@ -22,7 +23,8 @@ import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { http } from "@/services/api/request";
 import { listGenerationTasks, type GenerationTask } from "@/services/api/task-center";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
-import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { appearanceLogoURL, useAppearanceStore } from "@/stores/use-appearance-store";
+import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useThemePack } from "@/themes/use-theme-pack";
@@ -330,6 +332,7 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
     const appearance = useAppearanceStore((state) => state.appearance);
+    const activeTheme = useActiveTheme();
     const theme = useThemeStore((state) => state.theme);
     const setTheme = useThemeStore((state) => state.setTheme);
     const user = useUserStore((state) => state.user);
@@ -340,7 +343,30 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
 
     const [channelMenuOpen, setChannelMenuOpen] = useState(false);
     const [jobsPopoverOpen, setJobsPopoverOpen] = useState(false);
+    const [logoBrandPalette, setLogoBrandPalette] = useState<LogoBrandPalette | null>(null);
     const channelTriggerRef = useRef<HTMLButtonElement>(null);
+
+    const logoSrc = appearanceLogoURL(appearance, activeTheme);
+    useEffect(() => {
+        if (!appearance.logoConfigured || !logoSrc) {
+            setLogoBrandPalette(null);
+            return;
+        }
+        let cancelled = false;
+        void extractLogoBrandColor(logoSrc, activeTheme).then((palette) => {
+            if (!cancelled) setLogoBrandPalette(palette);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [activeTheme, appearance.logoConfigured, logoSrc]);
+
+    const navBrandStyle: CSSProperties | undefined = logoBrandPalette
+        ? ({
+              "--nav-brand": logoBrandPalette.brand,
+              "--nav-brand-fg": logoBrandPalette.fg,
+          } as CSSProperties)
+        : undefined;
 
     const creditsEnabled = Boolean(user && features.creditsEnabled);
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled);
@@ -490,7 +516,7 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
     const showSidebarToggle = hasSidebar && (isMobileNav || !sidebarOpen);
 
     return (
-        <header className="caelum-top-nav shrink-0 flex items-center justify-between px-3 border-b">
+        <header className="caelum-top-nav shrink-0 flex items-center justify-between px-3 border-b" style={navBrandStyle} data-nav-brand-source={logoBrandPalette ? "logo" : "theme"}>
             <div className="caelum-top-nav-left">
                 {showSidebarToggle ? (
                     <button type="button" className="caelum-top-nav-icon-btn" aria-expanded={sidebarOpen} aria-label={sidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")} onClick={onToggleSidebar}>

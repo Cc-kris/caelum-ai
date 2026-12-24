@@ -312,6 +312,40 @@ html.dark .shop-canvas-market {
     -webkit-box-orient: vertical;
 }
 
+.shop-canvas-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1-half);
+}
+
+.shop-canvas-card-node-pill,
+.shop-canvas-card-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 var(--space-2);
+    border-radius: 999px;
+    font-size: var(--fs-caption);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.shop-canvas-card-node-pill {
+    border: 1px solid color-mix(in srgb, var(--sc-accent) 24%, var(--sc-border));
+    background: color-mix(in srgb, var(--sc-accent) 9%, var(--sc-card-bg));
+    color: var(--sc-ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.shop-canvas-card-cat-chip {
+    border: 1px solid var(--sc-border);
+    background: var(--sc-chip-bg);
+    color: var(--sc-ink-secondary);
+}
+
 .shop-canvas-card-meta {
     display: flex;
     align-items: center;
@@ -356,9 +390,40 @@ html.dark .shop-canvas-market {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--space-4);
     overflow-y: auto;
     padding: var(--space-5);
+}
+
+.shop-canvas-drawer-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+.shop-canvas-drawer-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--space-2-half) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface-card);
+    min-width: 0;
+}
+
+.shop-canvas-drawer-metric span {
+    font-size: var(--fs-label, 11px);
+    color: color-mix(in srgb, var(--foreground) 55%, transparent);
+}
+
+.shop-canvas-drawer-metric strong {
+    font-size: var(--fs-ui, 13px);
+    font-weight: 600;
+    color: var(--foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .shop-canvas-drawer-cover {
@@ -420,22 +485,33 @@ html.dark .shop-canvas-market {
 
 .shop-canvas-structure-flow {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: var(--space-2);
+    justify-content: space-between;
+    gap: var(--space-1-half);
 }
 
 .shop-canvas-structure-node {
     display: inline-flex;
+    flex: 1 1 0;
+    min-width: 0;
     align-items: center;
-    gap: var(--space-1-half);
-    padding: var(--space-2) var(--space-3);
+    justify-content: center;
+    gap: 5px;
+    padding: var(--space-2) var(--space-2);
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
     background: var(--surface);
     color: var(--foreground);
     font-size: var(--fs-caption);
     font-weight: 500;
+    white-space: nowrap;
+}
+
+.shop-canvas-structure-node.is-accent {
+    border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+    background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+    font-weight: 600;
 }
 
 .shop-canvas-drawer-footer {

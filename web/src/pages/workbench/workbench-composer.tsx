@@ -78,7 +78,7 @@ export function SceneSection({
     onChoose: (tool: WorkbenchTool | null) => void;
     onRetry: () => void;
 }) {
-    const subtitle = tool ? workbenchToolSubtitle(tool) : kind === "image" ? "不套用场景模板，直接描述想要的商品画面" : "不套用场景模板，直接描述镜头里发生什么";
+    const subtitle = tool ? workbenchToolSubtitle(tool) : kind === "image" ? "自由描述商品画面，不套用固定模板" : "自由描述镜头画面，不套用固定模板";
     return (
         <ComposerSection
             title="出品场景"

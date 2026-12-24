@@ -37,7 +37,7 @@ export function buildCommercePaletteEntries(features: CommerceFeatureFlags, tran
         : [];
     const groupEntries = COMMERCE_NAV_GROUPS.flatMap((group) =>
         group.children
-            .filter((child) => isCommerceNavChildEnabled(child, features))
+            .filter((child) => isCommerceNavChildEnabled(child, features) && !child.path.startsWith("/toolbox/"))
             .map((child) => ({
                 id: child.id,
                 title: translate(child.labelKey, { defaultValue: child.defaultLabel }),

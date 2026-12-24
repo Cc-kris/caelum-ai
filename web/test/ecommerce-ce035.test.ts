@@ -37,17 +37,17 @@ function createMemoryStorage(): Storage {
     };
 }
 
-describe("CE-035 video decoupling and target URL", () => {
-    test("productVideoAvailable does not depend on videoWorkbenchEnabled", () => {
-        expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoReplicationEnabled: false })).toBe(false);
-        expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoReplicationEnabled: false })).toBe(true);
-        expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoReplicationEnabled: true })).toBe(true);
-        expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoReplicationEnabled: true })).toBe(true);
+describe("CE-035 product video target regression to /toolbox/video", () => {
+    test("productVideoAvailable accepts ecommerceVideoEnabled or videoWorkbenchEnabled", () => {
+        expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoWorkbenchEnabled: false })).toBe(false);
+        expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoWorkbenchEnabled: false })).toBe(true);
+        expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoWorkbenchEnabled: true })).toBe(true);
+        expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoWorkbenchEnabled: true })).toBe(true);
     });
 
-    test("productVideoTarget points to /shop/video with encoded sourceImageId", () => {
-        expect(productVideoTarget()).toBe("/shop/video");
-        expect(productVideoTarget("res-123/a?b")).toBe("/shop/video?sourceImageId=res-123%2Fa%3Fb");
+    test("productVideoTarget points to /toolbox/video with encoded ref", () => {
+        expect(productVideoTarget()).toBe("/toolbox/video");
+        expect(productVideoTarget("res-123/a?b")).toBe("/toolbox/video?ref=res-123%2Fa%3Fb");
     });
 });
 
