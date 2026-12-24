@@ -3,7 +3,7 @@ import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";
 
-import { COMMERCE_NAV_GROUPS, isCommerceNavChildEnabled } from "@/components/layout/commerce-sidebar-nav";
+import { COMMERCE_HOME_NAV_ITEM, COMMERCE_NAV_GROUPS, isCommerceNavChildEnabled } from "@/components/layout/commerce-sidebar-nav";
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
 import type { CommerceFeatureFlags } from "@/lib/commerce-route-scope";
@@ -23,18 +23,29 @@ export type PaletteEntry = {
 
 type TranslateFn = (key: string, options?: { defaultValue?: string }) => string;
 
-/** 按功能开关生成电商与营销子页的命令面板跳转条目（复用 COMMERCE_NAV_GROUPS 单一来源，绝不暴露 /toolbox/*）。 */
+/** 按功能开关生成电商与营销子页的命令面板跳转条目（复用 COMMERCE_HOME_NAV_ITEM 与 COMMERCE_NAV_GROUPS 单一来源，绝不暴露 /toolbox/*）。 */
 export function buildCommercePaletteEntries(features: CommerceFeatureFlags, translate: TranslateFn): PaletteEntry[] {
-    return COMMERCE_NAV_GROUPS.flatMap((group) =>
+    const homeEntries: PaletteEntry[] = isCommerceNavChildEnabled(COMMERCE_HOME_NAV_ITEM, features)
+        ? [
+              {
+                  id: COMMERCE_HOME_NAV_ITEM.id,
+                  title: translate(COMMERCE_HOME_NAV_ITEM.labelKey, { defaultValue: COMMERCE_HOME_NAV_ITEM.defaultLabel }),
+                  icon: COMMERCE_HOME_NAV_ITEM.icon ?? Home,
+                  to: COMMERCE_HOME_NAV_ITEM.path,
+              },
+          ]
+        : [];
+    const groupEntries = COMMERCE_NAV_GROUPS.flatMap((group) =>
         group.children
             .filter((child) => isCommerceNavChildEnabled(child, features))
             .map((child) => ({
                 id: child.id,
                 title: translate(child.labelKey, { defaultValue: child.defaultLabel }),
-                icon: group.icon,
+                icon: child.icon ?? group.icon,
                 to: child.path,
             })),
     );
+    return [...homeEntries, ...groupEntries];
 }
 
 /** 构造命令面板全部条目：保留工作台基础入口并按开关追加电商/营销子页。 */
