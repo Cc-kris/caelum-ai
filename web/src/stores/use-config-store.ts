@@ -117,6 +117,11 @@ export type ModelChannel = {
         cacheWriteTokenPriceMicrocredits?: number;
         capabilityConfig?: ModelCapabilityConfig;
         logicalModelId?: string;
+        directoryCategoryId?: string;
+        directoryCategoryName?: string;
+        directoryCategoryIcon?: string;
+        directoryParentName?: string;
+        directoryParentIcon?: string;
         logicalCapabilitySpec?: CapabilitySpec;
         logicalCapabilityProfiles?: CapabilitySpec[];
         logicalPriceTiers?: PublicLogicalModelPriceTier[];

@@ -400,6 +400,18 @@ func MatchCapability(spec CapabilitySpec, intent ModelRequestIntent) CapabilityM
 		}
 		constraint, declared := spec.Options[canonical]
 		if !declared {
+			if normalizeCapability(spec.Capability) == "image" {
+				for _, parameter := range spec.ImageParameters {
+					if parameter.Name == canonical {
+						// imageParameters 已在上方通过 resolveImageParameterValues 按 schema 校验。
+						declared = true
+						break
+					}
+				}
+				if declared {
+					continue
+				}
+			}
 			addIssue("option", canonical, "不支持参数 "+capabilityOptionLabel(name))
 			continue
 		}
@@ -536,6 +548,11 @@ func inactiveCapabilityOptionValue(name string, value any) bool {
 		if normalized == "" {
 			return true
 		}
+		if name == "thinkingLevel" {
+			// auto = 用模型默认档位；deep = 最高档（不含 max），都是请求侧意图而非具体档位，
+			// 不能要求模型的能力声明里必须列出这两个值。
+			return strings.EqualFold(normalized, ThinkingIntentAuto) || strings.EqualFold(normalized, ThinkingIntentDeep)
+		}
 		return (name == "quality" || name == "imageResolution") && (strings.EqualFold(normalized, "auto") || strings.EqualFold(normalized, "any"))
 	case float64:
 		return typed == 0
@@ -594,6 +611,8 @@ func capabilityOptionLabel(name string) string {
 		return "语速"
 	case "audioInstructions":
 		return "朗读指令"
+	case "thinkingLevel":
+		return "思考档位"
 	default:
 		return name
 	}
@@ -724,7 +743,7 @@ func isCapabilityOptionFor(capability string, name string) bool {
 		return name == "audioVoice" || name == "audioFormat" || name == "audioSpeed" || name == "audioInstructions"
 	case "text":
 		// systemPrompt 是请求内容，不是供应线路能力维度，不能参与路由匹配。
-		return false
+		return name == "thinkingLevel"
 	default:
 		return false
 	}

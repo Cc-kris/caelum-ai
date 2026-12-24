@@ -192,6 +192,7 @@ type ComposerProps = {
     videoQuality: string;
     setVideoQuality: (value: string) => void;
     count: string;
+    modelCountOptions?: string[];
     setCount: (value: string) => void;
     textStreaming: boolean;
     setTextStreaming: (value: boolean) => void;
@@ -243,8 +244,14 @@ export function CreationComposer(props: ComposerProps) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const userId = useUserStore((state) => state.user?.id);
     const priceChannel = resolveModelChannel(props.config, props.model);
-    // 实际提交单数与 index.tsx 的 taskCount 同样 clamp。
-    const imageTaskCount = Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(props.count)) || 1));
+    const supportedImageCounts = props.modelCountOptions?.map(Number).filter((value) => Number.isInteger(value) && value >= 1 && value <= imageBatchLimit);
+    // 实际提交单数与 UI 一致，受模型能力和账号批量上限共同约束。
+    const requestedImageCount = Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(props.count)) || 1));
+    const imageTaskCount = supportedImageCounts?.length
+        ? supportedImageCounts.reduce((closest, value) => (Math.abs(value - requestedImageCount) < Math.abs(closest - requestedImageCount) ? value : closest))
+        : props.modelCountOptions !== undefined
+          ? 1
+          : requestedImageCount;
     // 服务端按单任务报价，图片按每单 1 张询价，显示时再乘实际单数。
     const quoteRequirements = useMemo(() => (props.mode === "image" ? { ...props.modelRequirements, options: { ...props.modelRequirements.options, count: 1 } } : props.modelRequirements), [props.mode, props.modelRequirements]);
     const quoteRequest = useMemo(() => modelQuoteRequest(props.config, props.model, props.mode, quoteRequirements), [props.config, props.mode, props.model, quoteRequirements]);
@@ -813,8 +820,10 @@ function ModePicker({ mode, onModeChange }: { mode: CreationMode; onModeChange: 
 
 function GenerationSettingsMenu(props: ComposerProps) {
     const [open, setOpen] = useState(false);
-    // 张数上限与发送时的实际单数保持一致。
+    // 张数同时受模型规格和账号并发上限约束。
     const imageBatchLimit = Math.min(15, useGenerationBatchLimit());
+    const supportedCounts = (props.modelCountOptions ?? countOptions).map(Number).filter((value) => Number.isInteger(value) && value >= 1 && value <= imageBatchLimit);
+    const imageCountLimit = supportedCounts.length ? Math.max(...supportedCounts) : Math.min(1, imageBatchLimit);
     const activeQualityOptions = props.imageProfile.quality.values.map((value) => qualityOptions.find((item) => item.value === value) || { value, label: imageQualityLabel(value), description: "模型支持的质量/分辨率" });
     const qualityLabel = activeQualityOptions.find((item) => item.value === props.quality)?.label || qualityOptions.find((item) => item.value === props.quality)?.label || props.quality || "自动";
     // 尺寸/比例/分辨率选项取同显示名分组内全部模型的并集，路由模型只决定发送参数。
@@ -835,7 +844,7 @@ function GenerationSettingsMenu(props: ComposerProps) {
     const imageSummary = [
         ...(mergedProfile.size.parameter !== "none" ? [referenceImageSizeSelected ? referenceImageSizeLabel : usesImageResolutionPicker ? formatImageResolutionSize(props.ratio, imageResolutionOptions) : props.ratio] : []),
         ...(props.imageProfile.quality.supported ? [qualityLabel] : []),
-        ...(imageBatchLimit > 1 ? [props.count] : []),
+        ...(supportedCounts.some((value) => value > 1) ? [String(Math.min(imageCountLimit, Number(props.count) || 1))] : []),
     ].join(" · ");
     const videoRatioSupported = props.mode === "video" && ratios.length > 0;
     const summary = props.mode === "video" ? [...(videoRatioSupported ? [props.ratio] : []), ...(videoResolutionSupported ? [videoResolutionLabel(props.videoQuality)] : [])].join(" · ") : imageSummary;
@@ -844,7 +853,7 @@ function GenerationSettingsMenu(props: ComposerProps) {
             <div className="creation-parameter-menu max-h-[65vh] overflow-y-auto">
                 <ImageParameterFields
                     profile={props.imageProfile}
-                    countLimit={imageBatchLimit}
+                    countLimit={imageCountLimit}
                     config={{ size: props.ratio, quality: props.quality, imageResolution: props.imageResolution, imageParameters: props.imageParameters, count: props.count, transparentBackground: props.config.transparentBackground }}
                     onChange={(key, value) => {
                         const setters = {
@@ -918,26 +927,31 @@ function GenerationSettingsMenu(props: ComposerProps) {
                                 </div>
                             </SettingSection>
                         ) : null}
-                        {imageBatchLimit > 1 ? (
-                            <SettingSection title="生成张数" value={`${props.count} 张`}>
+                        {supportedCounts.some((value) => value > 1) ? (
+                            <SettingSection title="生成张数" value={`${Math.min(imageCountLimit, Number(props.count) || 1)} 张`}>
                                 <div className="creation-parameter-content">
                                     <div className="creation-choice-grid is-count">
-                                        {countOptions
-                                            .filter((option) => Number(option) <= imageBatchLimit)
-                                            .map((option) => (
+                                        {supportedCounts.map((value) => {
+                                            const option = String(value);
+                                            return (
                                                 <button key={option} type="button" aria-pressed={option === props.count} className={option === props.count ? "is-selected" : ""} onClick={() => props.setCount(option)}>
                                                     {option}
                                                 </button>
-                                            ))}
+                                            );
+                                        })}
                                     </div>
                                     <label className="creation-custom-value">
                                         <span>自定义</span>
                                         <input
                                             inputMode="numeric"
                                             pattern="[0-9]*"
-                                            value={props.count}
-                                            onChange={(event) => props.setCount(String(Math.max(1, Math.min(imageBatchLimit, Number(event.target.value) || 1))))}
-                                            aria-label={`生成张数，范围 1 到 ${imageBatchLimit}`}
+                                            value={String(Math.min(imageCountLimit, Number(props.count) || 1))}
+                                            onChange={(event) => {
+                                                const requested = Math.max(1, Math.min(imageCountLimit, Number(event.target.value) || 1));
+                                                const nearest = props.modelCountOptions?.length ? supportedCounts.reduce((best, value) => (Math.abs(value - requested) < Math.abs(best - requested) ? value : best)) : requested;
+                                                props.setCount(String(nearest));
+                                            }}
+                                            aria-label={`生成张数，范围 1 到 ${imageCountLimit}`}
                                         />
                                         <em>张</em>
                                     </label>

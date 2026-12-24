@@ -301,6 +301,8 @@ const routes: RouteObject[] = [
                     { path: "request-protocols", element: <RequestProtocolsPage /> },
                     // 关闭前台模型只影响用户端模型来源；后台仍可进入，便于开启前先配置。
                     { path: "models", element: <LogicalModelsPage /> },
+                    { path: "logical-models", element: <Navigate to="/admin/models" replace /> },
+                    { path: "model-directory", element: <Navigate to="/admin/models" replace /> },
                     { path: "ecommerce", element: <Navigate to="/admin/ecommerce/agent" replace /> },
                     { path: "ecommerce/agent", element: <EcommerceAgentConfigPage /> },
                     { path: "ecommerce/library", element: <EcommerceManagementPage /> },

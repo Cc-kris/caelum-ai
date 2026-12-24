@@ -10,6 +10,68 @@ import (
 )
 
 func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
+	r.GET("/admin/model-directory/categories", func(c *gin.Context) {
+		actor, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		items, err := svc.AdminModelDirectoryCategories(actor)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"categories": items})
+	})
+	r.POST("/admin/model-directory/categories", func(c *gin.Context) {
+		actor, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var req service.ModelDirectoryCategoryRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, errors.New("目录参数格式错误"))
+			return
+		}
+		item, err := svc.SaveAdminModelDirectoryCategory(actor, req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"category": item})
+	})
+	r.PATCH("/admin/model-directory/categories/:id", func(c *gin.Context) {
+		actor, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var req service.ModelDirectoryCategoryRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, errors.New("目录参数格式错误"))
+			return
+		}
+		req.ID = c.Param("id")
+		item, err := svc.SaveAdminModelDirectoryCategory(actor, req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"category": item})
+	})
+	r.DELETE("/admin/model-directory/categories/:id", func(c *gin.Context) {
+		actor, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.DeleteAdminModelDirectoryCategory(actor, c.Param("id")); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"ok": true})
+	})
 	r.GET("/models", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

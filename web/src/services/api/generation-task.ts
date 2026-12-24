@@ -336,7 +336,11 @@ function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepa
             ...(workflow ? { execution: workflowPublicExecution(workflow) } : {}),
             config: backendProviderConfig(config, mode),
             ...(layeredGeneration ? { layering: layeredGeneration } : {}),
-            capabilityOptions: logicalModelId ? { ...logicalCapabilityOptions(config, mode), ...(layeredGeneration ? { layerCount: layeredGeneration.layerCount } : {}) } : layeredGeneration ? { layerCount: layeredGeneration.layerCount } : undefined,
+            capabilityOptions: logicalModelId
+                ? { ...logicalCapabilityOptions(config, mode, options.thinkingLevel), ...(layeredGeneration ? { layerCount: layeredGeneration.layerCount } : {}) }
+                : layeredGeneration
+                  ? { layerCount: layeredGeneration.layerCount }
+                  : undefined,
             textHistory: options.textHistory,
             ...(mode === "text" ? { textOptions: { stream: options.streamText !== false, ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}) } } : {}),
             referenceImages: prepared.referenceImages,
@@ -533,10 +537,10 @@ function workflowPublicExecution(workflow: GenerationWorkflowExecution) {
     };
 }
 
-function logicalCapabilityOptions(config: AiConfig, mode: BackendGenerationMode) {
+function logicalCapabilityOptions(config: AiConfig, mode: BackendGenerationMode, thinkingLevel?: string) {
     if (mode === "image") {
-        const values = imageParameterRequest(modelCapabilityConfigFor(config, config.model).image!, config, true);
-        if (values) return values;
+        const imageValues = imageParameterRequest(modelCapabilityConfigFor(config, config.model).image!, config, true);
+        if (imageValues) return imageValues;
     }
     const channel = resolveModelChannel(config, config.model);
     const spec = channel.modelCosts?.find((item) => item.model === modelOptionName(config.model))?.logicalCapabilitySpec;
@@ -547,11 +551,18 @@ function logicalCapabilityOptions(config: AiConfig, mode: BackendGenerationMode)
               ? { size: config.size, videoSeconds: Number(config.videoSeconds), vquality: config.vquality, videoGenerateAudio: config.videoGenerateAudio === "true", videoWatermark: config.videoWatermark === "true" }
               : mode === "audio"
                 ? { audioVoice: config.audioVoice, audioFormat: config.audioFormat, audioSpeed: Number(config.audioSpeed), audioLanguage: config.audioLanguage, audioDialect: config.audioDialect }
-                : {};
-    const filtered = Object.fromEntries(Object.entries(candidates).filter(([key]) => Boolean(spec?.options?.[key])));
-    // 只把前台模型声明过的参数送进能力匹配。未声明的 quality 不能因为画布选了 4K 档位
-    // 而被硬塞进去，否则会报“不支持参数 生成质量”；插件仍从 config.quality 读取档位。
-    return filtered;
+                : { thinkingLevel };
+
+    // CapabilitySpec is the source of truth for every model type. Forward configured options
+    // by their declared names so text and newly added provider parameters participate in routing.
+    const configValues = config as unknown as Record<string, unknown>;
+    for (const key of Object.keys(spec?.options || {})) {
+        const value = key === "thinkingLevel" ? thinkingLevel : configValues[key];
+        if (value !== undefined && value !== null && value !== "") candidates[key] = value;
+    }
+    return Object.fromEntries(
+        Object.entries(candidates).filter(([key, value]) => (Boolean(spec?.options?.[key]) || (mode === "image" && spec?.imageParameters?.some((field) => field.name === key))) && value !== undefined && value !== null && value !== ""),
+    );
 }
 
 function omittedImageQuality(value: string | undefined) {

@@ -18,6 +18,27 @@ type ModelCapabilityConfig struct {
 	Text           *TextCapabilityConfig    `json:"text,omitempty"`
 	Image          *ImageCapabilityConfig   `json:"image,omitempty"`
 	Video          *VideoCapabilityConfig   `json:"video,omitempty"`
+	Audio          *AudioCapabilityConfig   `json:"audio,omitempty"`
+}
+
+// AudioCapabilityConfig 声明音频（语音合成等）模型的真实可选项。
+// 语音、格式为可枚举集合；语速为范围数值；朗读指令为可选开关。
+// 各字段为空或未设置时表示该维度不参与路由约束（兼容未配置能力参数的旧音频模型）。
+type AudioCapabilityConfig struct {
+	Voices       []string            `json:"voices,omitempty"`
+	Formats      []string            `json:"formats,omitempty"`
+	Speed        *AudioSpeedConfig   `json:"speed,omitempty"`
+	Instructions *AudioFeatureConfig `json:"instructions,omitempty"`
+}
+
+type AudioSpeedConfig struct {
+	Min  float64 `json:"min"`
+	Max  float64 `json:"max"`
+	Step float64 `json:"step,omitempty"`
+}
+
+type AudioFeatureConfig struct {
+	Supported bool `json:"supported"`
 }
 
 type TextCapabilityConfig struct {
@@ -235,9 +256,6 @@ func normalizedChannelModelCapability(channelModel *model.ChannelModel, registri
 		}
 		registry = release.Registry
 	}
-	if channelModel.Capability == "audio" {
-		return nil, nil
-	}
 	config, err := DecodeModelCapabilityConfig(channelModel.CapabilityConfigJSON)
 	if err != nil {
 		return nil, fmt.Errorf("解析渠道模型能力配置失败：%w", err)
@@ -268,10 +286,7 @@ func customMediaCapability(mode string, config providerConfig, registry *protoco
 }
 
 func NormalizeModelCapabilityConfigForModel(capability string, protocol string, modelName string, input *ModelCapabilityConfig, registries ...*protocolcontract.Registry) (*ModelCapabilityConfig, error) {
-	if capability == "audio" {
-		return nil, nil
-	}
-	if capability != "text" && capability != "image" && capability != "video" {
+	if capability != "text" && capability != "image" && capability != "video" && capability != "audio" {
 		return nil, BadAuthRequest("不支持的渠道模型能力：" + capability)
 	}
 	var registry *protocolcontract.Registry
@@ -346,6 +361,31 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 			return nil, err
 		}
 		return value, nil
+	}
+	if capability == "audio" {
+		audio := &AudioCapabilityConfig{}
+		if input != nil && input.Audio != nil {
+			copied := *input.Audio
+			audio = &copied
+		}
+		audio.Voices = normalizeAudioOptionValues(audio.Voices)
+		audio.Formats = normalizeAudioOptionValues(audio.Formats)
+		if audio.Speed != nil {
+			if audio.Speed.Min <= 0 && audio.Speed.Max <= 0 {
+				audio.Speed = nil
+			} else {
+				if audio.Speed.Min <= 0 {
+					audio.Speed.Min = 0.5
+				}
+				if audio.Speed.Max < audio.Speed.Min {
+					audio.Speed.Max = audio.Speed.Min
+				}
+				if audio.Speed.Step <= 0 {
+					audio.Speed.Step = 0.1
+				}
+			}
+		}
+		return &ModelCapabilityConfig{Version: 1, MediaTransport: transport, Audio: audio}, nil
 	}
 	if input == nil || input.Video == nil {
 		return nil, BadAuthRequest("请配置视频模型能力参数")
@@ -573,10 +613,6 @@ func applyModelSpecificVideoCapability(profile *VideoCapabilityConfig, protocol 
 // 渠道模型能力参数是唯一事实来源，前台模型供应线路直接引用该规格。
 func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capability string) (CapabilitySpec, error) {
 	spec := CapabilitySpec{Version: 1, Capability: capability, Inputs: map[string]InputConstraint{}, Options: map[string]OptionConstraint{}}
-	// 音频模型当前没有可编辑的渠道能力 JSON，使用空能力规格表示“无额外路由约束”。
-	if capability == "audio" {
-		return spec, nil
-	}
 	if config == nil {
 		switch capability {
 		case "text":
@@ -585,6 +621,9 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 			return spec, BadAuthRequest("渠道图片模型尚未配置能力参数")
 		case "video":
 			return spec, BadAuthRequest("渠道视频模型尚未配置能力参数")
+		case "audio":
+			// 未配置能力参数的旧音频模型沿用“无额外路由约束”的语义。
+			return spec, nil
 		default:
 			return spec, BadAuthRequest("渠道模型尚未配置能力参数")
 		}
@@ -596,6 +635,28 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 		}
 		addInputConstraint(spec.Inputs, "image", 0, config.Text.References.MaxImages)
 		addInputConstraint(spec.Inputs, "video", 0, config.Text.References.MaxVideos)
+		if config.Text.Thinking != nil && len(config.Text.Thinking.Levels) > 0 {
+			spec.Options["thinkingLevel"] = anyValues(sortedThinkingLevels(config.Text.Thinking.Levels))
+		}
+	case "audio":
+		if config.Audio != nil {
+			if len(config.Audio.Voices) > 0 {
+				spec.Options["audioVoice"] = anyValues(config.Audio.Voices)
+			}
+			if len(config.Audio.Formats) > 0 {
+				spec.Options["audioFormat"] = anyValues(config.Audio.Formats)
+			}
+			if config.Audio.Speed != nil {
+				step := config.Audio.Speed.Step
+				if step <= 0 {
+					step = 0.1
+				}
+				spec.Options["audioSpeed"] = numericRange(config.Audio.Speed.Min, config.Audio.Speed.Max, step)
+			}
+			if config.Audio.Instructions != nil && config.Audio.Instructions.Supported {
+				spec.Options["audioInstructions"] = boolValues(true)
+			}
+		}
 	case "image":
 		if config.Image == nil {
 			return spec, BadAuthRequest("渠道图片模型尚未配置能力参数")
@@ -752,4 +813,27 @@ func addInputConstraint(inputs map[string]InputConstraint, name string, min int,
 		return
 	}
 	inputs[name] = InputConstraint{Min: min, Max: max}
+}
+
+func normalizeAudioOptionValues(values []string) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" || slices.Contains(result, trimmed) {
+			continue
+		}
+		result = append(result, trimmed)
+	}
+	slices.Sort(result)
+	return result
+}
+
+func sortedThinkingLevels(levels []string) []string {
+	result := make([]string, 0, len(levels))
+	for _, level := range thinkingLevelOrder {
+		if slices.Contains(levels, level) {
+			result = append(result, level)
+		}
+	}
+	return result
 }

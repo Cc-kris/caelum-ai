@@ -34,11 +34,13 @@ export function groupModelsForPicker(config: AiConfig, options: string[]): Model
         const directModels = models.filter((value) => isDirectSystemModel(config, value));
         for (const value of directModels) {
             const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
-            const label = cost?.displayName?.trim() || "未分类";
+            const category = cost?.directoryCategoryName?.trim();
+            const parent = cost?.directoryParentName?.trim();
+            const label = category ? (parent && parent !== category ? `${parent} / ${category}` : category) : cost?.displayName?.trim() || "未分类";
             const key = JSON.stringify(["product", label]);
             let group = groups.get(key);
             if (!group) {
-                group = { key, label, icon: modelIcon(config, value), scope: "平台服务", kind: "product", models: [] };
+                group = { key, label, icon: category ? cost?.directoryParentIcon || cost?.directoryCategoryIcon || modelIcon(config, value) : modelIcon(config, value), scope: "平台服务", kind: "product", models: [] };
                 groups.set(key, group);
             }
             group.models.push({ key: value, label: modelChannelLabel(config, value), models: [value] });

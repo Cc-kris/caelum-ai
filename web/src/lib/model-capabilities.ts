@@ -41,6 +41,22 @@ export type ModelCapabilityConfig = {
     text?: TextCapabilityConfig;
     image?: ImageCapabilityConfig;
     video?: VideoCapabilityConfig;
+    audio?: AudioCapabilityConfig;
+};
+
+/**
+ * 音频（语音合成）模型的可选项声明，与后端 AudioCapabilityConfig 对齐。
+ * 每个维度留空表示该维度不参与线路匹配，因此旧音频模型只需保存空对象即可保持原行为。
+ */
+export type AudioCapabilityConfig = {
+    /** 上游支持的音色标识；空数组表示不限制音色。 */
+    voices?: string[];
+    /** 上游支持的音频格式（mp3/wav/opus 等）；空数组表示不限制。 */
+    formats?: string[];
+    /** 语速可调范围，单位倍；未设置表示不支持调节语速。 */
+    speed?: { min: number; max: number; step?: number };
+    /** 是否支持自然语言朗读指令（instructions）。 */
+    instructions?: { supported: boolean };
 };
 
 export type TextCapabilityConfig = {
@@ -235,6 +251,21 @@ export function normalizeModelCapabilityConfig(config: ModelCapabilityConfig): M
                   layerDecomposition: normalizeImageLayeringCapability(config.image.layerDecomposition),
               }
             : undefined,
+        audio: config.audio
+            ? {
+                  ...config.audio,
+                  voices: normalizeCapabilityStrings(config.audio.voices || []),
+                  formats: normalizeCapabilityStrings(config.audio.formats || []),
+                  speed: config.audio.speed
+                      ? {
+                            min: Number(config.audio.speed.min) > 0 ? Number(config.audio.speed.min) : 0.5,
+                            max: Math.max(Number(config.audio.speed.min) > 0 ? Number(config.audio.speed.min) : 0.5, Number(config.audio.speed.max) || 1),
+                            step: Number(config.audio.speed.step) > 0 ? Number(config.audio.speed.step) : 0.1,
+                        }
+                      : undefined,
+                  instructions: config.audio.instructions?.supported ? { supported: true } : undefined,
+              }
+            : config.audio,
         video: config.video
             ? resolveWorkflowVideoScreenSpec({
                   ...config.video,
@@ -512,6 +543,11 @@ export function videoProfileForOperation(profile: VideoCapabilityConfig, operati
         ratios,
         defaultRatio: ratios.includes(profile.defaultRatio) ? profile.defaultRatio : (ratios[0] ?? ""),
     };
+}
+
+/** 音频模型的默认能力配置：各维度留空，等于“不限制”，直到管理员显式填写。 */
+export function defaultAudioCapabilityConfig(): AudioCapabilityConfig {
+    return { voices: [], formats: [] };
 }
 
 export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = ""): ModelCapabilityConfig {

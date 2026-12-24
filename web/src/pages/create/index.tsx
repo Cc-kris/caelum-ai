@@ -14,7 +14,7 @@ import { generationErrorCode, generationErrorMessage } from "@/lib/generation-er
 import { creationMessageMayHaveExternalVideoResult } from "@/lib/creation-message-recovery";
 import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { isGenerationCostUncertainError } from "@/lib/canvas/canvas-generation-batch";
-import { imageParameterRequest } from "@/lib/image-parameters";
+import { imageParameterRequest, parseImageParameters } from "@/lib/image-parameters";
 import { creationResultAssetIds, creationResultStorageKeysForMessage } from "@/lib/canvas/canvas-asset-handoff";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
@@ -24,7 +24,7 @@ import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
 import { LEGACY_TEXT_THINKING_CONFIG, isThinkingLevel, resolveThinkingLevel, thinkingLevelsFor, type ThinkingLevel, type ThinkingRequest } from "@/lib/text-thinking";
 import { modelCapabilityConfigFor, videoDurationAllowed, videoDurationOptions } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, mediaSettingIssues } from "@/lib/media-settings";
-import { inferVideoOperation, modelGroupReferenceLimits, resolveCompatibleModel, mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
+import { inferVideoOperation, logicalModelOptionValues, modelGroupReferenceLimits, resolveCompatibleModel, mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
 import type { BackendGenerationResult } from "@/services/api/generation-task";
 import type { Skill } from "@/services/api/skills";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -317,10 +317,69 @@ export default function CreatePage() {
                   : config,
         [config, mode, ratio, seconds, selectedModel, videoQuality, quality, imageResolution, imageParameters, count],
     );
-    const imageProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).image!, [config, selectedModel]);
-    const videoProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).video!, [config, selectedModel]);
+    const imageProfile = useMemo(() => {
+        const profile = modelCapabilityConfigFor(config, selectedModel).image!;
+        const selected = { ...parseImageParameters(imageParameters), size: ratio, imageResolution, quality, count: Number(count), transparentBackground: config.transparentBackground === "true" };
+        const valuesFor = (name: string) => logicalModelOptionValues(config, selectedModel, name, selected)?.map(String);
+        const sizeValues = valuesFor("size");
+        const qualityValues = valuesFor("quality");
+        const resolutionValues = valuesFor("imageResolution");
+        return {
+            ...profile,
+            ...(sizeValues ? { size: { ...profile.size, values: sizeValues, default: sizeValues.includes(profile.size.default) ? profile.size.default : sizeValues[0] || "" } } : {}),
+            ...(qualityValues ? { quality: { ...profile.quality, values: qualityValues, default: qualityValues.includes(profile.quality.default) ? profile.quality.default : qualityValues[0] || "" } } : {}),
+            ...(resolutionValues ? { resolution: { ...profile.resolution, values: resolutionValues, default: resolutionValues.includes(profile.resolution.default) ? profile.resolution.default : resolutionValues[0] || "" } } : {}),
+            ...(profile.parameters?.length
+                ? {
+                      parameters: profile.parameters.map((field) => {
+                          const values = logicalModelOptionValues(config, selectedModel, field.name, selected);
+                          return values ? { ...field, values: values as typeof field.values } : field;
+                      }),
+                  }
+                : {}),
+        };
+    }, [config, selectedModel, imageParameters, ratio, imageResolution, quality, count]);
+    const imageCountOptions = useMemo(
+        () =>
+            logicalModelOptionValues(config, selectedModel, "count", {
+                ...parseImageParameters(imageParameters),
+                size: ratio,
+                imageResolution,
+                quality,
+                transparentBackground: config.transparentBackground === "true",
+            })?.map(String),
+        [config, selectedModel, imageParameters, ratio, imageResolution, quality],
+    );
+    const videoProfile = useMemo(() => {
+        const profile = modelCapabilityConfigFor(config, selectedModel).video!;
+        const selected = {
+            size: ratio,
+            videoSeconds: Number(seconds),
+            vquality: videoQuality,
+            videoGenerateAudio: config.videoGenerateAudio === "true",
+            videoWatermark: config.videoWatermark === "true",
+        };
+        const valuesFor = (name: string) => logicalModelOptionValues(config, selectedModel, name, selected);
+        const ratios = valuesFor("size")?.map(String);
+        const resolutions = valuesFor("vquality")?.map(String);
+        const durations = valuesFor("videoSeconds")?.map(Number);
+        const audioValues = valuesFor("videoGenerateAudio");
+        const watermarkValues = valuesFor("videoWatermark");
+        return {
+            ...profile,
+            ...(ratios ? { ratios } : {}),
+            ...(resolutions ? { resolutions } : {}),
+            ...(durations ? { duration: { ...profile.duration, selection: "enum" as const, values: durations } } : {}),
+            ...(audioValues ? { generateAudio: { supported: audioValues.length > 0, default: audioValues.some((value) => value === true || String(value).toLowerCase() === "true") } } : {}),
+            ...(watermarkValues ? { watermark: { supported: watermarkValues.length > 0, default: watermarkValues.some((value) => value === true || String(value).toLowerCase() === "true") } } : {}),
+        };
+    }, [config, selectedModel, ratio, seconds, videoQuality]);
     const textThinkingConfig = useMemo(() => (mode === "text" ? modelCapabilityConfigFor(config, selectedModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG : undefined), [config, mode, selectedModel]);
-    const textThinkingLevels = useMemo(() => thinkingLevelsFor(textThinkingConfig), [textThinkingConfig]);
+    const textThinkingLevels = useMemo(() => {
+        const levels = thinkingLevelsFor(textThinkingConfig);
+        const supported = logicalModelOptionValues(config, selectedModel, "thinkingLevel");
+        return supported ? levels.filter((level) => supported.some((value) => String(value).toLowerCase() === level)) : levels;
+    }, [config, selectedModel, textThinkingConfig]);
     // 记住的档位已不被模型支持时按后端同一规则就近取档；没记住时用模型默认值。
     const textThinkingLevel = resolveThinkingLevel(textThinkingConfig, textThinkingPrefs[selectedModel] || "auto");
     const textThinkingRequest = textThinkingPrefs[selectedModel] || "auto";
@@ -1693,6 +1752,7 @@ export default function CreatePage() {
         model: selectedModel,
         modelRequirements,
         imageProfile,
+        imageCountOptions,
         videoProfile,
         config: generationConfig,
         onModelChange: (value: string) => updateConfig(mode === "text" ? "textModel" : mode === "image" ? "imageModel" : "videoModel", value),

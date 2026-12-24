@@ -54,13 +54,10 @@ export function initialChannelModelValues(item: ChannelModel | null, protocols: 
     const protocol = item ? item.protocol : protocols.find((p) => p.capability === capability && p.enabled !== false)?.value;
     const upstreamModel = item?.providerModelKey || item?.modelKey || "";
     const rawCapabilityConfig = item?.capabilityConfig || defaultModelCapabilityConfig(protocol, upstreamModel);
-    let capabilityConfig =
-        capability === "audio"
-            ? undefined
-            : (() => {
-                  const normalized = normalizeModelCapabilityConfig(rawCapabilityConfig);
-                  return normalized.image ? { ...normalized, image: normalizeLegacyImageResolutionConfig(protocol, normalized.image) } : normalized;
-              })();
+    let capabilityConfig = (() => {
+        const normalized = normalizeModelCapabilityConfig(rawCapabilityConfig);
+        return normalized.image ? { ...normalized, image: normalizeLegacyImageResolutionConfig(protocol, normalized.image) } : normalized;
+    })();
     const family = protocols.find((p) => p.value === protocol);
     const protocolRelease = item?.protocolRelease || family?.releases?.find((release) => release.current)?.sha256;
     const target = definitionForRelease(family, protocolRelease);
@@ -112,7 +109,7 @@ export function changeChannelModelCapability(values: ChannelModelFormValues, pro
     const capability = values.capability;
     const protocol = protocols.find((p) => p.value === values.protocol && p.capability === capability && p.enabled !== false)?.value || protocols.find((p) => p.capability === capability && p.enabled !== false)?.value;
     const upstreamModel = values.providerModelKey?.trim() || values.modelKey.trim();
-    const capabilityConfig = capability === "audio" ? undefined : defaultModelCapabilityConfig(protocol, upstreamModel);
+    const capabilityConfig = capability === "audio" ? { version: 1 as const, audio: defaultModelCapabilityConfig(protocol, upstreamModel).audio } : defaultModelCapabilityConfig(protocol, upstreamModel);
     const definitions = protocols.find((p) => p.value === protocol)?.imageParameters;
     if (capabilityConfig?.image && definitions && (!definitions.length || definitions.some((field) => imageParameterAppliesTo(field, upstreamModel)))) {
         capabilityConfig.image.parameters = [];
@@ -146,7 +143,7 @@ export function changeChannelModelProtocol(values: ChannelModelFormValues, proto
         ...values,
         protocol,
         protocolRelease: protocols.find((p) => p.value === protocol)?.releases?.find((release) => release.current)?.sha256,
-        capabilityConfig: values.capabilityConfig || (values.capability === "audio" ? undefined : defaultModelCapabilityConfig(protocol, values.providerModelKey?.trim() || values.modelKey.trim())),
+        capabilityConfig: values.capabilityConfig || defaultModelCapabilityConfig(protocol, values.providerModelKey?.trim() || values.modelKey.trim()),
     };
     const resolved = updateChannelModelUpstreamCapabilities(next, protocols);
     if (values.capability === "image" && resolved.capabilityConfig?.image?.parameters && !values.capabilityConfig?.image?.parameters) {

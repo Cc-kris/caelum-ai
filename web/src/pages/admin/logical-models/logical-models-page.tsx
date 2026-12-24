@@ -1,4 +1,4 @@
-import { Alert, App, Button, Form, Grid, Input, InputNumber, Segmented, Switch, Table, Tag } from "antd";
+import { Alert, App, Button, Form, Grid, Input, InputNumber, Segmented, Switch, Table, Tag, Select as AntSelect } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -19,7 +19,11 @@ import { Select } from "@/components/ui/base/select";
 import {
     createAdminLogicalModel,
     deleteAdminLogicalModel,
+    deleteAdminModelDirectoryCategory,
+    saveAdminModelDirectoryCategory,
     listAdminLogicalModels,
+    listAdminModelDirectoryCategories,
+    type ModelDirectoryCategory,
     simulateAdminLogicalModel,
     updateAdminLogicalModel,
     type AdminLogicalModel,
@@ -53,6 +57,7 @@ type LogicalModelFormValues = {
     icon: string;
     description: string;
     capability: CapabilityKind;
+    directoryCategoryId?: string;
     enabled: boolean;
     sortOrder: number;
     pricePolicy: LogicalModelMutation["pricePolicy"];
@@ -81,6 +86,11 @@ export default function LogicalModelsPage() {
     const deferredKeyword = useDeferredValue(keyword.trim().toLowerCase());
     const [loading, setLoading] = useState(true);
     const [models, setModels] = useState<AdminLogicalModel[]>([]);
+    const [directoryCategories, setDirectoryCategories] = useState<ModelDirectoryCategory[]>([]);
+    const [directorySettingsOpen, setDirectorySettingsOpen] = useState(false);
+    const [editingDirectoryId, setEditingDirectoryId] = useState<string>();
+    const [directoryIcon, setDirectoryIcon] = useState("");
+    const [directoryForm] = Form.useForm<{ parentId?: string; name: string; sortOrder: number }>();
     const [channelModels, setChannelModels] = useState<ChannelModel[]>([]);
     const [channelNames, setChannelNames] = useState<Record<string, string>>({});
     const [channelEnabled, setChannelEnabled] = useState<Record<string, boolean>>({});
@@ -100,11 +110,12 @@ export default function LogicalModelsPage() {
     const reload = async () => {
         setLoading(true);
         try {
-            const [modelResult, firstChannelPage] = await Promise.all([listAdminLogicalModels(), listAdminChannels({ page: 1, pageSize: 100 })]);
+            const [modelResult, firstChannelPage, categories] = await Promise.all([listAdminLogicalModels(), listAdminChannels({ page: 1, pageSize: 100 }), listAdminModelDirectoryCategories()]);
             const remainingChannelPages = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(firstChannelPage.total / firstChannelPage.pageSize) - 1) }, (_, index) => listAdminChannels({ page: index + 2, pageSize: firstChannelPage.pageSize })));
             const channels = [firstChannelPage, ...remainingChannelPages].flatMap((result) => result.channels);
             const channelModelResults = await Promise.all(channels.map((channel) => listAdminChannelModels(channel.id)));
             setModels(modelResult.models);
+            setDirectoryCategories(categories);
             setChannelModels(channelModelResults.flatMap((result) => result.models));
             setChannelNames(Object.fromEntries(channels.map((channel) => [channel.id, channel.name])));
             setChannelEnabled(Object.fromEntries(channels.map((channel) => [channel.id, channel.enabled !== false])));
@@ -160,6 +171,30 @@ export default function LogicalModelsPage() {
                   },
         );
         setEditingModel(item || null);
+    };
+
+    const saveDirectory = async () => {
+        const values = await directoryForm.validateFields();
+        try {
+            await saveAdminModelDirectoryCategory({ id: editingDirectoryId, name: values.name.trim(), parentId: values.parentId || "", icon: directoryIcon, sortOrder: values.sortOrder || 0 });
+            directoryForm.resetFields();
+            setEditingDirectoryId(undefined);
+            setDirectoryIcon("");
+            setDirectoryCategories(await listAdminModelDirectoryCategories());
+            message.success("目录已保存");
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "保存目录失败");
+        }
+    };
+
+    const removeDirectory = async (id: string) => {
+        try {
+            await deleteAdminModelDirectoryCategory(id);
+            setDirectoryCategories(await listAdminModelDirectoryCategories());
+            message.success("目录已删除");
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "删除目录失败");
+        }
     };
 
     const saveModel = async () => {
@@ -319,6 +354,7 @@ export default function LogicalModelsPage() {
             title="前台模型目录"
             actions={
                 <>
+                    <Button onClick={() => setDirectorySettingsOpen((open) => !open)}>{directorySettingsOpen ? "收起目录级别设置" : "目录级别设置"}</Button>
                     {(["image", "video"] as const).map((kind) => (
                         <Link key={kind} to={channelParametersPaths[kind]} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted focus-visible:ring-2">
                             <SlidersHorizontal className="size-4" />
@@ -331,6 +367,54 @@ export default function LogicalModelsPage() {
                 </>
             }
         >
+            {directorySettingsOpen ? (
+                <section className="mb-4 rounded-lg border border-border bg-card p-4" aria-label="目录级别设置">
+                    <div className="mb-3 text-sm font-semibold">目录级别设置（最多两级）</div>
+                    <Form form={directoryForm} layout="inline" className="mb-4 flex flex-wrap gap-2">
+                        <Form.Item name="name" rules={[{ required: true, whitespace: true, message: "请输入目录名称" }]}>
+                            <Input placeholder="目录名称" aria-label="目录名称" />
+                        </Form.Item>
+                        <Form.Item name="parentId">
+                            <AntSelect allowClear placeholder="一级目录（留空则新增一级）" aria-label="上级目录" className="min-w-56" options={directoryCategories.filter((item) => !item.parentId).map((item) => ({ value: item.id, label: item.name }))} />
+                        </Form.Item>
+                        <Form.Item name="sortOrder" initialValue={directoryCategories.length}>
+                            <InputNumber min={0} placeholder="排序" aria-label="目录排序" />
+                        </Form.Item>
+                        <ModelIconPicker value={directoryIcon} onChange={setDirectoryIcon} />
+                        <Button type="primary" onClick={() => void saveDirectory()}>
+                            新增目录
+                        </Button>
+                    </Form>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {directoryCategories.map((item) => {
+                            const parent = directoryCategories.find((candidate) => candidate.id === item.parentId);
+                            return (
+                                <div key={item.id} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                                    <ModelLogo icon={item.icon} />
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {parent ? `${parent.name} / ` : ""}
+                                        {item.name}
+                                    </span>
+                                    <Button
+                                        size="small"
+                                        onClick={() => {
+                                            setEditingDirectoryId(item.id);
+                                            directoryForm.setFieldsValue({ name: item.name, parentId: item.parentId || undefined, sortOrder: item.sortOrder });
+                                            setDirectoryIcon(item.icon || "");
+                                        }}
+                                    >
+                                        编辑
+                                    </Button>
+                                    <Button size="small" danger onClick={() => void removeDirectory(item.id)}>
+                                        删除
+                                    </Button>
+                                </div>
+                            );
+                        })}
+                        {!directoryCategories.length ? <span className="text-sm text-foreground/50">尚未配置目录</span> : null}
+                    </div>
+                </section>
+            ) : null}
             <AdminDataTable
                 toolbar={
                     <Input
@@ -436,6 +520,16 @@ export default function LogicalModelsPage() {
                                         </Form.Item>
                                         <Form.Item name="icon" label="模型 Logo">
                                             <ModelIconPicker />
+                                        </Form.Item>
+                                        <Form.Item name="directoryCategoryId" label="目录级别">
+                                            <AntSelect
+                                                allowClear
+                                                placeholder="选择一级或二级目录"
+                                                options={directoryCategories.map((item) => ({
+                                                    value: item.id,
+                                                    label: `${directoryCategories.find((parent) => parent.id === item.parentId)?.name ? `${directoryCategories.find((parent) => parent.id === item.parentId)?.name} / ` : ""}${item.name}`,
+                                                }))}
+                                            />
                                         </Form.Item>
                                     </div>
                                     <Form.Item name="description" label="简短说明">
@@ -732,6 +826,7 @@ function logicalModelToForm(item: AdminLogicalModel): LogicalModelFormValues {
         icon: item.icon || "",
         description: item.description,
         capability: item.capability,
+        directoryCategoryId: item.directoryCategoryId || "",
         enabled: item.enabled,
         sortOrder: item.sortOrder,
         pricePolicy: "channel",
@@ -754,6 +849,7 @@ function logicalModelPayload(values: LogicalModelFormValues, sourceSpecs: Capabi
         icon: values.icon.trim(),
         description: values.description?.trim() || "",
         capability: values.capability,
+        directoryCategoryId: values.directoryCategoryId || "",
         enabled: values.enabled,
         sortOrder: values.sortOrder || 0,
         pricePolicy: "channel",

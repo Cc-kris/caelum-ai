@@ -241,6 +241,7 @@ type (
 	LinuxDOSettingRequest                  = app.LinuxDOSettingRequest
 	LogicalModelQuote                      = app.LogicalModelQuote
 	LogicalModelRequest                    = app.LogicalModelRequest
+	ModelDirectoryCategoryRequest          = app.ModelDirectoryCategoryRequest
 	LogicalRouteRequest                    = app.LogicalRouteRequest
 	LoginRequest                           = app.LoginRequest
 	ModelCapabilityConfig                  = app.ModelCapabilityConfig

@@ -157,7 +157,7 @@ func (s *Service) applyChannelModelsProtocol(actor *model.User, items []model.Ch
 		if contractErr != nil {
 			return 0, BadAuthRequest("模型 " + name + "：" + contractErr.Error() + "；本次未修改任何模型")
 		}
-		if capability == "text" || capability == "image" || capability == "video" {
+		if channelModelCapabilityHasSpec(capability) {
 			config, decodeErr := DecodeModelCapabilityConfig(item.CapabilityConfigJSON)
 			if decodeErr != nil {
 				return 0, BadAuthRequest("模型 " + name + " 的能力配置无效，请先单独编辑保存")

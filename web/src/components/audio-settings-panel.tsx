@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Input, InputNumber, Radio, Select } from "antd";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
+import { logicalModelOptionValues } from "@/lib/model-selection";
 import {
     audioFormatOptionsForConfig,
     audioSpeedLabel,
@@ -43,6 +44,29 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
     const speed = normalizeAudioSpeedValue(config.audioSpeed);
+    const supportedSpeeds = logicalModelOptionValues(config, config.model, "audioSpeed", { audioVoice: config.audioVoice, audioFormat: config.audioFormat, audioLanguage: config.audioLanguage, audioDialect: config.audioDialect })
+        ?.map(Number)
+        .filter(Number.isFinite);
+    const defaultSpeedBounds = miniMax || evoLinkSeed || qwenAudio ? { min: 0.5, max: 2 } : { min: 0.25, max: 4 };
+    const speedMin = supportedSpeeds?.length ? Math.min(...supportedSpeeds) : supportedSpeeds ? 0 : defaultSpeedBounds.min;
+    const speedMax = supportedSpeeds?.length ? Math.max(...supportedSpeeds) : supportedSpeeds ? 0 : defaultSpeedBounds.max;
+    const sortedSpeeds = supportedSpeeds?.slice().sort((a, b) => a - b);
+    const speedSteps =
+        sortedSpeeds
+            ?.slice(1)
+            .map((value, index) => value - sortedSpeeds[index])
+            .filter((step) => step > 0) || [];
+    const speedStep = speedSteps.length ? Math.min(...speedSteps) : 0.05;
+    const defaultSpeedChoices = ["0.75", "1", "1.25", "1.5"];
+    const speedChoices = supportedSpeeds
+        ? [
+              ...defaultSpeedChoices.filter((value) => supportedSpeeds.includes(Number(value))),
+              ...supportedSpeeds
+                  .filter((value) => !defaultSpeedChoices.includes(String(value)))
+                  .slice(0, 4)
+                  .map(String),
+          ]
+        : defaultSpeedChoices;
     const selectVoice = (value: string) => onConfigChange("audioVoice", value);
     const referenceVoice = config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
     const audioReferences = references.filter((reference) => reference.active && reference.kind === "audio");
@@ -150,12 +174,13 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                         </p>
                     ) : (
                         <>
-                            <Radio.Group aria-label="常用语速" value={speed} options={["0.75", "1", "1.25", "1.5"].map((value) => ({ value, label: audioSpeedLabel(value) }))} onChange={(event) => onConfigChange("audioSpeed", event.target.value)} />
+                            <Radio.Group aria-label="常用语速" value={speed} options={speedChoices.map((value) => ({ value, label: audioSpeedLabel(value) }))} onChange={(event) => onConfigChange("audioSpeed", event.target.value)} />
                             <InputNumber
                                 aria-label="自定义语速"
-                                min={miniMax || evoLinkSeed || qwenAudio ? 0.5 : 0.25}
-                                max={miniMax || evoLinkSeed || qwenAudio ? 2 : 4}
-                                step={0.05}
+                                min={speedMin}
+                                max={speedMax}
+                                step={speedStep}
+                                disabled={Boolean(supportedSpeeds && supportedSpeeds.length === 0)}
                                 value={Number(speed)}
                                 className="w-full"
                                 onChange={(value) => {

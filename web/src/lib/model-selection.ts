@@ -274,7 +274,10 @@ function logicalModelCompatibilityError(spec: NonNullable<NonNullable<AiConfig["
     for (const [name, value] of Object.entries(options)) {
         if (value === undefined || value === null || value === "") continue;
         const field = spec.imageParameters?.find((p) => p.name === name);
-        if (field && name !== "size" && !imageParameterAccepts(field, value)) return `不支持当前${field.label}`;
+        if (field && name !== "size") {
+            if (!imageParameterAccepts(field, value)) return `不支持当前${field.label}`;
+            if (!spec.options?.[name]) continue;
+        }
         if ((name === "quality" || name === "imageResolution") && /^(auto|any)$/i.test(String(value).trim())) continue;
         const constraint = spec.options?.[name];
         if (!constraint || !logicalOptionMatches(name, constraint, value)) return logicalOptionError(name);
@@ -294,6 +297,39 @@ function logicalOptionMatches(name: string, constraint: { values?: unknown[]; mi
     if (constraint.max !== undefined && numeric > constraint.max) return false;
     if (constraint.step !== undefined && constraint.min !== undefined) return Math.abs((numeric - constraint.min) / constraint.step - Math.round((numeric - constraint.min) / constraint.step)) < 1e-9;
     return true;
+}
+
+/** Enum choices available after applying the other selected options to every backend profile. */
+export function logicalModelOptionValues(config: AiConfig, model: string, optionName: string, selectedOptions: Record<string, unknown> = {}) {
+    const channel = resolveModelChannel(config, model);
+    const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
+    const profiles = cost?.logicalCapabilityProfiles?.length ? cost.logicalCapabilityProfiles : cost?.logicalCapabilitySpec ? [cost.logicalCapabilitySpec] : [];
+    const publicOptions = cost?.logicalCapabilitySpec?.options || {};
+    const imageField = (profile: NonNullable<(typeof profiles)[number]>, name: string) => profile.imageParameters?.find((field) => field.name === name);
+    if (!profiles.length || (!publicOptions[optionName] && !profiles.some((profile) => imageField(profile, optionName)))) return undefined;
+    const selected = Object.fromEntries(
+        Object.entries(selectedOptions).filter(([name, value]) => name !== optionName && (Boolean(publicOptions[name]) || profiles.some((profile) => imageField(profile, name))) && value !== undefined && value !== null && value !== ""),
+    );
+    const compatible = profiles.filter((profile) =>
+        Object.entries(selected).every(([name, value]) => {
+            const constraint = profile.options?.[name];
+            if (constraint) return logicalOptionMatches(name, constraint, value);
+            const field = imageField(profile, name);
+            return Boolean(field && imageParameterAccepts(field, value));
+        }),
+    );
+    const constraints = compatible.map((profile) => profile.options?.[optionName] || imageField(profile, optionName)).filter((value): value is NonNullable<typeof value> => Boolean(value));
+    if (!constraints.length || constraints.some((constraint) => constraint.values?.includes("*"))) return undefined;
+    const values: unknown[] = constraints.flatMap((constraint) => constraint.values || []);
+    for (const constraint of constraints) {
+        if (constraint.values?.length) continue;
+        if (constraint.min === undefined || constraint.max === undefined) return undefined;
+        const step = constraint.step && constraint.step > 0 ? constraint.step : 1;
+        const count = Math.floor((constraint.max - constraint.min) / step + 1e-9) + 1;
+        if (count < 1 || count > 1000) return undefined;
+        for (let index = 0; index < count; index += 1) values.push(Number((constraint.min + index * step).toPrecision(12)));
+    }
+    return [...new Map(values.map((value) => [String(value), value])).values()];
 }
 
 function normalizeLogicalOptionValue(name: string, value: unknown) {

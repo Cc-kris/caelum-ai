@@ -415,6 +415,7 @@ func migrations() []tableMigration {
 		migrateTable[model.ChannelCatalogSnapshot]("channel_catalog_snapshots"),
 		migrateTable[model.ChannelProtocolSelection]("channel_protocol_selections"),
 		migrateTable[model.IDSequence]("id_sequences"),
+		migrateTable[model.ModelDirectoryCategory]("model_directory_categories"),
 		migrateTable[model.LogicalModel]("logical_models"),
 		migrateTable[model.LogicalModelRevision]("logical_model_revisions"),
 		migrateTable[model.LogicalModelRoute]("logical_model_routes"),

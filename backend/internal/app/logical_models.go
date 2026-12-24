@@ -19,6 +19,7 @@ var logicalModelCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,79}$`)
 
 type LogicalModelRequest struct {
 	ImagePricing                *model.ImagePricing `json:"imagePricing,omitempty"`
+	DirectoryCategoryID         string              `json:"directoryCategoryId"`
 	Code                        string              `json:"code"`
 	Name                        string              `json:"name"`
 	Icon                        string              `json:"icon"`
@@ -52,6 +53,11 @@ type LogicalRouteRequest struct {
 
 type PublicLogicalModel struct {
 	ImagePricing                *model.ImagePricing           `json:"imagePricing,omitempty"`
+	DirectoryCategoryID         string                        `json:"directoryCategoryId,omitempty"`
+	DirectoryCategoryName       string                        `json:"directoryCategoryName,omitempty"`
+	DirectoryCategoryIcon       string                        `json:"directoryCategoryIcon,omitempty"`
+	DirectoryParentName         string                        `json:"directoryParentName,omitempty"`
+	DirectoryParentIcon         string                        `json:"directoryParentIcon,omitempty"`
 	ID                          string                        `json:"id"`
 	Code                        string                        `json:"code"`
 	Name                        string                        `json:"name"`
@@ -494,6 +500,13 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 			return nil, nil, nil, false, BadAuthRequest("前台模型不存在或已删除")
 		}
 	}
+	categoryID := strings.TrimSpace(req.DirectoryCategoryID)
+	if categoryID != "" {
+		if _, categoryErr := s.repo.ModelDirectoryCategory(categoryID); categoryErr != nil {
+			return nil, nil, nil, false, BadAuthRequest("所选目录不存在")
+		}
+	}
+	item.DirectoryCategoryID = categoryID
 	item.Code, item.Name, item.Icon, item.Description, item.Capability = code, name, strings.TrimSpace(req.Icon), strings.TrimSpace(req.Description), capability
 	if sourceChannelModelID != "" {
 		item.SourceChannelModelID = sourceChannelModelID

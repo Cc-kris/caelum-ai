@@ -243,7 +243,11 @@ describe("channel model editor drafts", () => {
     });
     test("audio does not retain image/video configuration", () => {
         const draft = initialChannelModelValues(null, protocols);
-        expect(changeChannelModelCapability({ ...draft, capability: "audio" }, protocols).capabilityConfig).toBeUndefined();
+        const next = changeChannelModelCapability({ ...draft, capability: "audio" }, protocols);
+        expect(next.capabilityConfig?.version).toBe(1);
+        expect(next.capabilityConfig?.image).toBeUndefined();
+        expect(next.capabilityConfig?.video).toBeUndefined();
+        expect(next.capabilityConfig?.text).toBeUndefined();
     });
     test("switching capability to a Midjourney protocol uses its image defaults without changing prices", () => {
         const draft = initialChannelModelValues(null, protocols);

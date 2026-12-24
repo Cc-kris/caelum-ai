@@ -22,10 +22,12 @@ import {
 import {
     DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS,
     MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS,
+    defaultAudioCapabilityConfig,
     defaultImageCapabilityConfig,
     defaultModelCapabilityConfig,
     normalizeModelCapabilityConfig,
     officialVideoCapabilityPreset,
+    type AudioCapabilityConfig,
     type ImageCapabilityConfig,
     type ImageLayeringCapabilityConfig,
     type ImageResponseFormat,
@@ -51,7 +53,7 @@ type Props = {
     onChange?: (value: ModelCapabilityConfig) => void;
     protocol?: ModelProtocol;
     definition?: ModelProtocolDefinition;
-    capability?: "text" | "image" | "video";
+    capability?: "text" | "image" | "video" | "audio";
     model?: string;
     workflows?: ModelProtocolWorkflow[];
     imageParameters?: ImageParameter[];
@@ -66,6 +68,9 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
     }
     if (capability === "image") {
         return <ImageCapabilityEditor value={value} onChange={onChange} protocol={protocol} model={model} imageParameters={imageParameters} disabled={disabled} templateEditing={templateEditing} section={section} />;
+    }
+    if (capability === "audio") {
+        return <AudioCapabilityEditor value={value} onChange={onChange} disabled={disabled} section={section} />;
     }
     const workflow = findProtocolWorkflow(workflows, protocol, model);
     const storedProfile = normalizeModelCapabilityConfig(value || defaultModelCapabilityConfig(protocol, model)).video!;
@@ -933,6 +938,80 @@ function AutoDLScreenSpecFields({ profile, workflow, disabled, onChange }: { pro
                     onChange={(defaultResolution: string) => onChange(updateWorkflowVideoScreenSpec(profile, workflow, { defaultResolution }))}
                 />
             </Field>
+        </div>
+    );
+}
+
+function AudioCapabilityEditor({ value, onChange, disabled, section = "all" }: { value?: ModelCapabilityConfig; onChange?: (value: ModelCapabilityConfig) => void; disabled?: boolean; section?: "all" | "protocol" | "references" }) {
+    if (section === "references") return null;
+    const profile: AudioCapabilityConfig = normalizeModelCapabilityConfig(value || { version: 1, audio: defaultAudioCapabilityConfig() }).audio || defaultAudioCapabilityConfig();
+    const update = (patch: Partial<AudioCapabilityConfig>) => onChange?.({ version: 1, audio: { ...profile, ...patch } });
+    const speed = profile.speed;
+    const speedField = (label: string, field: "min" | "max" | "step") => (
+        <label className="admin-capability-number-field block min-w-0">
+            <span className="admin-capability-field-label mb-2 block text-xs text-foreground/62">{label}</span>
+            <InputNumber
+                className="w-full"
+                disabled={Boolean(disabled)}
+                min={0}
+                step={0.1}
+                precision={1}
+                value={speed ? speed[field] : undefined}
+                onChange={(next) => {
+                    const current = speed || { min: 0.5, max: 1, step: 0.1 };
+                    const merged = { ...current, [field]: typeof next === "number" ? next : current[field] } as { min: number; max: number; step?: number };
+                    if (merged.max < merged.min) merged.max = merged.min;
+                    update({ speed: merged });
+                }}
+            />
+        </label>
+    );
+    return (
+        <div className="admin-capability-editor space-y-3 rounded-md bg-muted/20 p-3">
+            <CapabilityGroup title="音色与格式" description="声明该音频模型支持的音色标识与音频格式；留空表示不限制，前台模型目录不会据此过滤线路。">
+                <div className="grid gap-3">
+                    <Field label="支持音色">
+                        <Select
+                            ariaLabel="支持音色"
+                            mode="tags"
+                            className="admin-capability-tags w-full"
+                            disabled={Boolean(disabled)}
+                            value={profile.voices || []}
+                            placeholder="输入上游音色标识后回车（如 alloy / zh-CN-XiaoxiaoNeural）"
+                            tokenSeparators={[",", "，", " "]}
+                            onChange={(voices: string[]) => update({ voices })}
+                        />
+                    </Field>
+                    <Field label="支持音频格式">
+                        <Select
+                            ariaLabel="支持音频格式"
+                            mode="tags"
+                            className="admin-capability-tags w-full"
+                            disabled={Boolean(disabled)}
+                            value={profile.formats || []}
+                            placeholder="输入音频格式后回车（如 mp3 / wav / opus）"
+                            tokenSeparators={[",", "，", " "]}
+                            onChange={(formats: string[]) => update({ formats })}
+                        />
+                    </Field>
+                </div>
+            </CapabilityGroup>
+            <CapabilityGroup title="语速" description="可调语速范围（单位倍）。三项都留空表示该模型不支持调节语速。">
+                <div className="grid gap-3 sm:grid-cols-3">
+                    {speedField("最小语速", "min")}
+                    {speedField("最大语速", "max")}
+                    {speedField("步进", "step")}
+                </div>
+            </CapabilityGroup>
+            <CapabilityGroup title="朗读指令" description="开启后允许前台通过自然语言指令控制朗读风格（instructions 参数）。">
+                <ParameterField
+                    label="支持朗读指令"
+                    description="向上游发送 instructions 字段，控制语气、情绪与停顿。"
+                    supported={Boolean(profile.instructions?.supported)}
+                    disabled={Boolean(disabled)}
+                    onChange={(supported) => update({ instructions: supported ? { supported: true } : undefined })}
+                />
+            </CapabilityGroup>
         </div>
     );
 }

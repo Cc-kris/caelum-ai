@@ -699,7 +699,7 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 	// 只有真实能力配置声明过的参数才能进入路由意图。客户端 config 可能保留
 	// 旧模型的质量/分辨率值；若直接重新汇总，会把已关闭的参数误报为“不支持”。
 	var capabilitySpec *CapabilitySpec
-	if normalizeCapability(channelModel.Capability) != "audio" {
+	{
 		spec, specErr := CapabilitySpecFromModelCapabilityConfig(capabilityConfig, channelModel.Capability)
 		if specErr != nil {
 			return input, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
@@ -775,13 +775,11 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 	if normalizeCapability(intent.Capability) != normalizeCapability(channelModel.Capability) {
 		return input, ModelCapabilityNotSupported("所选模型与任务能力不匹配")
 	}
-	if normalizeCapability(channelModel.Capability) != "audio" {
-		if capabilitySpec == nil {
-			return input, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
-		}
-		if match := MatchCapability(*capabilitySpec, intent); !match.Matched {
-			return input, modelCapabilityMismatchError(match)
-		}
+	if capabilitySpec == nil {
+		return input, InvalidModelSelection("指定的模型能力配置无效，请联系管理员")
+	}
+	if match := MatchCapability(*capabilitySpec, intent); !match.Matched {
+		return input, modelCapabilityMismatchError(match)
 	}
 
 	pricingIntent := intent

@@ -214,7 +214,9 @@ export function ChannelModelEditor({
         if (!values || useUserStore.getState().user?.id !== openedBy) return;
         const upstreamModel = values.providerModelKey?.trim() || values.modelKey.trim();
         const capabilityConfig =
-            values.capability === "text" || values.capability === "image" || values.capability === "video" ? normalizeModelCapabilityConfig(values.capabilityConfig || defaultModelCapabilityConfig(values.protocol, upstreamModel)) : undefined;
+            values.capability === "text" || values.capability === "image" || values.capability === "video" || values.capability === "audio"
+                ? normalizeModelCapabilityConfig(values.capabilityConfig || defaultModelCapabilityConfig(values.protocol, upstreamModel))
+                : undefined;
         busyRef.current = true;
         setSaving(true);
         try {
@@ -260,7 +262,9 @@ export function ChannelModelEditor({
         if (!values || useUserStore.getState().user?.id !== openedBy) return;
         const upstreamModel = values.providerModelKey?.trim() || values.modelKey.trim();
         const capabilityConfig =
-            values.capability === "text" || values.capability === "image" || values.capability === "video" ? normalizeModelCapabilityConfig(values.capabilityConfig || defaultModelCapabilityConfig(values.protocol, upstreamModel)) : undefined;
+            values.capability === "text" || values.capability === "image" || values.capability === "video" || values.capability === "audio"
+                ? normalizeModelCapabilityConfig(values.capabilityConfig || defaultModelCapabilityConfig(values.protocol, upstreamModel))
+                : undefined;
         busyRef.current = true;
         setTesting(true);
         try {
@@ -530,7 +534,6 @@ export function ChannelModelEditor({
                                         }
                                         parameters={
                                             modelCapability &&
-                                            modelCapability !== "audio" &&
                                             (modelCapability === "video" || modelCapability === "image" ? (
                                                 <ModelCapabilityEditor {...capabilityEditorProps} capability={modelCapability} disabled={busy} section="protocol" />
                                             ) : (
@@ -543,7 +546,7 @@ export function ChannelModelEditor({
                                             ))
                                         }
                                     />
-                                    {modelCapability === "audio" && <Alert type="info" title="音频模型无需额外配置引用与参数" description="调用协议和积分定价仍需在对应分组中配置。" />}
+                                    {modelCapability === "audio" && <Alert type="info" title="音频模型无需配置引用与限制" description="音色、格式、语速与朗读指令请在“协议参数”中配置；调用协议和积分定价仍需在对应分组中配置。" />}
                                 </div>
                             ),
                         },

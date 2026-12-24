@@ -33,6 +33,11 @@ export type ModelRequestIntent = {
 
 export type PublicLogicalModel = {
     id: string;
+    directoryCategoryId?: string;
+    directoryCategoryName?: string;
+    directoryCategoryIcon?: string;
+    directoryParentName?: string;
+    directoryParentIcon?: string;
     code: string;
     name: string;
     icon?: string;
@@ -84,7 +89,10 @@ export type AdminLogicalRoute = {
     capabilitySpec: CapabilitySpec;
 };
 
+export type ModelDirectoryCategory = { id: string; parentId?: string; name: string; icon: string; sortOrder: number };
+
 export type AdminLogicalModel = PublicLogicalModel & {
+    directoryCategoryId?: string;
     enabled: boolean;
     activeRevisionId: string;
     revisionVersion: number;
@@ -110,6 +118,7 @@ export function normalizeAdminLogicalModel(model: AdminLogicalModel): AdminLogic
 }
 
 export type LogicalModelMutation = {
+    directoryCategoryId?: string;
     code: string;
     name: string;
     icon: string;
@@ -263,6 +272,19 @@ export function quoteModel(request: ModelQuoteRequest, signal?: AbortSignal) {
     if (request.logicalModelID) return quoteLogicalModel(request.logicalModelID, request.intent, signal);
     if (!request.channelId || !request.modelKey) return Promise.reject(new Error("请选择需要报价的系统模型"));
     return http.post<{ quote: LogicalModelQuote }>("/model-catalog/quote", { channelId: request.channelId, modelKey: request.modelKey, intent: request.intent }, { signal });
+}
+
+export function listAdminModelDirectoryCategories() {
+    return http.get<{ categories?: ModelDirectoryCategory[] }>("/admin/model-directory/categories").then((result) => (Array.isArray(result?.categories) ? result.categories : []));
+}
+
+export function saveAdminModelDirectoryCategory(input: Omit<ModelDirectoryCategory, "id"> & { id?: string }) {
+    if (input.id) return http.patch<{ category: ModelDirectoryCategory }>(`/admin/model-directory/categories/${encodeURIComponent(input.id)}`, input);
+    return http.post<{ category: ModelDirectoryCategory }>("/admin/model-directory/categories", input);
+}
+
+export function deleteAdminModelDirectoryCategory(id: string) {
+    return http.delete<{ ok: boolean }>(`/admin/model-directory/categories/${encodeURIComponent(id)}`);
 }
 
 export function listAdminLogicalModels() {

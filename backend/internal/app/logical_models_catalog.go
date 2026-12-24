@@ -26,6 +26,14 @@ func (s *Service) PublicLogicalModels(access *userGroupAccess, intent *ModelRequ
 		return nil, err
 	}
 	result := make([]PublicLogicalModel, 0, len(snapshot.Ordered))
+	categories, err := s.repo.ModelDirectoryCategories()
+	if err != nil {
+		return nil, err
+	}
+	categoryByID := make(map[string]model.ModelDirectoryCategory, len(categories))
+	for _, category := range categories {
+		categoryByID[category.ID] = category
+	}
 	for _, id := range snapshot.Ordered {
 		cached, visible, groupErr := s.groupLogicalModel(policy, access, snapshot.Models[id])
 		if groupErr != nil || !visible {
@@ -52,7 +60,16 @@ func (s *Service) PublicLogicalModels(access *userGroupAccess, intent *ModelRequ
 				}
 			}
 		}
-		result = append(result, publicLogicalModel(cached, available))
+		publicModel := publicLogicalModel(cached, available)
+		if category, ok := categoryByID[publicModel.DirectoryCategoryID]; ok {
+			publicModel.DirectoryCategoryName, publicModel.DirectoryCategoryIcon = category.Name, category.Icon
+			if parent, parentOK := categoryByID[category.ParentID]; parentOK {
+				publicModel.DirectoryParentName, publicModel.DirectoryParentIcon = parent.Name, parent.Icon
+			} else {
+				publicModel.DirectoryParentName, publicModel.DirectoryParentIcon = category.Name, category.Icon
+			}
+		}
+		result = append(result, publicModel)
 	}
 	return result, nil
 }
@@ -150,8 +167,9 @@ func publicLogicalModel(cached cachedLogicalModel, available bool) PublicLogical
 	pricingMode, displayPrice, priceLabel := computeModelPriceDisplay(item, priceTiers)
 
 	return PublicLogicalModel{
-		ImagePricing: item.ImagePricing,
-		ID:           item.ID, Code: item.Code, Name: item.Name, Icon: item.Icon,
+		ImagePricing:        item.ImagePricing,
+		DirectoryCategoryID: item.DirectoryCategoryID,
+		ID:                  item.ID, Code: item.Code, Name: item.Name, Icon: item.Icon,
 		Description: item.Description, Capability: item.Capability, SortOrder: item.SortOrder,
 		PricePolicy: item.PricePolicy, PricingMode: pricingMode, DisplayPrice: displayPrice,
 		PriceLabel: priceLabel, BillingMode: item.BillingMode,

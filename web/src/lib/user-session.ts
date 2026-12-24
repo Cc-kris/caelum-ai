@@ -11,6 +11,7 @@ import { CONFIG_STORE_KEY, defaultConfig, normalizeConfigSnapshot, PUBLIC_MODEL_
 import { CREATION_PREFERENCES_STORE_KEY, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { defaultModelCapabilityConfig, STANDARD_IMAGE_SIZE_VALUES, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { isTextWire } from "@/lib/model-protocols";
+import { THINKING_LEVELS, type ThinkingLevel as TextThinkingLevel } from "@/lib/text-thinking";
 import { imageSizeConfigWithPresets } from "@/lib/image-size-presets";
 import { useUserStore } from "@/stores/use-user-store";
 import { PLUGIN_STORE_KEY, usePluginStore } from "@/stores/use-plugin-store";
@@ -257,6 +258,11 @@ export function logicalModelCatalogChannels(models: PublicLogicalModel[]): Model
                     capabilityConfig: projectLogicalCapability(model.capabilitySpec, model.defaultOptions || {}),
                     defaultOptions: model.defaultOptions || {},
                     logicalModelId: model.id,
+                    directoryCategoryId: model.directoryCategoryId,
+                    directoryCategoryName: model.directoryCategoryName,
+                    directoryCategoryIcon: model.directoryCategoryIcon,
+                    directoryParentName: model.directoryParentName,
+                    directoryParentIcon: model.directoryParentIcon,
                     logicalCapabilitySpec: model.capabilitySpec,
                     logicalCapabilityProfiles: model.capabilityProfiles,
                     logicalPriceTiers: (model.priceTiers || []).map((tier) => ({
@@ -356,6 +362,20 @@ export function systemChannelModelChannels(channels: PublicChannelCatalog[]): Mo
 
 export function projectLogicalCapability(spec: CapabilitySpec, defaults: Record<string, unknown>): ModelCapabilityConfig {
     const projected = defaultModelCapabilityConfig();
+    if (spec.capability === "text" && projected.text) {
+        // 前台逻辑模型声明了 thinkingLevel 时，界面按声明档位展示；未声明时保持协议旧开关行为。
+        applyStringOption(spec.options?.thinkingLevel, defaults.thinkingLevel, (values, initial) => {
+            const levels = values.filter((value) => (THINKING_LEVELS as readonly string[]).includes(value)) as TextThinkingLevel[];
+            if (!levels.length) return;
+            projected.text!.thinking = {
+                mode: levels.includes("off") && levels.length === 2 ? "toggle" : "levels",
+                levels,
+                default: ((levels as string[]).includes(initial) ? initial : "") as TextThinkingLevel | "",
+                switch: { kind: "omit" },
+                intensity: { kind: "effort" },
+            };
+        });
+    }
     if (spec.capability === "image" && projected.image) {
         projected.image.references.maxImages = spec.inputs?.image?.max ?? 0;
         projected.image.references.maskSupported = (spec.inputs?.mask?.max ?? 0) > 0;

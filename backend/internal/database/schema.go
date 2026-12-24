@@ -60,6 +60,7 @@ func Models() []any {
 		&model.ChannelModel{},
 		&model.ChannelModelPriceTier{},
 		&model.IDSequence{},
+		&model.ModelDirectoryCategory{},
 		&model.LogicalModel{},
 		&model.LogicalModelRevision{},
 		&model.LogicalModelRoute{},

@@ -1,4 +1,5 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice } from "@/lib/doubao-audio-voices";
+import { logicalModelOptionValues } from "@/lib/model-selection";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
@@ -131,11 +132,40 @@ export function isEvoLinkQwenAudioConfig(config: AiConfig) {
 }
 
 export function audioVoiceOptionsForConfig(config: AiConfig) {
-    return isEvoLinkSeedAudioConfig(config) ? [] : isEvoLinkQwenAudioConfig(config) ? qwenAudioVoiceOptions : isDoubaoAudioConfig(config) ? doubaoAudioVoiceOptions : isMiniMaxSpeechConfig(config) ? miniMaxAudioVoiceOptions : openAIAudioVoiceOptions;
+    const options = isEvoLinkSeedAudioConfig(config)
+        ? []
+        : isEvoLinkQwenAudioConfig(config)
+          ? qwenAudioVoiceOptions
+          : isDoubaoAudioConfig(config)
+            ? doubaoAudioVoiceOptions
+            : isMiniMaxSpeechConfig(config)
+              ? miniMaxAudioVoiceOptions
+              : openAIAudioVoiceOptions;
+    const allowed = logicalModelOptionValues(config, config.model, "audioVoice", audioSelectedOptions(config));
+    return constrainAudioOptions(options, allowed);
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
-    return isEvoLinkQwenAudioConfig(config) ? qwenAudioFormatOptions : isDoubaoAudioConfig(config) || isEvoLinkSeedAudioConfig(config) ? doubaoAudioFormatOptions : isMiniMaxSpeechConfig(config) ? miniMaxAudioFormatOptions : openAIAudioFormatOptions;
+    const options = isEvoLinkQwenAudioConfig(config)
+        ? qwenAudioFormatOptions
+        : isDoubaoAudioConfig(config) || isEvoLinkSeedAudioConfig(config)
+          ? doubaoAudioFormatOptions
+          : isMiniMaxSpeechConfig(config)
+            ? miniMaxAudioFormatOptions
+            : openAIAudioFormatOptions;
+    const allowed = logicalModelOptionValues(config, config.model, "audioFormat", audioSelectedOptions(config));
+    return constrainAudioOptions(options, allowed);
+}
+
+function audioSelectedOptions(config: AiConfig) {
+    return { audioVoice: config.audioVoice, audioFormat: config.audioFormat, audioSpeed: Number(config.audioSpeed), audioLanguage: config.audioLanguage, audioDialect: config.audioDialect };
+}
+
+function constrainAudioOptions(options: Array<{ value: string; label: string }>, allowed: unknown[] | undefined) {
+    if (!allowed) return options;
+    const declared = allowed.map((value) => String(value));
+    const labels = new Map(options.map((option) => [option.value, option.label]));
+    return declared.map((value) => ({ value, label: labels.get(value) || value }));
 }
 
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {

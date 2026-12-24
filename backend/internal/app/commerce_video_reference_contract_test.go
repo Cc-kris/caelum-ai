@@ -107,7 +107,7 @@ func TestVideoReferenceProtocolFiltersBeforePriorityAndRetry(t *testing.T) {
 	}
 	withoutReference := intent
 	withoutReference.Inputs = map[string]int{}
-	if ordinary := s.eligibleLogicalRoutes(nil, routes, withoutReference, nil, false); len(ordinary) != 1 || ordinary[0].Route.ID != "bad-high" {
+	if ordinary := s.eligibleLogicalRoutes(nil, routes, withoutReference, nil, false); len(ordinary) != 2 || ordinary[0].Route.ID != "bad-high" {
 		t.Fatalf("video-only transport filter changed ordinary video routing: %+v", ordinary)
 	}
 }

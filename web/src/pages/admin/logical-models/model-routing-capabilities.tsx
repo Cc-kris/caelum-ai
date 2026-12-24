@@ -11,6 +11,7 @@ import { imageSizePresets } from "@/lib/image-size-presets";
 import { Select } from "@/components/ui/base/select";
 import { ImageParameterInput } from "@/components/image-parameter-fields";
 import { imageParameterConstraints, imageParametersForSpec, type ImageParameter } from "@/lib/image-parameters";
+import { thinkingLevelsFor } from "@/lib/text-thinking";
 
 export type CapabilityKind = CapabilitySpec["capability"];
 export type Scalar = string | number | boolean;
@@ -41,7 +42,7 @@ const inputDefinitions: Record<CapabilityKind, Array<{ name: string; label: stri
 };
 
 const optionDefinitions: Record<CapabilityKind, Array<{ name: string; label: string; unit?: string }>> = {
-    text: [],
+    text: [{ name: "thinkingLevel", label: "思考档位" }],
     image: [
         { name: "size", label: "画面尺寸或比例" },
         { name: "quality", label: "生成质量" },
@@ -89,6 +90,7 @@ export function capabilitySpecFromChannelModel(item?: ChannelModel): CapabilityS
     if (capability === "text") {
         const text = item.capabilityConfig?.text;
         if (!text) return null;
+        const levels = thinkingLevelsFor(text.thinking);
         return {
             version: 1,
             capability,
@@ -96,7 +98,7 @@ export function capabilitySpecFromChannelModel(item?: ChannelModel): CapabilityS
                 image: { min: 0, max: text.references.maxImages },
                 video: { min: 0, max: text.references.maxVideos },
             }),
-            options: {},
+            options: levels.length ? { thinkingLevel: { values: levels } } : {},
         };
     }
     if (capability === "image") {
@@ -149,7 +151,20 @@ export function capabilitySpecFromChannelModel(item?: ChannelModel): CapabilityS
             }),
         };
     }
-    return emptyCapabilitySpec("audio");
+    const audio = item.capabilityConfig?.audio;
+    if (!audio) return emptyCapabilitySpec("audio");
+    const speed = audio.speed;
+    return {
+        version: 1,
+        capability,
+        inputs: {},
+        options: compactOptions({
+            audioVoice: audio.voices?.length ? { values: audio.voices } : undefined,
+            audioFormat: audio.formats?.length ? { values: audio.formats } : undefined,
+            audioSpeed: speed ? { min: speed.min, max: speed.max, step: speed.step || 0.1 } : undefined,
+            audioInstructions: { values: audio.instructions?.supported ? [false, true] : [false] },
+        }),
+    };
 }
 
 export function mergeCapabilitySpecs(capability: CapabilityKind, specs: CapabilitySpec[]) {
