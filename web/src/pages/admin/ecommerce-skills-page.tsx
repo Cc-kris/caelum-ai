@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, App, Button, Input, Progress, Select, Space, Switch, Tag, Typography, Upload } from "antd";
+import { Alert, App, Button, Input, Progress, Select, Space, Switch, Tag, Tooltip, Typography, Upload } from "antd";
 import { Download, RefreshCw, Sparkles } from "lucide-react";
 import { GitHubSkillSource } from "@/components/skills/github-skill-source";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { EcommerceLibraryPanel } from "./ecommerce-library-panel";
-import { AdminDataTable } from "./components/admin-ui";
+import { AdminDataTable, AdminStatusBadge } from "./components/admin-ui";
 import { AdminFieldTag } from "./ui/record";
 import { installEcommerceSkillFile, installEcommerceSkillGitHub, renameEcommerceSkill, listEcommerceManagedSkills, setEcommerceManagedSkillEnabled, type EcommerceManagedSkill } from "@/services/api/ecommerce-skills";
 import "./ecommerce-skills.css";
+
+function formatSkillDateTime(value?: string): string {
+    if (!value) return "";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return value;
+    const yyyy = parsed.getFullYear();
+    const mm = String(parsed.getMonth() + 1).padStart(2, "0");
+    const dd = String(parsed.getDate()).padStart(2, "0");
+    const hh = String(parsed.getHours()).padStart(2, "0");
+    const min = String(parsed.getMinutes()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
 
 export default function EcommerceSkillsPage() {
     const { message } = App.useApp();
@@ -102,7 +114,10 @@ export default function EcommerceSkillsPage() {
         <EcommerceLibraryPanel
             description="按商品、参考方式、提示词与已选风格调用适用的技能方法，并交给已配置的图片模型执行。"
             actions={
-                <Space wrap>
+                <>
+                    <Button icon={<RefreshCw size={14} />} loading={loading} onClick={() => void refresh()}>
+                        刷新
+                    </Button>
                     <Button
                         type="primary"
                         icon={<Download size={14} />}
@@ -113,21 +128,26 @@ export default function EcommerceSkillsPage() {
                     >
                         安装电商 Skills
                     </Button>
-                    <Button icon={<RefreshCw size={14} />} loading={loading} onClick={() => void refresh()}>
-                        刷新
-                    </Button>
-                </Space>
+                </>
             }
         >
             {error ? <Alert type="error" showIcon title={error} /> : null}
-            <Space wrap>
-                <Tag icon={<Sparkles size={12} />}>已安装 {skills.length}</Tag>
-                <Typography.Text>已启用 {skills.filter((skill) => skill.enabled).length}</Typography.Text>
-                <Typography.Text type="secondary">
-                    内置精选 {skills.filter((skill) => skill.origin === "github-curated").length} · 用户安装 {skills.filter((skill) => skill.origin === "user-installed").length}
-                </Typography.Text>
-            </Space>
-            <Alert type="info" showIcon title="安装后默认启用，Agent 从全部已启用 Skills 中分析匹配，每轮按需调用最多 8 项。GitHub 安装自动跟随来源分支更新；已提交任务保留当时的技能快照。" />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--admin-text-secondary)]">
+                <Space wrap size={12}>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--admin-text)]">
+                        <Sparkles size={13} className="text-[var(--admin-text-muted)]" />
+                        已安装 <span className="tabular-nums">{skills.length.toLocaleString()}</span>
+                    </span>
+                    <span>
+                        已启用 <strong className="tabular-nums text-[var(--admin-text)]">{skills.filter((skill) => skill.enabled).length.toLocaleString()}</strong>
+                    </span>
+                    <span className="text-[var(--admin-text-muted)]">
+                        内置精选 <span className="tabular-nums">{skills.filter((skill) => skill.origin === "github-curated").length.toLocaleString()}</span> · 用户安装{" "}
+                        <span className="tabular-nums">{skills.filter((skill) => skill.origin === "user-installed").length.toLocaleString()}</span>
+                    </span>
+                </Space>
+                <span className="text-[var(--admin-text-muted)]">每轮按需调用最多 8 项 · 已提交任务保留技能快照</span>
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
                 <Input.Search allowClear placeholder="搜索技能、用途或来源" value={search} onChange={(event) => setSearch(event.target.value)} style={{ width: 300, minWidth: 0, maxWidth: "100%", flex: "0 1 300px" }} />
                 <Select
@@ -145,7 +165,7 @@ export default function EcommerceSkillsPage() {
                 <Select
                     value={status}
                     onChange={setStatus}
-                    style={{ width: 140 }}
+                    style={{ width: 132 }}
                     options={[
                         { value: "", label: "全部状态" },
                         { value: "enabled", label: "已启用" },
@@ -159,66 +179,100 @@ export default function EcommerceSkillsPage() {
                     size: "small",
                     loading,
                     dataSource: filtered,
-                    scroll: { x: 740 },
+                    tableLayout: "fixed",
+                    scroll: { x: 820 },
                     rowClassName: (skill) => (skill.origin === "user-installed" ? "ecommerce-skill-installed" : ""),
-                    pagination: { pageSize: 15, showSizeChanger: false },
+                    pagination: filtered.length > 15 ? { pageSize: 15, showSizeChanger: false } : false,
                     expandable: { expandedRowRender: (skill) => <Typography.Paragraph style={{ whiteSpace: "pre-wrap", margin: 0 }}>{skill.instructions}</Typography.Paragraph> },
                     columns: [
                         {
                             title: "技能与用途",
                             key: "skill",
+                            width: "38%",
                             render: (_, skill) => (
-                                <div>
-                                    <Typography.Text strong editable={skill.origin === "user-installed" ? { onChange: (name) => void rename(skill, name), tooltip: "编辑技能名称", maxLength: 80 } : false}>
-                                        {skill.name}
-                                    </Typography.Text>
-                                    {skill.origin === "user-installed" ? (
-                                        <Tag color="cyan" icon={<Sparkles size={12} />}>
-                                            用户安装
-                                        </Tag>
-                                    ) : null}
-                                    <br />
-                                    <Typography.Text type="secondary">{skill.description}</Typography.Text>
-                                    <br />
-                                    <Space wrap size={4}>
+                                <div className="flex min-w-0 flex-col gap-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <Typography.Text strong editable={skill.origin === "user-installed" ? { onChange: (name) => void rename(skill, name), tooltip: "编辑技能名称", maxLength: 80 } : false}>
+                                            {skill.name}
+                                        </Typography.Text>
+                                        {skill.origin === "user-installed" ? (
+                                            <Tag color="cyan" className="m-0" icon={<Sparkles size={11} />}>
+                                                用户安装
+                                            </Tag>
+                                        ) : null}
+                                    </div>
+                                    <div className="line-clamp-2 text-[12px] leading-snug text-[var(--admin-text-muted)]" title={skill.description}>
+                                        {skill.description}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1">
                                         <AdminFieldTag>{skill.origin === "user-installed" ? "电商自装技能" : skill.group}</AdminFieldTag>
                                         {skill.types.map((type) => (
                                             <AdminFieldTag key={type}>{type}</AdminFieldTag>
                                         ))}
-                                    </Space>
+                                    </div>
                                 </div>
                             ),
                         },
                         {
                             title: "来源与版本",
                             key: "source",
-                            width: 230,
-                            render: (_, skill) => (
-                                <div>
-                                    {skill.autoUpdate ? (
-                                        <>
-                                            <Typography.Text>GitHub · 跟踪 {skill.sourceRef}</Typography.Text>
-                                            <br />
-                                            <GitHubSkillSource skill={skill} />
-                                            <Typography.Text type="secondary">{skill.lastCheckedAt ? ` 最近检查：${skill.lastCheckedAt}` : ""}</Typography.Text>
-                                            {skill.syncError ? <Alert type="warning" title="更新失败，继续使用上次版本" description={skill.syncError} /> : null}
-                                        </>
-                                    ) : (
-                                        <Typography.Text>本地文件 · 重新上传更新</Typography.Text>
-                                    )}
-                                    <br />
-                                    <Typography.Text type="secondary">
-                                        {skill.license ? `${skill.license} · ` : ""}v{skill.version}
-                                    </Typography.Text>
-                                    <br />
-                                    <Typography.Text code>{skill.sourceCommit.slice(0, 12)}</Typography.Text>
-                                </div>
-                            ),
+                            width: "46%",
+                            render: (_, skill) => {
+                                const shortCommit = skill.sourceCommit ? skill.sourceCommit.slice(0, 12) : "";
+                                const showRef = Boolean(skill.sourceRef) && (!shortCommit || !skill.sourceCommit.startsWith(skill.sourceRef));
+                                const checkedText = formatSkillDateTime(skill.lastCheckedAt);
+                                return (
+                                    <div className="flex min-w-0 flex-col gap-1 text-[12px]">
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            {skill.autoUpdate ? (
+                                                <>
+                                                    <span className="shrink-0 whitespace-nowrap font-medium text-[var(--admin-text)]">GitHub{showRef ? ` · ${skill.sourceRef}` : ""}</span>
+                                                    <span className="min-w-0 truncate text-[var(--admin-text-secondary)]">
+                                                        <GitHubSkillSource skill={skill} />
+                                                    </span>
+                                                </>
+                                            ) : (
+                                                <span className="whitespace-nowrap font-medium text-[var(--admin-text)]">本地文件 · 重新上传更新</span>
+                                            )}
+                                            {skill.syncError ? (
+                                                <Tooltip
+                                                    title={
+                                                        <div className="max-w-[360px] break-words text-[12px]">
+                                                            <div className="font-medium">更新失败，继续使用上次版本</div>
+                                                            <div className="mt-0.5 opacity-90">{skill.syncError}</div>
+                                                        </div>
+                                                    }
+                                                >
+                                                    <span className="inline-flex shrink-0 cursor-help whitespace-nowrap">
+                                                        <AdminStatusBadge label="更新失败" tone="warning" />
+                                                    </span>
+                                                </Tooltip>
+                                            ) : null}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[var(--admin-text-muted)]">
+                                            <span className="whitespace-nowrap">
+                                                {skill.license ? `${skill.license} · ` : ""}v{skill.version}
+                                            </span>
+                                            {shortCommit ? (
+                                                <code className="shrink-0 whitespace-nowrap rounded bg-[var(--admin-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--admin-text-secondary)]" title={skill.sourceCommit}>
+                                                    {shortCommit}
+                                                </code>
+                                            ) : null}
+                                            {checkedText ? (
+                                                <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums" title={skill.lastCheckedAt}>
+                                                    最近检查 {checkedText}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                );
+                            },
                         },
                         {
                             title: "调用状态",
                             key: "enabled",
-                            width: 120,
+                            width: "16%",
+                            align: "center",
                             render: (_, skill) => (
                                 <Switch
                                     checked={skill.enabled}

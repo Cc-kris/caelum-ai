@@ -24,23 +24,19 @@ export default function EcommerceManagementPage() {
     const active = useMemo<Tab>(() => (pathname.endsWith("/skills") ? "skills" : pathname.endsWith("/categories") ? "categories" : "knowledge"), [pathname]);
 
     return (
-        <AdminPageFrame
-            title="知识与技能"
-            description="电商 Agent 策划时检索的视觉知识、调用的创作 Skills，以及按商品定位方法的行业品类。"
-            actions={
-                <AdminSegmented<Tab>
-                    ariaLabel="知识与技能视图"
-                    value={active}
-                    onChange={(value) => {
-                        const target = tabs.find((tab) => tab.value === value);
-                        if (target) navigate(target.path, { replace: true });
-                    }}
-                    options={tabs.map((tab) => ({ value: tab.value, label: tab.label }))}
-                />
-            }
-            scroll
-        >
+        <AdminPageFrame title="知识与技能" description="电商 Agent 策划时检索的视觉知识、调用的创作 Skills，以及按商品定位方法的行业品类。" scroll>
             <div className="eal-page">
+                <div className="eal-tabs-bar">
+                    <AdminSegmented<Tab>
+                        ariaLabel="知识与技能视图"
+                        value={active}
+                        onChange={(value) => {
+                            const target = tabs.find((tab) => tab.value === value);
+                            if (target) navigate(target.path, { replace: true });
+                        }}
+                        options={tabs.map((tab) => ({ value: tab.value, label: tab.label }))}
+                    />
+                </div>
                 <Suspense fallback={<Skeleton active paragraph={{ rows: 8 }} />}>
                     {active === "knowledge" ? <EcommerceKnowledgePage /> : null}
                     {active === "skills" ? <EcommerceSkillsPage /> : null}

@@ -446,12 +446,13 @@ export function TasksSection() {
                     label="待核对账单"
                     value={billingQuery.isLoading ? "—" : ordersTotal}
                     detail="待人工核对的异常结算单"
-                    trend={{ value: billingStatus === "uncertain" ? "待人工核对" : billingStatus === "review" ? "全部待复核" : "全部订单", tone: ordersTotal > 0 && billingStatus === "uncertain" ? "warning" : "neutral" }}
+                    trend={billingStatus === "uncertain" ? { value: ordersTotal > 0 ? "需处理" : "已清零", tone: ordersTotal > 0 ? "warning" : "success" } : { value: billingStatus === "review" ? "全部待复核" : "全部订单", tone: "neutral" }}
                 />
             </div>
 
             <AdminSegmented<TasksViewTab>
                 ariaLabel="切换任务与账单视图"
+                className="w-fit max-w-full"
                 value={activeTab}
                 onChange={(next) => {
                     setActiveTab(next);
@@ -474,23 +475,23 @@ export function TasksSection() {
                     ) : null}
                     <AdminDataTable<TaskTableRow>
                         toolbar={
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
                                 <AdminSelect<string>
                                     ariaLabel="按状态筛选视频任务"
                                     value={taskStatus}
-                                    className="w-[140px]"
+                                    className="w-[140px] shrink-0"
                                     options={TASK_STATUS_OPTIONS}
                                     onChange={(next) => {
                                         setTaskStatus(next);
                                         setPage(1);
                                     }}
                                 />
-                                <Input allowClear placeholder="按用户 ID 筛选" className="w-[180px]" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} />
+                                <Input allowClear placeholder="按用户 ID 筛选" className="w-[180px] shrink-0" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} />
                                 <Input
                                     allowClear
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
-                                    placeholder="服务端检索：任务 / 项目 / 模型"
-                                    className="w-[240px]"
+                                    placeholder="搜索任务、项目或模型"
+                                    className="w-[260px] shrink-0"
                                     value={keywordInput}
                                     onChange={(e) => setKeywordInput(e.target.value)}
                                 />
@@ -544,11 +545,11 @@ export function TasksSection() {
                     ) : null}
                     <AdminDataTable<(typeof orders)[number]>
                         toolbar={
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
                                 <AdminSelect<string>
                                     ariaLabel="按状态筛选计费订单"
                                     value={billingStatus}
-                                    className="w-[210px]"
+                                    className="w-[180px] shrink-0"
                                     options={BILLING_STATUS_OPTIONS}
                                     onChange={(next) => {
                                         setBillingStatus(next);
@@ -559,7 +560,7 @@ export function TasksSection() {
                                     allowClear
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
                                     placeholder="搜索模型、场景或用户名"
-                                    className="w-[240px]"
+                                    className="w-[260px] shrink-0"
                                     value={billingSearchInput}
                                     onChange={(e) => setBillingSearchInput(e.target.value)}
                                 />

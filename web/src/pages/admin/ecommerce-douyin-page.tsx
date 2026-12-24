@@ -357,10 +357,10 @@ export default function EcommerceDouyinPage() {
             ),
         },
         {
-            title: "扩展参数 (JSON)",
+            title: "扩展参数",
             key: "paramsJson",
             width: 220,
-            render: (_, row) => <Input size="small" value={row.paramsJson} placeholder='如 {"sub_type": 1006}' aria-label={`${row.category} 扩展参数 JSON`} onChange={(event) => updateDraftRow(row.rowKey, { paramsJson: event.target.value })} />,
+            render: (_, row) => <Input size="small" value={row.paramsJson} placeholder='如 {"sub_type": 1006}' aria-label={`${row.category} 扩展参数`} onChange={(event) => updateDraftRow(row.rowKey, { paramsJson: event.target.value })} />,
         },
         {
             title: "上次同步",
@@ -509,102 +509,85 @@ export default function EcommerceDouyinPage() {
             description="管理 SandBase 数据源状态、类目定时采集策略、同步运行日志及前台爆款条目屏蔽。"
             scroll
             actions={
-                <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2">
-                    <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                        <AdminSegmented<AdminDouyinTab>
-                            ariaLabel="抖音爆款后台视图"
-                            value={activeTab}
-                            onChange={setActiveTab}
-                            options={[
-                                { value: "config", label: "采集类目策略配置" },
-                                { value: "logs", label: "运行日志与条目屏蔽" },
-                            ]}
-                        />
-                    </div>
-                    <Button
-                        className="shrink-0 whitespace-nowrap"
-                        icon={<RefreshCw className="size-4" aria-hidden="true" />}
-                        loading={configQuery.isFetching || (activeTab === "logs" && (runsQuery.isFetching || hotItemsQuery.isFetching))}
-                        onClick={() => {
-                            void configQuery.refetch();
-                            if (activeTab === "logs") {
-                                void runsQuery.refetch();
-                                void hotItemsQuery.refetch();
-                            }
-                        }}
-                    >
-                        刷新
-                    </Button>
-                </div>
+                <Button
+                    className="shrink-0 whitespace-nowrap"
+                    icon={<RefreshCw className="size-4" aria-hidden="true" />}
+                    loading={configQuery.isFetching || (activeTab === "logs" && (runsQuery.isFetching || hotItemsQuery.isFetching))}
+                    onClick={() => {
+                        void configQuery.refetch();
+                        if (activeTab === "logs") {
+                            void runsQuery.refetch();
+                            void hotItemsQuery.refetch();
+                        }
+                    }}
+                >
+                    刷新
+                </Button>
             }
         >
             <div className="admin-settings-stack pb-8">
-                {/* 顶部数据源状态卡片 */}
-                <section className="rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-1)] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[14px] font-semibold text-[var(--admin-text-primary)]">数据源配置状态</span>
-                                <AdminStatusBadge label={sandbaseConfigured ? "SANDBASE_API_KEY 已配置" : "未配置 SANDBASE_API_KEY"} tone={sandbaseConfigured ? "success" : "warning"} />
-                            </div>
-                            <p className="m-0 text-[12px] text-[var(--admin-text-secondary)]">
-                                {sandbaseConfigured ? "后台定时任务与手动同步已就绪；点击「立即同步」将对所有已启用类目拉取最新榜单。" : "当前环境变量 SANDBASE_API_KEY 未配置，外部自动同步将安全跳过；数据库中已有的历史爆款仍可正常浏览与复刻。"}
-                            </p>
-                        </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <AdminSegmented<AdminDouyinTab>
+                        ariaLabel="抖音爆款后台视图"
+                        value={activeTab}
+                        onChange={setActiveTab}
+                        options={[
+                            { value: "config", label: "采集类目策略配置" },
+                            { value: "logs", label: "运行日志与条目屏蔽" },
+                        ]}
+                    />
+                    <Button
+                        type="primary"
+                        icon={sandbaseConfigured ? <Play className="size-4" aria-hidden="true" /> : <ShieldAlert className="size-4" aria-hidden="true" />}
+                        loading={syncMutation.isPending && syncingCategory === "__all__"}
+                        disabled={syncMutation.isPending || isDirty}
+                        onClick={() => syncMutation.mutate(undefined)}
+                    >
+                        立即同步
+                    </Button>
+                </div>
 
-                        <Button
-                            type="primary"
-                            icon={sandbaseConfigured ? <Play className="size-4" aria-hidden="true" /> : <ShieldAlert className="size-4" aria-hidden="true" />}
-                            loading={syncMutation.isPending && syncingCategory === "__all__"}
-                            disabled={syncMutation.isPending || isDirty}
-                            onClick={() => syncMutation.mutate(undefined)}
-                        >
-                            立即同步
-                        </Button>
-                    </div>
+                {!sandbaseConfigured && configQuery.isFetched ? (
+                    <Callout tone="warning" title="需在服务端环境变量中配置 SANDBASE_API_KEY">
+                        请在部署环境设置 <code>SANDBASE_API_KEY</code>（可选 <code>SANDBASE_URL</code>）并重启后端服务。未配置前，外部同步将安全跳过；已有历史爆款仍可正常浏览与复刻。
+                    </Callout>
+                ) : null}
 
-                    {!sandbaseConfigured && configQuery.isFetched ? (
-                        <div className="mt-3">
-                            <Callout tone="warning" title="需在服务端环境变量中配置 SANDBASE_API_KEY">
-                                请在部署环境设置 SANDBASE_API_KEY（可选 SANDBASE_URL）并重启后端服务。未配置前，手动同步将返回跳过提示而不会报错。
-                            </Callout>
-                        </div>
-                    ) : null}
-
-                    {isDirty ? (
-                        <div className="mt-3">
-                            <Callout tone="info" title="策略配置存在未保存修改">
-                                请先保存策略配置后再执行手动同步，确保采集参数与当前表单一致。
-                            </Callout>
-                        </div>
-                    ) : null}
-                </section>
+                {isDirty ? (
+                    <Callout tone="info" title="策略配置存在未保存修改">
+                        请先保存策略配置后再执行手动同步，确保采集参数与当前表单一致。
+                    </Callout>
+                ) : null}
 
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <AdminStatTile label="密钥状态" value={configQuery.isLoading ? "-" : sandbaseConfigured ? "已就绪" : "未配置"} trend={{ value: "SANDBASE_API_KEY", tone: sandbaseConfigured ? "success" : "warning" }} />
-                    <AdminStatTile label="配置类目数" value={configQuery.isLoading ? "-" : draftRows.length} detail={`已启用 ${enabledCount} 个`} />
-                    <AdminStatTile label="同步日志" value={runsQuery.data ? runsTotal : "-"} detail={activeTab === "logs" ? `当前页 ${runs.length} 条` : "切换至日志 Tab 查看"} />
-                    <AdminStatTile label="本次会话屏蔽" value={recentlyBlocked.length} detail="屏蔽不删除原记录，不影响已有复刻" />
+                    <AdminStatTile label="数据源状态" value={configQuery.isLoading ? "—" : sandbaseConfigured ? "已就绪" : "未配置"} detail={sandbaseConfigured ? "定时与手动同步可用" : "外部同步当前已跳过"} />
+                    <AdminStatTile label="配置类目数" value={configQuery.isLoading ? "—" : draftRows.length.toLocaleString()} detail={`已启用 ${enabledCount.toLocaleString()} 个`} />
+                    <AdminStatTile label="同步日志" value={runsQuery.data ? runsTotal.toLocaleString() : "—"} detail={activeTab === "logs" ? `当前页 ${runs.length} 条` : "切换至日志视图查看"} />
+                    <AdminStatTile label="本次会话屏蔽" value={recentlyBlocked.length.toLocaleString()} detail="屏蔽不删除原记录，不影响已有复刻" />
                 </div>
 
                 {activeTab === "config" ? (
                     <AdminDataTable<EditableConfigRow>
                         toolbar={
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Button icon={<Plus className="size-3.5" aria-hidden="true" />} onClick={() => setAddModalOpen(true)}>
-                                    新增类目策略
-                                </Button>
-                                <Button type="primary" icon={<Save className="size-3.5" aria-hidden="true" />} loading={saveMutation.isPending} disabled={!isDirty || saveMutation.isPending} onClick={() => saveMutation.mutate(draftRows)}>
-                                    保存策略配置
-                                </Button>
-                                {isDirty ? (
-                                    <Button disabled={saveMutation.isPending} onClick={() => setDraftRows(toEditableRows(serverCategories))}>
-                                        撤销修改
+                            draftRows.length > 0 || isDirty ? (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button icon={<Plus className="size-3.5" aria-hidden="true" />} onClick={() => setAddModalOpen(true)}>
+                                        新增类目策略
                                     </Button>
-                                ) : null}
-                            </div>
+                                    {isDirty ? (
+                                        <>
+                                            <Button type="primary" icon={<Save className="size-3.5" aria-hidden="true" />} loading={saveMutation.isPending} onClick={() => saveMutation.mutate(draftRows)}>
+                                                保存策略配置
+                                            </Button>
+                                            <Button disabled={saveMutation.isPending} onClick={() => setDraftRows(toEditableRows(serverCategories))}>
+                                                撤销修改
+                                            </Button>
+                                        </>
+                                    ) : null}
+                                </div>
+                            ) : undefined
                         }
-                        trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">共 {draftRows.length} 个类目</span>}
+                        trailing={draftRows.length > 0 ? <span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">共 {draftRows.length.toLocaleString()} 个类目</span> : undefined}
                         table={{
                             rowKey: "rowKey",
                             columns: configColumns,

@@ -46,7 +46,7 @@ type SyncProgress = { running: boolean; succeeded: number; failed: number; lastE
 /** 体系数量会随导入增长；折叠并在展开时限高，避免把下方筛选和姿势列表挤出屏幕。 */
 export function PoseLibrarySystems({ systems, sourceName, onBulk }: { systems: AdminPoseLibrarySystem[]; sourceName: Map<string, string>; onBulk: (action: PoseLibraryBulkAction, target: AdminPoseLibrarySystem) => void }) {
     return (
-        <section className="rounded-[var(--card-radius)] bg-[var(--library-surface)] p-4">
+        <section className="rounded-[var(--admin-radius-lg)] border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
             <details className="pose-library-systems">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium">
                     <span>按体系管理</span>
@@ -276,164 +276,165 @@ export default function PoseLibraryAdminPage() {
 
     const readyPercent = stats?.total ? Math.round((stats.ready / stats.total) * 100) : 0;
     return (
-        <AdminPageFrame
-            title="姿势与服装库"
-            description="管理姿势参考图与电商换装服装库。代码仓库不带图片素材：站长导入元数据或上传单图后，图片保存在本站数据目录。"
-            actions={
-                <div className="flex flex-wrap gap-2">
-                    <Button icon={<RefreshCw className="size-4" />} loading={query.isFetching && !sync?.running} onClick={reload}>
-                        刷新
-                    </Button>
-                    <Button icon={<Plus className="size-4" />} onClick={() => setCreateOpen(true)}>
-                        新增{itemNoun}
-                    </Button>
-                    <Button type="primary" icon={<FileJson className="size-4" />} onClick={() => setImportOpen(true)}>
-                        导入数据
-                    </Button>
-                </div>
-            }
-        >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <AdminSegmented<PoseLibraryKind>
-                    ariaLabel="切换姿势库或服装库"
-                    value={library}
-                    options={[
-                        { value: "pose", label: "姿势库" },
-                        { value: "garment", label: "服装库" },
-                    ]}
-                    onChange={switchLibrary}
-                />
-                <span className="text-xs text-[var(--text-secondary)]">{isGarment ? "当前视图：服装库（garment）· 用于模特换装与穿搭参考" : "当前视图：姿势库（pose）· 用于画布与人物动作参考"}</span>
-            </div>
-
-            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <AdminStatTile label={`${itemNoun}图总数`} value={stats?.total ?? "—"} detail={stats?.disabled ? `${stats.disabled} 张已停用` : undefined} />
-                <AdminStatTile label="已同步" value={stats?.ready ?? "—"} detail={stats?.total ? `${readyPercent}%` : undefined} />
-                <AdminStatTile label="待同步" value={stats?.pending ?? "—"} />
-                <AdminStatTile label="同步失败" value={stats?.failed ?? "—"} />
-            </section>
-
-            <section className="rounded-[var(--card-radius)] bg-[var(--library-surface)] p-4">
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium">图片同步</div>
-                        <p className="mt-1 text-xs text-[var(--text-secondary)]">服务器按导入时填写的来源地址下载缩略图和原图，保存到数据目录 pose-library/。每批 {SYNC_BATCH} 条，可随时停止，下次继续。</p>
-                    </div>
-                    {sync?.running ? (
-                        <Button icon={<Square className="size-3.5" />} onClick={() => syncAbortRef.current?.abort()}>
-                            停止
-                        </Button>
-                    ) : (
-                        <>
-                            {stats?.failed ? (
-                                <Button icon={<RotateCcw className="size-4" />} onClick={() => void runSync(true)}>
-                                    重试失败（{stats.failed}）
-                                </Button>
-                            ) : null}
-                            <Button type="primary" icon={<CloudDownload className="size-4" />} disabled={!stats?.pending} onClick={() => void runSync(false)}>
-                                同步图片{stats?.pending ? `（${stats.pending}）` : ""}
-                            </Button>
-                        </>
-                    )}
-                </div>
-                {stats?.total ? (
-                    <div className="mt-3">
-                        <Progress percent={readyPercent} status={sync?.running ? "active" : undefined} format={() => `${stats.ready}/${stats.total}`} />
-                    </div>
-                ) : null}
-                {sync ? (
-                    <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                        {sync.running ? "同步中" : "上次同步"}：成功 {sync.succeeded}，失败 {sync.failed}
-                        {sync.lastError ? ` · 最近错误：${sync.lastError}` : ""}
-                    </p>
-                ) : null}
-            </section>
-
-            {systems.length ? <PoseLibrarySystems systems={systems} sourceName={sourceName} onBulk={runBulk} /> : null}
-
-            <AdminDataTable<AdminPoseLibraryItem>
-                toolbar={
-                    <AdminSearchInput
-                        allowClear
-                        className="app-list-search"
-                        prefix={<Search className="size-4 text-foreground/40" />}
-                        value={keyword}
-                        placeholder="搜索名称、分类或编号"
-                        aria-label={`搜索${itemNoun}`}
-                        onValueChange={(value) => {
-                            setKeyword(value);
-                            setPage(1);
-                        }}
-                    />
-                }
-                toolbarActive={filtered}
-                toolbarFilters={
-                    <>
-                        <Select
-                            ariaLabel="来源"
-                            className="w-52"
-                            value={source}
-                            options={[{ value: "", label: "全部来源" }, ...sources.map((item) => ({ value: item.key, label: item.name }))]}
-                            onChange={(value: string) => {
-                                setSource(value);
-                                setPage(1);
-                            }}
-                        />
-                        <Select
-                            ariaLabel="体系"
-                            className="w-48"
-                            value={system}
-                            options={[{ value: "", label: "全部体系" }, ...Array.from(new Set(systems.map((item) => item.system))).map((name) => ({ value: name, label: name }))]}
-                            onChange={(value: string) => {
-                                setSystem(value);
-                                setPage(1);
-                            }}
-                        />
-                        <Select
-                            ariaLabel="同步状态"
-                            className="w-32"
-                            value={status}
+        <AdminPageFrame title="姿势与服装库" description="管理姿势参考图与电商换装服装库。导入清单或上传单图后，图片保存在本站数据目录。" scroll>
+            <div className="admin-settings-stack pb-8">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <AdminSegmented<PoseLibraryKind>
+                            ariaLabel="切换姿势库或服装库"
+                            value={library}
                             options={[
-                                { value: "", label: "全部状态" },
-                                { value: "ready", label: "已同步" },
-                                { value: "pending", label: "待同步" },
-                                { value: "failed", label: "同步失败" },
+                                { value: "pose", label: "姿势库" },
+                                { value: "garment", label: "服装库" },
                             ]}
-                            onChange={(value: string) => {
-                                setStatus(value);
+                            onChange={switchLibrary}
+                        />
+                        <span className="text-xs text-[var(--admin-text-muted)]">{isGarment ? "用于模特换装与穿搭参考" : "用于画布与人物动作参考"}</span>
+                    </div>
+                    <div className="flex shrink-0 flex-nowrap items-center gap-2">
+                        <Button icon={<RefreshCw className="size-4" />} loading={query.isFetching && !sync?.running} onClick={reload}>
+                            刷新
+                        </Button>
+                        <Button icon={<Plus className="size-4" />} onClick={() => setCreateOpen(true)}>
+                            新增{itemNoun}
+                        </Button>
+                        <Button type="primary" icon={<FileJson className="size-4" />} onClick={() => setImportOpen(true)}>
+                            导入数据
+                        </Button>
+                    </div>
+                </div>
+
+                <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <AdminStatTile label={`${itemNoun}图总数`} value={stats ? stats.total.toLocaleString() : "—"} detail={stats?.disabled ? `${stats.disabled.toLocaleString()} 张已停用` : undefined} />
+                    <AdminStatTile label="已同步" value={stats ? stats.ready.toLocaleString() : "—"} detail={stats?.total ? `${readyPercent}%` : undefined} />
+                    <AdminStatTile label="待同步" value={stats ? stats.pending.toLocaleString() : "—"} />
+                    <AdminStatTile label="同步失败" value={stats ? stats.failed.toLocaleString() : "—"} />
+                </section>
+
+                <section className="rounded-[var(--admin-radius-lg)] border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                            <div className="text-sm font-medium text-[var(--admin-text)]">图片同步</div>
+                            <p className="mt-1 mb-0 text-xs text-[var(--admin-text-muted)]">服务器按导入时填写的来源地址下载缩略图和原图至本站数据目录。每批 {SYNC_BATCH} 条，可随时停止，下次继续。</p>
+                        </div>
+                        {sync?.running ? (
+                            <Button icon={<Square className="size-3.5" />} onClick={() => syncAbortRef.current?.abort()}>
+                                停止
+                            </Button>
+                        ) : (
+                            <div className="flex shrink-0 flex-nowrap items-center gap-2">
+                                {stats?.failed ? (
+                                    <Button icon={<RotateCcw className="size-4" />} onClick={() => void runSync(true)}>
+                                        重试失败（{stats.failed}）
+                                    </Button>
+                                ) : null}
+                                <Button type="primary" icon={<CloudDownload className="size-4" />} disabled={!stats?.pending} onClick={() => void runSync(false)}>
+                                    同步图片{stats?.pending ? `（${stats.pending}）` : ""}
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                    {stats?.total ? (
+                        <div className="mt-3">
+                            <Progress percent={readyPercent} status={sync?.running ? "active" : undefined} format={() => `${stats.ready.toLocaleString()}/${stats.total.toLocaleString()}`} />
+                        </div>
+                    ) : null}
+                    {sync ? (
+                        <p className="mt-2 mb-0 text-xs text-[var(--admin-text-muted)]">
+                            {sync.running ? "同步中" : "上次同步"}：成功 {sync.succeeded}，失败 {sync.failed}
+                            {sync.lastError ? ` · 最近错误：${sync.lastError}` : ""}
+                        </p>
+                    ) : null}
+                </section>
+
+                {systems.length ? <PoseLibrarySystems systems={systems} sourceName={sourceName} onBulk={runBulk} /> : null}
+
+                <AdminDataTable<AdminPoseLibraryItem>
+                    toolbar={
+                        <AdminSearchInput
+                            allowClear
+                            className="w-[260px] shrink-0"
+                            prefix={<Search className="size-4 text-foreground/40" />}
+                            value={keyword}
+                            placeholder="搜索名称、分类或编号"
+                            aria-label={`搜索${itemNoun}`}
+                            onValueChange={(value) => {
+                                setKeyword(value);
                                 setPage(1);
                             }}
                         />
-                    </>
-                }
-                onReset={() => {
-                    setKeyword("");
-                    setSource("");
-                    setSystem("");
-                    setStatus("");
-                    setPage(1);
-                }}
-                empty={
-                    <AdminTableEmpty
-                        filtered={filtered}
-                        title={filtered ? `没有匹配的${itemNoun}` : `还没有导入${itemNoun}`}
-                        description={filtered ? "调整筛选条件后重试。" : isGarment ? "点击右上角「导入数据」上传服装包，或点「新增服装」上传白底平铺/挂拍图。" : "点击右上角「导入数据」，上传 ai-pose-gallery-zh 的 data/pose-zh.json。"}
-                    />
-                }
-                footer={
-                    <PaginationBar
-                        alwaysShow
-                        current={page}
-                        pageSize={pageSize}
-                        total={data?.total || 0}
-                        onChange={(next, size) => {
-                            setPage(size !== pageSize ? 1 : next);
-                            setPageSize(size);
-                        }}
-                    />
-                }
-                table={{ rowKey: "id", dataSource: data?.items || [], columns, loading: query.isLoading, pagination: false, size: "small", tableLayout: "fixed", scroll: { x: 860 } }}
-            />
+                    }
+                    toolbarActive={filtered}
+                    toolbarFilters={
+                        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                            <Select
+                                ariaLabel="来源"
+                                className="w-[160px] shrink-0"
+                                value={source}
+                                options={[{ value: "", label: "全部来源" }, ...sources.map((item) => ({ value: item.key, label: item.name }))]}
+                                onChange={(value: string) => {
+                                    setSource(value);
+                                    setPage(1);
+                                }}
+                            />
+                            <Select
+                                ariaLabel="体系"
+                                className="w-[160px] shrink-0"
+                                value={system}
+                                options={[{ value: "", label: "全部体系" }, ...Array.from(new Set(systems.map((item) => item.system))).map((name) => ({ value: name, label: name }))]}
+                                onChange={(value: string) => {
+                                    setSystem(value);
+                                    setPage(1);
+                                }}
+                            />
+                            <Select
+                                ariaLabel="同步状态"
+                                className="w-[128px] shrink-0"
+                                value={status}
+                                options={[
+                                    { value: "", label: "全部状态" },
+                                    { value: "ready", label: "已同步" },
+                                    { value: "pending", label: "待同步" },
+                                    { value: "failed", label: "同步失败" },
+                                ]}
+                                onChange={(value: string) => {
+                                    setStatus(value);
+                                    setPage(1);
+                                }}
+                            />
+                        </div>
+                    }
+                    trailing={<span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">共 {(data?.total || 0).toLocaleString()} 条</span>}
+                    onReset={() => {
+                        setKeyword("");
+                        setSource("");
+                        setSystem("");
+                        setStatus("");
+                        setPage(1);
+                    }}
+                    empty={
+                        <AdminTableEmpty
+                            filtered={filtered}
+                            title={filtered ? `没有匹配的${itemNoun}` : `还没有导入${itemNoun}`}
+                            description={filtered ? "调整筛选条件后重试。" : isGarment ? "点击上方「导入数据」上传服装包，或点击「新增服装」上传白底平铺/挂拍图。" : "点击上方「导入数据」上传姿势清单文件，或点击「新增姿势」上传白底素体全身图。"}
+                        />
+                    }
+                    footer={
+                        (data?.total || 0) > 0 ? (
+                            <PaginationBar
+                                current={page}
+                                pageSize={pageSize}
+                                total={data?.total || 0}
+                                onChange={(next, size) => {
+                                    setPage(size !== pageSize ? 1 : next);
+                                    setPageSize(size);
+                                }}
+                            />
+                        ) : null
+                    }
+                    table={{ rowKey: "id", dataSource: data?.items || [], columns, loading: query.isLoading, pagination: false, size: "small", tableLayout: "fixed", scroll: { x: 860 } }}
+                />
+            </div>
 
             <PoseLibraryImportModal
                 library={library}

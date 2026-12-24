@@ -1,8 +1,9 @@
-import { Alert, App, Button, Form, Grid, Input, InputNumber, Segmented, Switch, Table, Tag, Select as AntSelect } from "antd";
+import { Alert, App, Button, Dropdown, Form, Grid, Input, InputNumber, Segmented, Switch, Table, Tag, Select as AntSelect } from "antd";
+import type { MenuProps } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Archive, FlaskConical, GitBranch, Layers3, Pencil, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Archive, ChevronDown, FlaskConical, GitBranch, Layers3, Pencil, Plus, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -349,18 +350,40 @@ export default function LogicalModelsPage() {
         },
     ];
 
+    const configMenuItems: MenuProps["items"] = [
+        {
+            key: "directory",
+            icon: <Layers3 className="size-4" />,
+            label: directorySettingsOpen ? "收起目录级别设置" : "目录级别设置",
+            onClick: () => setDirectorySettingsOpen((open) => !open),
+        },
+        {
+            key: "image-params",
+            icon: <SlidersHorizontal className="size-4" />,
+            label: <Link to={channelParametersPaths.image}>渠道图片参数</Link>,
+        },
+        {
+            key: "video-params",
+            icon: <SlidersHorizontal className="size-4" />,
+            label: <Link to={channelParametersPaths.video}>渠道视频参数</Link>,
+        },
+    ];
+
     return (
         <AdminPageFrame
             title="前台模型目录"
+            description="管理前台展示的逻辑模型、能力范围与供应线路路由。"
             actions={
                 <>
-                    <Button onClick={() => setDirectorySettingsOpen((open) => !open)}>{directorySettingsOpen ? "收起目录级别设置" : "目录级别设置"}</Button>
-                    {(["image", "video"] as const).map((kind) => (
-                        <Link key={kind} to={channelParametersPaths[kind]} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted focus-visible:ring-2">
-                            <SlidersHorizontal className="size-4" />
-                            {kind === "image" ? "渠道图片参数" : "渠道视频参数"}
-                        </Link>
-                    ))}
+                    <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void reload()}>
+                        刷新
+                    </Button>
+                    <Dropdown menu={{ items: configMenuItems }} trigger={["click"]} placement="bottomRight">
+                        <Button icon={<SlidersHorizontal className="size-4" />}>
+                            参数与目录配置
+                            <ChevronDown className="size-3.5 opacity-60" />
+                        </Button>
+                    </Dropdown>
                     <Button type="primary" icon={<Plus className="size-4" />} onClick={() => openModel()}>
                         新增模型
                     </Button>
@@ -447,18 +470,32 @@ export default function LogicalModelsPage() {
                     setPage(1);
                 }}
                 table={{ className: "admin-logical-model-table", rowKey: "id", size: "small", loading, pagination: false, columns: modelColumns, dataSource: paginatedModels, tableLayout: "fixed", scroll: { x: 1106 } }}
-                empty={<AdminTableEmpty filtered={Boolean(deferredKeyword)} title="暂无模型" />}
-                footer={
-                    <PaginationBar
-                        alwaysShow
-                        current={page}
-                        pageSize={pageSize}
-                        total={filteredModels.length}
-                        onChange={(nextPage, nextPageSize) => {
-                            setPage(nextPageSize !== pageSize ? 1 : nextPage);
-                            setPageSize(nextPageSize);
-                        }}
+                empty={
+                    <AdminTableEmpty
+                        filtered={Boolean(deferredKeyword)}
+                        title={deferredKeyword ? "没有匹配的前台模型" : "暂无前台模型"}
+                        description={deferredKeyword ? "请尝试更换关键词或清除筛选条件。" : "创建前台逻辑模型并绑定渠道供应线路后，用户即可在创作端选择使用。"}
+                        action={
+                            !deferredKeyword ? (
+                                <Button type="primary" icon={<Plus className="size-4" />} onClick={() => openModel()}>
+                                    新增模型
+                                </Button>
+                            ) : undefined
+                        }
                     />
+                }
+                footer={
+                    filteredModels.length > 0 ? (
+                        <PaginationBar
+                            current={page}
+                            pageSize={pageSize}
+                            total={filteredModels.length}
+                            onChange={(nextPage, nextPageSize) => {
+                                setPage(nextPageSize !== pageSize ? 1 : nextPage);
+                                setPageSize(nextPageSize);
+                            }}
+                        />
+                    ) : null
                 }
             />
 

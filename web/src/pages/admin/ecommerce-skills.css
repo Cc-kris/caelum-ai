@@ -1,6 +1,3 @@
 .ecommerce-skill-installed > td {
-    background: color-mix(in srgb, var(--foreground) 8%, var(--surface-card));
-}
-.ecommerce-skill-installed .ant-typography strong {
-    text-shadow: 0 0 12px color-mix(in srgb, var(--foreground) 50%, transparent);
+    background: color-mix(in srgb, var(--admin-text, var(--foreground)) 4%, var(--admin-surface, var(--surface-card)));
 }

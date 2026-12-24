@@ -367,7 +367,7 @@
 }
 
 [data-admin-root] .admin-page-header {
-    min-height: 48px;
+    min-height: 64px;
     gap: 12px !important;
     margin-bottom: 12px;
     padding-bottom: 0;
@@ -375,8 +375,9 @@
 }
 
 [data-admin-root] .admin-page-frame-scrollable > .admin-page-header {
-    min-height: calc(48px + var(--space-4));
-    padding-top: var(--space-4);
+    min-height: 64px;
+    padding-top: 12px;
+    padding-bottom: 4px;
 }
 
 [data-admin-root] .admin-density-toggle {
@@ -542,6 +543,16 @@
     gap: 8px;
 }
 
+[data-admin-root] .admin-list-toolbar-main {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+[data-admin-root] .admin-list-toolbar-actions {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
 [data-admin-root] .admin-list-toolbar-filters {
     display: none;
     flex-wrap: wrap;
@@ -592,6 +603,10 @@
     border-radius: var(--admin-radius-lg);
     background: var(--admin-surface);
     box-shadow: none;
+}
+
+[data-admin-root] .admin-table-frame.is-empty {
+    flex: 0 0 auto;
 }
 
 [data-admin-root] .admin-table-surface,
@@ -661,6 +676,17 @@
 
 [data-admin-root] .admin-table-surface .ant-table-tbody > tr.ant-table-row-selected > td {
     background: var(--admin-surface-2) !important;
+}
+
+[data-admin-root] .admin-table-surface .ant-table-tbody > tr.ant-table-placeholder > td {
+    height: auto;
+    padding: 0 !important;
+    border-bottom: 0 !important;
+    background: var(--admin-surface) !important;
+}
+
+[data-admin-root] .admin-table-surface .ant-table-tbody > tr.ant-table-placeholder:hover > td {
+    background: var(--admin-surface) !important;
 }
 
 [data-admin-root] .admin-table-pagination {
@@ -895,12 +921,12 @@
 
 [data-admin-root] .admin-empty {
     display: flex;
-    min-height: 160px;
+    min-height: 132px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 24px;
+    padding: 20px 24px;
     color: var(--admin-text-muted);
     text-align: center;
 }
@@ -1051,6 +1077,110 @@
 
 [data-admin-root] .admin-settings-section-content {
     padding: 4px 0;
+}
+
+/* Keep AntD Segmented compact instead of stretching full width inside flex columns. */
+[data-admin-root] .admin-segmented {
+    width: fit-content;
+    max-width: 100%;
+    align-self: flex-start;
+}
+
+/* AntD v6 Input.Search renders .ant-space-compact; keep input + button inside one cohesive surface. */
+[data-admin-root] .ant-input-search {
+    display: inline-flex;
+    align-items: center;
+    height: var(--admin-control-h);
+    overflow: hidden;
+    border: 1px solid var(--admin-border-strong);
+    border-radius: var(--admin-radius-lg);
+    background: var(--admin-surface);
+    transition:
+        border-color var(--admin-motion),
+        background-color var(--admin-motion);
+}
+
+[data-admin-root] .ant-input-search:hover {
+    border-color: color-mix(in srgb, var(--admin-text) 28%, transparent);
+}
+
+[data-admin-root] .ant-input-search:focus-within {
+    border-color: var(--admin-focus);
+}
+
+[data-admin-root] .ant-input-search > .ant-input,
+[data-admin-root] .ant-input-search > .ant-input-affix-wrapper {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100% !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+[data-admin-root] .ant-input-search .ant-input-search-btn,
+[data-admin-root] .ant-input-search .ant-input-search-button,
+[data-admin-root] .ant-input-search .ant-input-group-addon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    height: 100% !important;
+    min-width: 32px;
+    padding: 0 8px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--admin-text-muted) !important;
+    box-shadow: none !important;
+}
+
+[data-admin-root] .ant-input-search .ant-input-search-btn:hover,
+[data-admin-root] .ant-input-search .ant-input-search-button:hover {
+    background: var(--admin-surface-2) !important;
+    color: var(--admin-text) !important;
+}
+
+/* Editable form controls in video-agent settings use crisp surface + border instead of muted gray fill. */
+[data-admin-root] .admin-va-editable-form :is(.ant-input:not(textarea), .ant-input-affix-wrapper, textarea.ant-input, .ant-input-number, .ant-select-selector) {
+    border: 1px solid var(--admin-border-strong) !important;
+    border-radius: var(--admin-radius-lg) !important;
+    background: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+[data-admin-root] .admin-va-editable-form :is(.ant-select.ant-select-outlined) {
+    border-color: var(--admin-border-strong) !important;
+    border-radius: var(--admin-radius-lg) !important;
+    background: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+[data-admin-root]
+    .admin-va-editable-form
+    :is(
+        .ant-input:not(.ant-input-disabled):hover,
+        .ant-input-affix-wrapper:not(.ant-input-affix-wrapper-disabled):hover,
+        textarea.ant-input:not(.ant-input-disabled):hover,
+        .ant-input-number:not(.ant-input-number-disabled):hover,
+        .ant-select:not(.ant-select-disabled):hover .ant-select-selector,
+        .ant-select.ant-select-outlined:not(.ant-select-disabled):hover
+    ) {
+    border-color: color-mix(in srgb, var(--admin-text) 28%, transparent) !important;
+    background: var(--admin-surface) !important;
+}
+
+[data-admin-root]
+    .admin-va-editable-form
+    :is(.ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused, textarea.ant-input:focus, .ant-input-number-focused, .ant-select-focused .ant-select-selector, .ant-select.ant-select-outlined.ant-select-focused) {
+    border-color: var(--admin-focus) !important;
+    background: var(--admin-surface) !important;
+}
+
+[data-admin-root] .admin-va-editable-form :is(.ant-input-disabled, .ant-input-affix-wrapper-disabled, .ant-input-number-disabled, .ant-select-disabled .ant-select-selector, .ant-select.ant-select-outlined.ant-select-disabled) {
+    border-color: var(--admin-border) !important;
+    background: var(--admin-surface-2) !important;
 }
 
 [data-admin-root]
