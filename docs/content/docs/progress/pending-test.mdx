@@ -9,7 +9,7 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 以下端到端验收项受本地环境（缺少真实 PostgreSQL、Linux 容器 FFmpeg 字体环境、外部服务密钥或实机浏览器扩展）限制，待发布前与用户最终确认：
 
-- [ ] **视频复刻与媒体恢复（LIVE-FIX-B1）**：用同一参考视频分别验证文生／图生视频模型和支持视频输入的模型，核对报价与实发素材一致、越界时间窗被拒、作品只进用户素材库。模拟保存失败后分别由用户和管理员恢复，确认复刻分段、任务统计、SSE 与电商执行记录更新，已取消记录不变。未设置 `TEXT_TIMEOUT_MS` 时验证多帧分析等待或推理超过 60 秒不会被回收，并复核显式超时配置生效。
+- [ ] **视频复刻与媒体恢复（LIVE-FIX-B1）**：用同一参考视频分别验证文生／图生视频模型和支持视频输入的模型，核对报价与实发素材一致、协议模板确实传入全部参考视频、越界时间窗被拒、作品只进用户素材库。模拟报价后线路或单段额度变化，确认不静默改用参考视频、超出原报价或降后的额度时在建任务／预留前拒绝。模拟保存失败后分别由用户和管理员恢复，确认后台周期补偿能在无详情读修复时收敛复刻分段、运行计数、SSE 与电商执行记录，已取消记录及改绑任务不变；验证超过一页的不可修复记录不会阻塞后续补偿且下一轮可重试。未设置 `TEXT_TIMEOUT_MS` 时验证并发槽满后排队超过租约仍持续续租；在数据库续租阻塞时取消，确认入口等心跳退出后返回，并复核显式超时配置生效。SQLite 与隔离 PostgreSQL 锁竞争专项不替代目标部署数据库版本、对象存储及真实浏览器的手工验收。
 - [ ] **PostgreSQL 迁移与 SQLite → PostgreSQL 搬迁**：在隔离 PostgreSQL 17 环境验证 `migrate-schema up` / `verify` 完成 `schema_migrations=127`、`yingce_schema_migrations=5`、`caelum_commerce_schema_migrations=7`；核对 `commerce-health`、`marketing-migrate`、`douyin-migrate` 子命令以及 31 张电商表从 SQLite 搬迁至 PostgreSQL 后，`video_replication_run_events` 新增事件无主键序列冲突，部分唯一索引 `idx_video_replication_run_active` / `idx_vr_seg_active` 按预期生效。
 - [ ] **Docker 完整镜像构建与编排联动**：基于 `docker-compose.deploy.yml` 构建/拉取完整 `migrate`、`backend`、`web`、`yingce-agent` 镜像，确认 `CANVAS_AUTO_MIGRATE=false` 下由 `migrate` 独立建表；分别在 `4g`（分析与成片并发设为 `1`）和 `6g`（默认并发 `2`）限制下压测视频复刻与成片渲染内存占用与优雅停机排空。
 - [ ] **Linux 容器内 FFmpeg 中文字幕与花字渲染**：在目标 Linux 镜像中核对 `ffmpeg -filters` 包含 `ass`（`libass`）和 `drawtext`（`libfreetype`），以及 `Noto Sans CJK SC` 字体加载正常；使用含换行、花括号、反斜杠、Emoji 与中文长句的字幕运行成片合成，确认画面无乱码方框、音画同步且任务取消能及时回收子进程。

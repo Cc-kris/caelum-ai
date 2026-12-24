@@ -30,6 +30,7 @@ type CommercePendingItem struct {
 	BatchID             string
 	RunID               string
 	SegmentIndex        int
+	UnitMicrocredits    int64
 	Mode                string
 	Prompt              string
 	NegativePrompt      string
@@ -56,6 +57,48 @@ type CommercePendingItem struct {
 type commercePendingUserRow struct {
 	UserID    string
 	CreatedAt time.Time
+}
+
+// Include runs whose segment transaction committed but whose aggregate/event
+// transaction did not. Only active versions determine the aggregate.
+func (r *Repository) VideoRunsNeedingMediaSync(after string, limit int) ([]model.VideoReplicationRun, error) {
+	var rows []model.VideoReplicationRun
+	err := r.db.Raw(`
+		SELECT v.id, v.user_id FROM video_replication_runs v
+		JOIN video_replication_segments s ON s.run_id = v.id AND s.user_id = v.user_id
+		JOIN tasks t ON t.id = s.task_id AND t.user_id = s.user_id
+		WHERE v.id > ? AND v.status <> 'canceled' AND s.task_id <> '' AND t.status = 'succeeded'
+		  AND (s.status IN ('pending','queued','running','failed')
+		       OR (s.status = 'succeeded' AND COALESCE(s.output_resource_id, '') = ''))
+		UNION
+		SELECT v.id, v.user_id FROM video_replication_runs v
+		JOIN video_replication_segments s ON s.run_id = v.id AND s.user_id = v.user_id AND s.is_active
+		WHERE v.id > ? AND v.status <> 'canceled'
+		GROUP BY v.id, v.user_id, v.succeeded_count, v.failed_count, v.segment_count, v.status
+		HAVING COUNT(*) <> v.segment_count
+		    OR COUNT(*) FILTER (WHERE s.status IN ('succeeded','completed')) <> v.succeeded_count
+		    OR COUNT(*) FILTER (WHERE s.status = 'failed') <> v.failed_count
+		    OR (COUNT(*) FILTER (WHERE s.status IN ('pending','queued','running')) > 0 AND v.status <> CASE
+		        WHEN COUNT(*) FILTER (WHERE s.status IN ('queued','running')) > 0 THEN 'running'
+		        ELSE 'pending' END)
+		    OR (COUNT(*) FILTER (WHERE s.status IN ('pending','queued','running')) = 0 AND v.status <> (CASE
+		        WHEN COUNT(*) FILTER (WHERE s.status IN ('succeeded','completed')) = COUNT(*) THEN 'succeeded'
+		        WHEN COUNT(*) FILTER (WHERE s.status = 'canceled') > 0 AND COUNT(*) FILTER (WHERE s.status IN ('succeeded','completed','failed')) = 0 THEN 'canceled'
+		        WHEN COUNT(*) FILTER (WHERE s.status = 'canceled') > 0 AND COUNT(*) FILTER (WHERE s.status = 'failed') = 0 THEN 'canceled'
+		        WHEN COUNT(*) FILTER (WHERE s.status = 'failed') > 0 THEN 'failed'
+		        ELSE 'completed' END))
+		ORDER BY 1 LIMIT ?`, after, after, limit).Scan(&rows).Error
+	return rows, err
+}
+
+func (r *Repository) EcommerceTasksNeedingMediaSync(after string, limit int) ([]model.Task, error) {
+	var rows []model.Task
+	err := r.db.Table("ecommerce_executions e").Select("t.id, t.user_id, t.type, t.status, t.result_json, t.completed_at").
+		Joins("JOIN tasks t ON t.id = e.task_id AND t.user_id = e.user_id").
+		Where("e.task_id > ? AND t.status = ?", after, model.TaskStatusSucceeded).
+		Where("e.status IN ('pending','queued','running','failed') OR (e.status = 'succeeded' AND COALESCE(e.resource_id, '') = '')").
+		Order("e.task_id").Limit(limit).Scan(&rows).Error
+	return rows, err
 }
 
 func parseCommerceTimestamp(raw any) time.Time {
@@ -287,6 +330,7 @@ func (r *Repository) ClaimNextPendingCommerceItemForUser(userID string) (*Commer
 				ProjectID:           best.seg.ProjectID,
 				RunID:               best.seg.RunID,
 				SegmentIndex:        best.seg.SegmentIndex,
+				UnitMicrocredits:    best.seg.UnitMicrocredits,
 				Mode:                "video",
 				Prompt:              best.seg.Prompt,
 				LogicalModelID:      best.seg.VideoModelID,

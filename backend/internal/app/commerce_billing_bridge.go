@@ -23,10 +23,11 @@ type CommerceQuoteRequest struct {
 // CommerceQuoteResult reports unit/total microcredits and whether the user's
 // applicable capability pool + general pool can cover the action.
 type CommerceSegmentQuote struct {
-	SegmentIndex     int    `json:"segmentIndex"`
-	VideoModelID     string `json:"videoModelId"`
-	DurationMs       int64  `json:"durationMs"`
-	UnitMicrocredits int64  `json:"unitMicrocredits"`
+	useVideoReference bool
+	SegmentIndex      int    `json:"segmentIndex"`
+	VideoModelID      string `json:"videoModelId"`
+	DurationMs        int64  `json:"durationMs"`
+	UnitMicrocredits  int64  `json:"unitMicrocredits"`
 }
 
 type CommerceQuoteResult struct {

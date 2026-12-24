@@ -252,6 +252,10 @@ func (s *Service) eligibleLogicalRoutes(access *userGroupAccess, routes []cached
 		if match := MatchCapability(route.CapabilitySpec, intent); !match.Matched {
 			continue
 		}
+		if strings.EqualFold(strings.TrimSpace(intent.Capability), "video") && intent.Inputs["video"] > 0 &&
+			!s.channelRouteTransportsVideoReferenceForIntent(route.ChannelModel, intent) {
+			continue
+		}
 		if requirePriceTier && channelModelPriceTierForIntent(route.ChannelModel, intent, route.CapabilitySpec) == nil {
 			continue
 		}

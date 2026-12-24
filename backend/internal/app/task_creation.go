@@ -248,6 +248,15 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
+	// Check the actual selected route and measured media before reserving funds.
+	// The same order limit also guards subsequent route switches.
+	if limit := req.videoSegmentChargeLimit; limit != nil && billingOrder != nil {
+		if billingOrder.AmountMicrocredits > *limit {
+			return nil, BadAuthRequest("分段费用超过原报价或单段额度上限，请重新报价")
+		}
+		billingOrder.ChargeLimitSet = true
+		billingOrder.ChargeLimitMicrocredits = *limit
+	}
 	if req.admission != nil && billingOrder != nil {
 		if billingOrder.AmountMicrocredits > req.admission.MaxCharge {
 			return nil, BadAuthRequest("模型调用报价超过本轮 Agent 积分上限，尚未创建任务或扣费")

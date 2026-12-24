@@ -467,10 +467,10 @@ func switchActiveRunTx(tx *gorm.DB, projectID, targetRunID string) error {
 
 // --- Segments ---
 
-func (r *Repository) FailedVideoSegmentRunID(userID, taskID string) (string, error) {
+func (r *Repository) VideoSegmentRunIDForTask(userID, taskID string) (string, error) {
 	var runID string
 	err := r.db.Model(&model.VideoReplicationSegment{}).
-		Where("user_id = ? AND task_id = ? AND status = ?", userID, taskID, model.VideoReplicationStatusFailed).
+		Where("user_id = ? AND task_id = ?", userID, taskID).
 		Limit(1).Pluck("run_id", &runID).Error
 	return runID, err
 }
@@ -513,7 +513,30 @@ func (r *Repository) ActiveVideoReplicationSegment(runID string, segIdx int) (*m
 func (r *Repository) SyncVideoSegment(seg model.VideoReplicationSegment, previous string) (bool, error) {
 	applied := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&model.VideoReplicationSegment{}).Where("id = ? AND task_id = ? AND status = ?", seg.ID, seg.TaskID, previous).Updates(map[string]any{"status": seg.Status, "error_code": seg.ErrorCode, "error_message": seg.ErrorMessage, "output_resource_id": seg.OutputResourceID, "finished_at": seg.FinishedAt, "updated_at": seg.UpdatedAt})
+		if seg.Status == model.VideoReplicationStatusFailed {
+			// Serialize a failed snapshot with recovery's update of the same task.
+			var task model.Task
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("status").Where("id = ? AND user_id = ?", seg.TaskID, seg.UserID).First(&task).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil
+				}
+				return err
+			}
+			if task.Status != model.TaskStatusFailed {
+				return nil
+			}
+		}
+		query := tx.Model(&model.VideoReplicationSegment{}).
+			Where("id = ? AND user_id = ? AND run_id = ? AND task_id = ?", seg.ID, seg.UserID, seg.RunID, seg.TaskID)
+		if seg.Status == model.VideoReplicationStatusSucceeded {
+			// Success wins over a concurrent progress/failure write, but never
+			// over cancellation, a new task binding or an existing result.
+			query = query.Where(`status IN ? OR (status = ? AND (output_resource_id = '' OR output_resource_id IS NULL))`,
+				[]string{model.VideoReplicationStatusPending, model.VideoReplicationStatusQueued, model.VideoReplicationStatusRunning, model.VideoReplicationStatusFailed}, model.VideoReplicationStatusSucceeded)
+		} else {
+			query = query.Where("status = ?", previous)
+		}
+		res := query.Updates(map[string]any{"status": seg.Status, "error_code": seg.ErrorCode, "error_message": seg.ErrorMessage, "output_resource_id": seg.OutputResourceID, "finished_at": seg.FinishedAt, "updated_at": seg.UpdatedAt})
 		if res.Error != nil || res.RowsAffected == 0 {
 			return res.Error
 		}

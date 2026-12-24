@@ -455,7 +455,9 @@ func (s *Service) startCommerceDispatchWorker(ctx context.Context) {
 	s.runWorkerLoop(func(loopCtx context.Context) {
 		recovery := time.NewTicker(VideoReplicationAnalysisRenewInterval)
 		defer recovery.Stop()
+		var cursor commerceMediaSyncCursor
 		s.recoverVideoAnalysisLeases()
+		s.reconcileCommerceMedia(loopCtx, &cursor)
 		ticker := time.NewTicker(commerceDispatchInterval)
 		defer ticker.Stop()
 		for {
@@ -468,11 +470,55 @@ func (s *Service) startCommerceDispatchWorker(ctx context.Context) {
 				return
 			case <-recovery.C:
 				s.recoverVideoAnalysisLeases()
+				s.reconcileCommerceMedia(loopCtx, &cursor)
 			case <-s.commerce.dispatchWakeCh:
 			case <-ticker.C:
 			}
 		}
 	})
+}
+
+// Advance past unrepairable results (e.g. no resource yet) so they cannot
+// permanently occupy a whole page. Restart each scan after its last page.
+type commerceMediaSyncCursor struct{ runID, taskID string }
+
+func (s *Service) reconcileCommerceMedia(ctx context.Context, cursor *commerceMediaSyncCursor) {
+	const limit = 50
+	repo := s.repo.WithContext(ctx)
+	runs, err := repo.VideoRunsNeedingMediaSync(cursor.runID, limit)
+	if err != nil {
+		slog.Warn("commerce video recovery scan failed", "error", err)
+	} else {
+		cursor.runID = ""
+		for _, run := range runs {
+			if ctx.Err() != nil || s.commerce.draining.Load() {
+				return
+			}
+			if _, _, err := s.syncVideoReplicationRunStatus(run.UserID, run.ID); err != nil {
+				slog.Warn("commerce video recovery sync failed", "runId", run.ID, "error", err)
+			}
+		}
+		if len(runs) == limit {
+			cursor.runID = runs[limit-1].ID
+		}
+	}
+	tasks, err := repo.EcommerceTasksNeedingMediaSync(cursor.taskID, limit)
+	if err != nil {
+		slog.Warn("commerce execution recovery scan failed", "error", err)
+		return
+	}
+	cursor.taskID = ""
+	for i := range tasks {
+		if ctx.Err() != nil || s.commerce.draining.Load() {
+			return
+		}
+		if err := s.syncCommerceExecutionFromTask(&tasks[i]); err != nil {
+			slog.Warn("commerce execution recovery sync failed", "taskId", tasks[i].ID, "error", err)
+		}
+	}
+	if len(tasks) == limit {
+		cursor.taskID = tasks[limit-1].ID
+	}
 }
 
 func (s *Service) recoverVideoAnalysisLeases() {
@@ -711,23 +757,43 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 	if imageID != "" {
 		input["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + imageID}}
 	}
-	if item.Kind == repository.CommercePendingVideoSegment && mode == "video" {
-		if err := s.applyVideoSegmentReference(input, logicalModelID, item.ReferenceResourceID, item.DurationMs, item.StartMs, item.EndMs); err != nil {
-			return CreateTaskRequest{}, err
-		}
-	}
-	if strings.TrimSpace(item.AudioResourceID) != "" {
-		input["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + strings.TrimSpace(item.AudioResourceID)}}
-	}
+	var voice *model.VideoReplicationVoice
 	if item.VoiceID != "" {
-		voice, err := s.repo.VideoReplicationVoiceForUser(item.UserID, item.VoiceID)
+		var err error
+		voice, err = s.repo.VideoReplicationVoiceForUser(item.UserID, item.VoiceID)
 		if err != nil {
 			return CreateTaskRequest{}, err
 		}
-		config["voiceId"] = firstNonEmpty(voice.ProviderVoiceID, voice.ID)
-		if item.AudioResourceID == "" && voice.SampleResourceID != "" {
-			input["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + voice.SampleResourceID}}
+	}
+	applyCommerceAudioReference(input, config, item.AudioResourceID, voice)
+	var segmentLimit *int64
+	if item.Kind == repository.CommercePendingVideoSegment {
+		useVideo, ok := input[videoReferencePolicyKey].(bool)
+		delete(input, videoReferencePolicyKey)
+		if !ok {
+			return CreateTaskRequest{}, BadAuthRequest("缺少分段参考视频策略，请重新报价")
 		}
+		if useVideo {
+			applyVideoSegmentReference(input, item.ReferenceResourceID, item.DurationMs, item.StartMs, item.EndMs)
+			supported, err := s.canRouteVideoReference(item.UserID, logicalModelID, input)
+			if err != nil {
+				return CreateTaskRequest{}, err
+			}
+			if !supported {
+				return CreateTaskRequest{}, BadAuthRequest("报价所需的参考视频线路不可用，请重新报价")
+			}
+		} else {
+			clearVideoSegmentReference(input)
+		}
+		settings := s.loadVideoAgentSettings()
+		if !settings.allowsVideoModel(logicalModelID) {
+			return CreateTaskRequest{}, BadAuthRequest("所选视频模型未列入后台白名单")
+		}
+		limit := item.UnitMicrocredits
+		if cap := settings.ModelConfigs[logicalModelID].MaxSegmentMicrocredits; cap > 0 {
+			limit = min(limit, cap)
+		}
+		segmentLimit = &limit
 	}
 	if strings.TrimSpace(item.ScriptText) != "" {
 		input["scriptText"] = item.ScriptText
@@ -753,13 +819,25 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 	}
 
 	return CreateTaskRequest{
-		commerceFeature: feature,
-		ProjectID:       item.ProjectID,
-		Type:            taskType,
-		Prompt:          strings.TrimSpace(item.Prompt),
-		LogicalModelID:  logicalModelID,
-		Input:           input,
+		videoSegmentChargeLimit: segmentLimit,
+		commerceFeature:         feature,
+		ProjectID:               item.ProjectID,
+		Type:                    taskType,
+		Prompt:                  strings.TrimSpace(item.Prompt),
+		LogicalModelID:          logicalModelID,
+		Input:                   input,
 	}, nil
+}
+
+func applyCommerceAudioReference(input, config map[string]any, audioID string, voice *model.VideoReplicationVoice) {
+	audioID = strings.TrimSpace(audioID)
+	if voice != nil {
+		config["voiceId"] = firstNonEmpty(voice.ProviderVoiceID, voice.ID)
+		audioID = firstNonEmpty(audioID, voice.SampleResourceID)
+	}
+	if audioID != "" {
+		input["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + audioID}}
+	}
 }
 
 func mergeJSONObject(dst map[string]any, raw string) {

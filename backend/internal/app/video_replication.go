@@ -914,7 +914,9 @@ func (s *Service) renewVideoAnalysisLease(ctx context.Context, analysisID, lease
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			ok, err := s.repo.RenewVideoReplicationAnalysisLease(analysisID, leaseOwner, time.Now().UTC().Add(VideoReplicationAnalysisLeaseDuration))
+			tickCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			ok, err := s.repo.WithContext(tickCtx).RenewVideoReplicationAnalysisLease(analysisID, leaseOwner, time.Now().UTC().Add(VideoReplicationAnalysisLeaseDuration))
+			cancel()
 			if err != nil {
 				slog.Warn("analysis lease renewal failed", "analysisId", analysisID, "error", err)
 			} else if !ok {
@@ -927,8 +929,15 @@ func (s *Service) renewVideoAnalysisLease(ctx context.Context, analysisID, lease
 func (s *Service) executeVideoReplicationAnalysis(ctx context.Context, analysisID, leaseOwner string, project *model.VideoReplicationProject, req StartVideoReplicationAnalysisRequest) error {
 	// Waiting behind a long inference can itself exceed the initial lease.
 	leaseCtx, stopRenewing := context.WithCancel(ctx)
-	defer stopRenewing()
-	go s.renewVideoAnalysisLease(leaseCtx, analysisID, leaseOwner)
+	renewDone := make(chan struct{})
+	go func() {
+		defer close(renewDone)
+		s.renewVideoAnalysisLease(leaseCtx, analysisID, leaseOwner)
+	}()
+	defer func() {
+		stopRenewing()
+		<-renewDone
+	}()
 
 	release, err := s.acquireVideoAnalysisSlot(ctx)
 	if err != nil {
@@ -1275,12 +1284,23 @@ func videoRunError(err error) error {
 	return err
 }
 
-func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoReplicationSegmentInput, defaultModelID, projectReferenceID string) (*CommerceQuoteResult, error) {
+func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoReplicationSegmentInput, defaultModelID, projectReferenceID, voiceID string) (*CommerceQuoteResult, error) {
 	settings := s.loadVideoAgentSettings()
 	if err := validateVideoReplicationSegmentsLimit(segments, settings.MaxSegments); err != nil {
 		return nil, err
 	}
 	remaining, _ := effectiveVideoReplicationLimits(settings)
+	var voice *model.VideoReplicationVoice
+	if voiceID != "" {
+		var err error
+		voice, err = s.repo.VideoReplicationVoiceForUser(userID, voiceID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, NotFound("指定的音色不存在或无权访问")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	result := &CommerceQuoteResult{TaskCount: len(segments), OutputCount: len(segments), Sufficient: true}
 	referenceDurations := map[string]int64{}
 	for _, segment := range segments {
@@ -1313,6 +1333,8 @@ func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoR
 		}
 		params := map[string]any{}
 		maps.Copy(params, segment.Params)
+		delete(params, videoReferencePolicyKey)
+		delete(params, "metadata")
 		config := map[string]any{}
 		nested, _ := params["config"].(map[string]any)
 		maps.Copy(config, nested)
@@ -1338,15 +1360,18 @@ func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoR
 				return nil, BadAuthRequest("参考片段时间窗超出参考视频真实时长")
 			}
 		}
-		if err := s.applyVideoSegmentReference(params, modelID, referenceID, fullDuration, segment.StartMs, segment.EndMs); err != nil {
-			return nil, err
-		}
+		applyVideoSegmentReference(params, referenceID, fullDuration, segment.StartMs, segment.EndMs)
 		productID := strings.TrimSpace(segment.ProductResourceID)
 		if productID != "" {
 			params["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + productID}}
 		}
-		if segment.AudioResourceID != "" {
-			params["referenceAudios"] = []any{map[string]any{"storageKey": "resource:" + segment.AudioResourceID}}
+		applyCommerceAudioReference(params, config, segment.AudioResourceID, voice)
+		useVideo, err := s.canRouteVideoReference(userID, modelID, params)
+		if err != nil {
+			return nil, err
+		}
+		if !useVideo {
+			clearVideoSegmentReference(params)
 		}
 		quote, err := s.QuoteCommerceAction(CommerceQuoteRequest{UserID: userID, Capability: "video", LogicalModelID: modelID, Scene: "video_replication", Units: 1, Params: params})
 		if err != nil {
@@ -1355,7 +1380,7 @@ func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoR
 		if cap := settings.ModelConfigs[modelID].MaxSegmentMicrocredits; cap > 0 && quote.TotalMicrocredits > cap {
 			return nil, BadAuthRequest(fmt.Sprintf("第 %d 段报价超过该模型的单段额度上限", segment.SegmentIndex))
 		}
-		result.SegmentQuotes = append(result.SegmentQuotes, CommerceSegmentQuote{SegmentIndex: segment.SegmentIndex, VideoModelID: modelID, DurationMs: duration, UnitMicrocredits: quote.TotalMicrocredits})
+		result.SegmentQuotes = append(result.SegmentQuotes, CommerceSegmentQuote{SegmentIndex: segment.SegmentIndex, VideoModelID: modelID, DurationMs: duration, UnitMicrocredits: quote.TotalMicrocredits, useVideoReference: useVideo})
 		if quote.TotalMicrocredits > math.MaxInt64-result.TotalMicrocredits {
 			return nil, BadAuthRequest("分段总价超出范围")
 		}
@@ -1379,7 +1404,8 @@ func (s *Service) QuoteVideoReplicationRun(userID, projectID string, req VideoRe
 		}
 		return nil, err
 	}
-	return s.quoteVideoReplicationSegments(userID, req.Segments, req.VideoModelID, project.SourceResourceID)
+	voiceID := firstNonEmpty(strings.TrimSpace(req.VoiceID), s.loadVideoAgentSettings().DefaultVoiceID)
+	return s.quoteVideoReplicationSegments(userID, req.Segments, req.VideoModelID, project.SourceResourceID, voiceID)
 }
 
 func (s *Service) CreateVideoReplicationRun(userID, projectID string, req CreateVideoReplicationRunRequest) (*VideoReplicationRunDetail, error) {
@@ -1418,13 +1444,7 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 	if voiceID == "" {
 		voiceID = settings.DefaultVoiceID
 	}
-	if voiceID != "" {
-		if _, err := s.repo.VideoReplicationVoiceForUser(userID, voiceID); err != nil {
-			return nil, NotFound("指定的音色不存在或无权访问")
-		}
-	}
-
-	quote, err := s.quoteVideoReplicationSegments(userID, req.Segments, videoModelID, project.SourceResourceID)
+	quote, err := s.quoteVideoReplicationSegments(userID, req.Segments, videoModelID, project.SourceResourceID, voiceID)
 	if err != nil {
 		return nil, err
 	}
@@ -1488,11 +1508,10 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 				params["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + productID}}
 			}
 		}
-		paramsJSON := ""
-		if len(params) > 0 {
-			if raw, err := json.Marshal(params); err == nil {
-				paramsJSON = string(raw)
-			}
+		params[videoReferencePolicyKey] = quote.SegmentQuotes[i].useVideoReference
+		paramsJSON, err := json.Marshal(params)
+		if err != nil {
+			return nil, err
 		}
 		segments[i] = model.VideoReplicationSegment{
 			ID:                  newID(),
@@ -1511,7 +1530,7 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 			ReferenceResourceID: firstNonEmpty(strings.TrimSpace(input.ReferenceResourceID), project.SourceResourceID),
 			PaddedResourceID:    paddedResourceID,
 			AudioResourceID:     strings.TrimSpace(input.AudioResourceID),
-			ParamsJSON:          paramsJSON,
+			ParamsJSON:          string(paramsJSON),
 			Status:              model.VideoReplicationStatusPending,
 			UnitMicrocredits:    quote.SegmentQuotes[i].UnitMicrocredits,
 			CreatedAt:           now.Add(time.Duration(i) * time.Nanosecond),
@@ -1575,7 +1594,7 @@ func (s *Service) GetVideoReplicationRun(userID, runID string) (*VideoReplicatio
 // Failed runs are no longer polled. Wake them from the persisted task binding,
 // not from request metadata, when a worker finishes a media recovery.
 func (s *Service) syncRecoveredVideoSegment(task *model.Task) error {
-	runID, err := s.repo.FailedVideoSegmentRunID(task.UserID, task.ID)
+	runID, err := s.repo.VideoSegmentRunIDForTask(task.UserID, task.ID)
 	if err != nil || runID == "" {
 		return err
 	}
@@ -1597,7 +1616,7 @@ func (s *Service) syncVideoReplicationRunStatus(userID, runID string) (*model.Vi
 	}
 	ids := make([]string, 0, len(segs))
 	for _, seg := range segs {
-		if seg.TaskID != "" && (seg.Status == model.VideoReplicationStatusQueued || seg.Status == model.VideoReplicationStatusRunning ||
+		if seg.TaskID != "" && (seg.Status == model.VideoReplicationStatusPending || seg.Status == model.VideoReplicationStatusQueued || seg.Status == model.VideoReplicationStatusRunning ||
 			seg.Status == model.VideoReplicationStatusFailed || (seg.Status == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "")) {
 			ids = append(ids, seg.TaskID)
 		}
@@ -1615,19 +1634,19 @@ func (s *Service) syncVideoReplicationRunStatus(userID, runID string) (*model.Vi
 			}
 			previous := seg.Status
 			backfill := previous == model.VideoReplicationStatusFailed || (previous == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "")
-			if previous != model.VideoReplicationStatusQueued && previous != model.VideoReplicationStatusRunning && !(backfill && task.Status == model.TaskStatusSucceeded) {
+			if previous != model.VideoReplicationStatusPending && previous != model.VideoReplicationStatusQueued && previous != model.VideoReplicationStatusRunning && !(backfill && task.Status == model.TaskStatusSucceeded) {
 				continue
 			}
 			seg.UpdatedAt = now
 			switch task.Status {
 			case model.TaskStatusRunning:
-				if previous != model.VideoReplicationStatusQueued {
+				if previous != model.VideoReplicationStatusPending && previous != model.VideoReplicationStatusQueued {
 					continue
 				}
 				seg.Status = model.VideoReplicationStatusRunning
 			case model.TaskStatusSucceeded:
 				seg.OutputResourceID = extractTaskVideoResourceID(task.ResultJSON)
-				if backfill && seg.OutputResourceID == "" {
+				if seg.OutputResourceID == "" {
 					continue
 				}
 				seg.Status, seg.ErrorCode, seg.ErrorMessage = model.VideoReplicationStatusSucceeded, "", ""
@@ -1845,13 +1864,14 @@ func (s *Service) RegenerateVideoReplicationSegment(userID, runID string, segIdx
 		ReferenceResourceID: referenceID,
 		AudioResourceID:     prev.AudioResourceID,
 		Params:              params,
-	}}, videoModelID, "")
+	}}, videoModelID, "", run.VoiceID)
 	if err != nil {
 		return nil, err
 	}
 	if !quote.Sufficient {
 		return nil, insufficientCreditsAppError(*quote)
 	}
+	params[videoReferencePolicyKey] = quote.SegmentQuotes[0].useVideoReference
 	paramsJSON := ""
 	if raw, marshalErr := json.Marshal(params); marshalErr != nil {
 		return nil, marshalErr

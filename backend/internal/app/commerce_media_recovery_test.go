@@ -78,6 +78,90 @@ func TestVideoReplicationRecoverTaskMediaRegistersAndNotifies(t *testing.T) {
 	}
 }
 
+func TestVideoReplicationRecoveryAfterFailureSnapshot(t *testing.T) {
+	s, db, _, user := newVideoReplicationTestService(t)
+	project := model.VideoReplicationProject{ID: "project", UserID: user.ID}
+	run := model.VideoReplicationRun{ID: "run", ProjectID: project.ID, UserID: user.ID, Status: "running"}
+	seg := model.VideoReplicationSegment{ID: "seg", RunID: run.ID, ProjectID: project.ID, UserID: user.ID, TaskID: "task", IsActive: true, Status: "running"}
+	for _, row := range []any{&project, &run, &seg} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedFailedMediaSave(t, s, db, user.ID, project.ID, seg.TaskID, "video")
+	wake, unsubscribe := s.SubscribeVideoReplicationRunEvents(run.ID)
+	defer unsubscribe()
+	// Complete the real recovery between the worker's SELECT and its stale CAS.
+	recovered := false
+	if err := db.Callback().Query().After("gorm:query").Register("test:recover_snapshot", func(tx *gorm.DB) {
+		tasks, ok := tx.Statement.Dest.(*[]model.Task)
+		if ok && !recovered && len(*tasks) == 1 && (*tasks)[0].Status == model.TaskStatusFailed {
+			recovered = true
+			finishCommerceMediaSave(t, s, db, user.ID, seg.TaskID, "video", nil)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.syncVideoReplicationRunStatus(user.ID, run.ID); err != nil || !recovered {
+		t.Fatalf("snapshot interleaved=%v: %v", recovered, err)
+	}
+	select {
+	case <-wake:
+	default:
+		t.Fatal("no recovery notification")
+	}
+	stored, events, err := s.VideoReplicationRunEventsAfter(user.ID, run.ID, 0, 10)
+	if err != nil || stored.Status != "succeeded" || stored.SucceededCount != 1 || stored.FailedCount != 0 || len(events) != 2 || events[0].EventType != "segment.succeeded" || events[1].EventType != "run.succeeded" {
+		t.Fatalf("run=%+v events=%+v err=%v", stored, events, err)
+	}
+	got, err := s.repo.ActiveVideoReplicationSegment(run.ID, 0)
+	if err != nil || got.Status != "succeeded" || got.OutputResourceID != "saved-video" || got.ErrorCode != "" {
+		t.Fatalf("segment=%+v err=%v", got, err)
+	}
+}
+
+func TestVideoReplicationSuccessSnapshotGuards(t *testing.T) {
+	for _, change := range []string{"cancel", "rebind", "filled", "failed"} {
+		t.Run(change, func(t *testing.T) {
+			s, db, _, user := newVideoReplicationTestService(t)
+			run := model.VideoReplicationRun{ID: "run", UserID: user.ID, Status: "running"}
+			seg := model.VideoReplicationSegment{ID: "seg", RunID: run.ID, UserID: user.ID, TaskID: "task", IsActive: true, Status: "running"}
+			task := model.Task{ID: seg.TaskID, UserID: user.ID, Status: model.TaskStatusSucceeded, ResultJSON: `{"video":{"resourceId":"saved"}}`}
+			for _, row := range []any{&run, &seg, &task} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantStatus, wantBinding, wantOutput := "running", task.ID, ""
+			changes := map[string]any{}
+			switch change {
+			case "cancel":
+				changes["status"], wantStatus = "canceled", "canceled"
+			case "rebind":
+				changes["task_id"], wantBinding = "new", "new"
+			case "filled":
+				changes["status"], wantStatus = "succeeded", "succeeded"
+				changes["output_resource_id"], wantOutput = "other", "other"
+			case "failed":
+				changes["status"], wantStatus, wantOutput = "failed", "succeeded", "saved"
+			}
+			if err := db.Callback().Query().After("gorm:query").Register("test:competing_segment", func(tx *gorm.DB) {
+				if _, ok := tx.Statement.Dest.(*[]model.Task); ok {
+					if err := db.Model(&seg).Updates(changes).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			_, rows, err := s.syncVideoReplicationRunStatus(user.ID, run.ID)
+			if err != nil || len(rows) != 1 || rows[0].TaskID != wantBinding || rows[0].Status != wantStatus || rows[0].OutputResourceID != wantOutput {
+				t.Fatalf("segment after %s: %+v, %v", change, rows, err)
+			}
+		})
+	}
+}
+
 func TestCommerceExecutionAdminRecoverTaskMedia(t *testing.T) {
 	s, db, admin, user := newVideoReplicationTestService(t)
 	project := &model.EcommerceProject{ID: "shop", UserID: user.ID}
@@ -160,6 +244,12 @@ func TestCommerceExecutionAndVideoReplicationRecoveryGuards(t *testing.T) {
 // Resume from the durable upload, with no URL or staged file to fall back to.
 func recoverCommerceMedia(t *testing.T, s *Service, db *gorm.DB, userID, projectID, taskID, mode string, admin *model.User) *model.Task {
 	t.Helper()
+	seedFailedMediaSave(t, s, db, userID, projectID, taskID, mode)
+	return finishCommerceMediaSave(t, s, db, userID, taskID, mode, admin)
+}
+
+func seedFailedMediaSave(t *testing.T, s *Service, db *gorm.DB, userID, projectID, taskID, mode string) {
+	t.Helper()
 	resource := &model.Resource{ID: "saved-" + mode, UserID: userID, Kind: mode, Status: model.ResourceStatusReady, UploadKey: mediaUploadKey(taskID, 0)}
 	task := &model.Task{ID: taskID, UserID: userID, ProjectID: projectID, Type: "canvas_" + mode, Status: model.TaskStatusRunning,
 		InputJSON: `{"mode":"` + mode + `"}`, LeaseOwner: "original", LeaseExpiresAt: ptr(time.Now().Add(time.Minute)), RouteRun: 1}
@@ -176,6 +266,10 @@ func recoverCommerceMedia(t *testing.T, s *Service, db *gorm.DB, userID, project
 	if err := db.Model(task).Updates(map[string]any{"status": model.TaskStatusFailed, "lease_owner": "", "lease_expires_at": nil}).Error; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func finishCommerceMediaSave(t *testing.T, s *Service, db *gorm.DB, userID, taskID, mode string, admin *model.User) *model.Task {
+	t.Helper()
 	var err error
 	if admin == nil {
 		_, err = s.RecoverTaskMedia(userID, taskID)
@@ -201,7 +295,7 @@ func recoverCommerceMedia(t *testing.T, s *Service, db *gorm.DB, userID, project
 		t.Fatal(err)
 	}
 	asset, err := s.repo.AssetForUser(userID, generationMediaAssetID(taskID, 0))
-	if err != nil || !strings.Contains(asset.PayloadJSON, "resource:"+resource.ID) || strings.Contains(asset.PayloadJSON, "projectIds") {
+	if err != nil || !strings.Contains(asset.PayloadJSON, "resource:saved-"+mode) || strings.Contains(asset.PayloadJSON, "projectIds") {
 		t.Fatalf("expected user-only asset, got %+v, err=%v", asset, err)
 	}
 	return claimed

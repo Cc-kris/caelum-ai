@@ -149,6 +149,36 @@ func (s *Service) routedModelForTaskSelection(task *model.Task) (*RoutedModel, e
 		return nil, errors.New("任务前台模型版本不一致")
 	}
 	if task.ProtocolBindingJSON != "" {
+		binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON)
+		if err != nil {
+			return nil, err
+		}
+		if binding.Capability == "video" {
+			decrypted, err := s.decryptTaskInputJSON(task.InputJSON)
+			if err != nil {
+				return nil, err
+			}
+			var input map[string]any
+			if err := json.Unmarshal([]byte(decrypted), &input); err != nil {
+				return nil, BadAuthRequest("任务输入格式无效，无法验证原协议参考视频传输")
+			}
+			intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
+			metadata, _ := input["metadata"].(map[string]any)
+			intent.Operation = firstNonEmpty(metadataString(metadata, "videoEditOperation"), metadataString(metadata, "videoOperation"), task.Operation)
+			if intent.Inputs["video"] > 0 {
+				registry := s.protocolRegistry()
+				release, err := registry.BoundRelease(binding.ProviderID, binding.Digest)
+				if err != nil {
+					return nil, err
+				}
+				pinned := *channelModel
+				pinned.Protocol = model.ChannelInterfaceType(binding.ProviderID)
+				pinned.ProtocolRelease = binding.Digest
+				if !protocolRegistryTransportsVideoReference(release.Registry, pinned, intent) {
+					return nil, BadAuthRequest("任务原协议无法传输参考视频，不能派发或重试")
+				}
+			}
+		}
 		return &RoutedModel{LogicalModel: *logicalModel, Revision: *revision, Route: *route, ChannelModel: *channelModel}, nil
 	}
 	productSpec, err := DecodeCapabilitySpec(revision.CapabilitySpecJSON)
@@ -489,6 +519,10 @@ func (s *Service) resolveArchivedTaskRoute(task *model.Task, intent ModelRequest
 	}
 	if match := MatchCapability(capabilitySpec, intent); !match.Matched {
 		return nil, BadAuthRequest("历史任务原供应线路不再支持这些参数：" + strings.Join(match.Reasons, "；"))
+	}
+	if strings.EqualFold(strings.TrimSpace(intent.Capability), "video") && intent.Inputs["video"] > 0 &&
+		!s.channelRouteTransportsVideoReferenceForIntent(*channelModel, intent) {
+		return nil, BadAuthRequest("历史任务原供应线路无法传输参考视频，无法重试")
 	}
 	if logicalModel.PricePolicy == "channel" && !channelModel.PriceConfigured {
 		return nil, BadAuthRequest("历史任务原模型价格配置已失效，无法重试")

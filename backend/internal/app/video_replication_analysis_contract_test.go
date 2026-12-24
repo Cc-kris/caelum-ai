@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -59,6 +60,99 @@ func TestVideoReplicationAnalysisLeaseCoversLongInference(t *testing.T) {
 		time.Sleep(VideoReplicationAnalysisLeaseDuration + time.Second)
 		if expired, err := s.repo.ExpireOrphanedVideoReplicationAnalyses(time.Now().UTC()); err != nil || len(expired) != 1 {
 			t.Fatalf("stopped worker retained lease: %+v, err=%v", expired, err)
+		}
+	})
+}
+
+func TestExecuteVideoReplicationAnalysisRenewsWhileQueuedAndJoinsHeartbeat(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := newSQLiteTestDB(t)
+		if err := db.AutoMigrate(&model.VideoReplicationAnalysis{}); err != nil {
+			t.Fatal(err)
+		}
+		s := &Service{repo: repository.New(db)}
+		s.initCommerceServices()
+		for range cap(s.commerce.videoAnalysisSem) {
+			s.commerce.videoAnalysisSem <- struct{}{}
+		}
+		row := &model.VideoReplicationAnalysis{
+			ID: "analysis-waiting", UserID: "user", LeaseOwner: "worker", Status: model.VideoReplicationStatusQueued,
+			LeaseExpiresAt: ptr(time.Now().UTC().Add(VideoReplicationAnalysisLeaseDuration)),
+		}
+		if err := s.repo.CreateVideoReplicationAnalysis(row); err != nil {
+			t.Fatal(err)
+		}
+		// Pause the fifth heartbeat after releasing the SQLite connection so
+		// cancellation can finish its own DB update independently of the join.
+		blocked := make(chan context.Context, 1)
+		resume := make(chan struct{})
+		var ticks atomic.Int32
+		if err := db.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("test:hold_heartbeat", func(tx *gorm.DB) {
+			updates, _ := tx.Statement.Dest.(map[string]any)
+			if updates["lease_expires_at"] != nil && ticks.Add(1) == 5 {
+				blocked <- tx.Statement.Context
+				<-resume
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			done <- s.executeVideoReplicationAnalysis(ctx, row.ID, row.LeaseOwner,
+				&model.VideoReplicationProject{ID: "project", SourceDurationMs: 8000}, StartVideoReplicationAnalysisRequest{})
+		}()
+		synctest.Wait()
+		for range 4 {
+			time.Sleep(VideoReplicationAnalysisRenewInterval)
+			synctest.Wait()
+			current, err := s.repo.VideoReplicationAnalysisByID(row.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if current.Status != model.VideoReplicationStatusQueued || current.LeaseExpiresAt == nil || !current.LeaseExpiresAt.After(time.Now().UTC().Add(VideoReplicationAnalysisLeaseDuration-time.Second)) {
+				t.Fatalf("analysis lost its lease while waiting for a slot: status=%s expires=%v now=%v", current.Status, current.LeaseExpiresAt, time.Now().UTC())
+			}
+		}
+		time.Sleep(VideoReplicationAnalysisRenewInterval)
+		synctest.Wait()
+		select {
+		case tickCtx := <-blocked:
+			deadline, ok := tickCtx.Deadline()
+			if !ok || time.Until(deadline) != 5*time.Second {
+				t.Errorf("renewal DB deadline = %v", deadline)
+			}
+			cancel()
+			synctest.Wait()
+			if tickCtx.Err() != context.Canceled || len(done) != 0 {
+				t.Errorf("expected canceled DB context and waiting entrypoint, got %v, returned=%v", tickCtx.Err(), len(done) != 0)
+			}
+		default:
+			t.Error("expected a pending lease renewal")
+			cancel()
+		}
+		close(resume)
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if err != context.Canceled {
+				t.Fatalf("execute error = %v, want context cancellation", err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("execute did not return after cancellation")
+		}
+		current, err := s.repo.VideoReplicationAnalysisByID(row.ID)
+		if err != nil || current.Status != model.VideoReplicationStatusCanceled || current.LeaseExpiresAt != nil {
+			t.Fatalf("analysis cancellation state = %+v, err=%v", current, err)
+		}
+		// The entrypoint only returns after the renewal goroutine has observed
+		// cancellation; advancing another tick must not extend any lease.
+		time.Sleep(VideoReplicationAnalysisRenewInterval * 2)
+		synctest.Wait()
+		current, err = s.repo.VideoReplicationAnalysisByID(row.ID)
+		if err != nil || current.Status != model.VideoReplicationStatusCanceled || current.LeaseExpiresAt != nil || ticks.Load() != 5 {
+			t.Fatalf("analysis changed after execute returned: %+v, ticks=%d, err=%v", current, ticks.Load(), err)
 		}
 	})
 }

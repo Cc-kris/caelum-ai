@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,10 +10,15 @@ import (
 	"strconv"
 	"strings"
 
+	"yingce/backend/internal/model"
+	"yingce/backend/internal/protocol"
 	"yingce/backend/internal/repository"
 )
 
+const videoReferencePolicyKey = "_useVideoReference"
+
 func normalizeVideoSegmentParams(input, config map[string]any, duration int64) {
+	input["mode"] = "video"
 	seconds := strconv.Itoa(int((duration + 999) / 1000))
 	input["durationMs"], input["videoSeconds"], config["videoSeconds"] = duration, seconds, seconds
 	applyCommerceQuoteAliases("video", input, config)
@@ -20,9 +26,20 @@ func normalizeVideoSegmentParams(input, config map[string]any, duration int64) {
 	input["config"] = config
 }
 
-// reference_to_video can also mean image-only references. Like MatchCapability,
-// require an input slot for the actual video on both the product and a route.
-func (s *Service) logicalModelSupportsVideoReference(modelID string) (bool, error) {
+// Probe the same complete intent and eligible routes as resolveLogicalModel,
+// without picking a weighted route or treating a lookup error as a downgrade.
+func (s *Service) canRouteVideoReference(userID, modelID string, input map[string]any) (bool, error) {
+	if input["referenceVideos"] == nil {
+		return false, nil
+	}
+	normalized, err := normalizeTaskInput(input)
+	if err != nil {
+		return false, err
+	}
+	access, err := s.userGroupAccess(userID)
+	if err != nil {
+		return false, err
+	}
 	catalog, err := s.routeCatalogSnapshot()
 	if err != nil {
 		return false, err
@@ -31,36 +48,115 @@ func (s *Service) logicalModelSupportsVideoReference(modelID string) (bool, erro
 	if !ok {
 		return false, BadAuthRequest("所选模型不可用")
 	}
-	acceptsVideo := func(spec CapabilitySpec) bool {
-		limit := spec.Inputs["video"]
-		return spec.Capability == "video" && limit.Min <= 1 && limit.Max >= 1
+	intent := ModelRequestIntentFromTaskInput(normalized, "canvas_video", "")
+	intent = resolveModelRequestIntent(logical.ProductSpec, intent, logical.Defaults)
+	if intent.Inputs["video"] == 0 || !MatchCapability(logical.ProductSpec, intent).Matched {
+		return false, nil
 	}
-	if acceptsVideo(logical.ProductSpec) {
-		for _, spec := range enabledLogicalRouteSpecs(logical.Routes) {
-			if acceptsVideo(spec) {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
+	return len(s.eligibleLogicalRoutes(access, logical.Routes, intent, nil, logical.Model.PricePolicy == "channel")) > 0, nil
 }
 
-func (s *Service) applyVideoSegmentReference(input map[string]any, modelID, referenceID string, duration, start, end int64) error {
-	if referenceID == "" && input["referenceVideos"] == nil && input["referenceVideoStartMs"] == nil && input["referenceVideoEndMs"] == nil {
-		return nil
+// Require the selected plugin's actual request builder to put a probe video on
+// the wire. Capability declarations alone can overstate template support.
+func (s *Service) channelRouteTransportsVideoReference(channelModel model.ChannelModel) bool {
+	return s.channelRouteTransportsVideoReferenceForIntent(channelModel, ModelRequestIntent{
+		Capability: "video",
+		Inputs:     map[string]int{"video": 1},
+	})
+}
+
+func (s *Service) channelRouteTransportsVideoReferenceForIntent(channelModel model.ChannelModel, intent ModelRequestIntent) bool {
+	registry := s.protocolRegistry()
+	release, err := selectModelRelease(registry, string(channelModel.Protocol), channelModel.ProtocolRelease)
+	if err != nil || release.Registry == nil {
+		return false
 	}
-	supported, err := s.logicalModelSupportsVideoReference(modelID)
+	return protocolRegistryTransportsVideoReference(release.Registry, channelModel, intent)
+}
+
+func protocolRegistryTransportsVideoReference(registry *protocol.Registry, channelModel model.ChannelModel, intent ModelRequestIntent) bool {
+	for _, kind := range []string{"video", "image", "audio"} {
+		if intent.Inputs[kind] > 64 {
+			return false
+		}
+	}
+	adapter, ok := registry.Resolve(string(channelModel.Protocol))
+	if !ok {
+		return false
+	}
+	metadata := adapter.Metadata()
+	for _, parameter := range metadata.Parameters {
+		if strings.EqualFold(strings.TrimSpace(parameter.Name), "videos") && strings.EqualFold(strings.TrimSpace(parameter.Mapping), "unsupported") {
+			return false
+		}
+	}
+	makeReferences := func(kind string, count int) []protocol.MediaReference {
+		count = max(count, 0)
+		mimeType, extension := "video/mp4", ".mp4"
+		switch kind {
+		case "image":
+			mimeType, extension = "image/png", ".png"
+		case "audio":
+			mimeType, extension = "audio/mpeg", ".mp3"
+		}
+		refs := make([]protocol.MediaReference, 0, count)
+		for i := range count {
+			id := fmt.Sprintf("video-reference-transport-probe-%s-%d", kind, i)
+			refs = append(refs, protocol.MediaReference{
+				ID: id, URL: "https://probe.invalid/" + id + extension,
+				Kind: kind, Role: "reference_" + kind, MIMEType: mimeType, Name: "reference" + extension, Order: i,
+			})
+		}
+		return refs
+	}
+	videos := makeReferences("video", max(intent.Inputs["video"], 1))
+	images := makeReferences("image", intent.Inputs["image"])
+	audios := makeReferences("audio", intent.Inputs["audio"])
+	duration, _ := strconv.Atoi(strings.TrimSpace(stringValue(intent.Options["videoSeconds"])))
+	if duration <= 0 {
+		duration = 5
+	}
+	spec, err := adapter.BuildCreate(context.Background(), protocol.RequestContext{Request: protocol.GenerationRequest{
+		Capability:    protocol.CapabilityVideo,
+		Model:         firstNonEmpty(strings.TrimSpace(channelModel.ProviderModelKey), strings.TrimSpace(channelModel.ModelKey)),
+		Prompt:        "video reference transport probe",
+		Operation:     intent.Operation,
+		Duration:      duration,
+		AspectRatio:   firstNonEmpty(stringValue(intent.Options["size"]), "16:9"),
+		Resolution:    stringValue(intent.Options["vquality"]),
+		Quality:       stringValue(intent.Options["quality"]),
+		GenerateAudio: parseBool(stringValue(intent.Options["videoGenerateAudio"]), false),
+		Watermark:     parseBool(stringValue(intent.Options["videoWatermark"]), false),
+		Images:        images,
+		Videos:        videos,
+		Audios:        audios,
+		Inputs:        append(append(append([]protocol.MediaReference{}, images...), videos...), audios...),
+	}})
 	if err != nil {
-		return err
+		return false
 	}
-	if !supported {
-		// Params may still carry reference fields from a previously selected model.
-		delete(input, "referenceVideos")
-		delete(input, "referenceVideoStartMs")
-		delete(input, "referenceVideoEndMs")
-		return nil
+	encoded, err := json.Marshal(spec)
+	if err != nil {
+		return false
 	}
+	wire := string(encoded)
+	for _, ref := range videos {
+		if !strings.Contains(wire, ref.URL) && !strings.Contains(wire, ref.ID) {
+			return false
+		}
+	}
+	return true
+}
+
+func clearVideoSegmentReference(input map[string]any) {
+	delete(input, "referenceVideos")
+	delete(input, "referenceVideoStartMs")
+	delete(input, "referenceVideoEndMs")
+}
+
+func applyVideoSegmentReference(input map[string]any, referenceID string, duration, start, end int64) {
 	if referenceID != "" {
+		clearVideoSegmentReference(input)
 		ref := map[string]any{"storageKey": "resource:" + referenceID}
 		if duration > 0 {
 			ref["durationMs"] = videoReferenceDuration(start, end, duration)
@@ -71,7 +167,6 @@ func (s *Service) applyVideoSegmentReference(input map[string]any, modelID, refe
 			input["referenceVideoEndMs"] = end
 		}
 	}
-	return nil
 }
 
 func videoReferenceDuration(start, end, duration int64) int64 {
