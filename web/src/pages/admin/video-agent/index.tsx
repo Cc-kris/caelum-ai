@@ -2,11 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router";
+import { Navigate, useParams } from "react-router";
 
 import { AdminPageFrame } from "@/pages/admin/components/admin-shell";
-import { AdminSegmented } from "@/pages/admin/ui/controls";
-import { ADMIN_VIDEO_AGENT_SECTIONS, isAdminVideoAgentSection, type AdminVideoAgentSection } from "@/services/api/admin-video-agent";
+import { isAdminVideoAgentSection, type AdminVideoAgentSection } from "@/services/api/admin-video-agent";
 
 import { AnalysisVoiceSection } from "./analysis-voice-section";
 import { FeaturesSection } from "./features-section";
@@ -16,13 +15,17 @@ import { VIDEO_AGENT_QUERY_KEYS, VIDEO_AGENT_SECTION_META } from "./shared";
 import { TasksSection } from "./tasks-section";
 import { VideoModelsSection } from "./video-models-section";
 
+function resolveVideoAgentSection(raw: string | undefined): AdminVideoAgentSection | null {
+    if (raw === "models") return "video-models";
+    return isAdminVideoAgentSection(raw) ? raw : null;
+}
+
 export default function AdminVideoAgentPage() {
     const { section } = useParams<{ section: string }>();
-    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [refreshing, setRefreshing] = useState(false);
 
-    const activeSection: AdminVideoAgentSection | null = isAdminVideoAgentSection(section) ? section : null;
+    const activeSection = resolveVideoAgentSection(section);
 
     const handleRefresh = useCallback(async () => {
         if (!activeSection) return;
@@ -62,22 +65,9 @@ export default function AdminVideoAgentPage() {
             description={meta.description}
             scroll
             actions={
-                <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2">
-                    <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                        <AdminSegmented<AdminVideoAgentSection>
-                            ariaLabel="切换视频 Agent 管理子区"
-                            value={activeSection}
-                            options={ADMIN_VIDEO_AGENT_SECTIONS.map((key) => ({
-                                value: key,
-                                label: VIDEO_AGENT_SECTION_META[key].shortLabel,
-                            }))}
-                            onChange={(next) => navigate(`/admin/video-agent/${next}`)}
-                        />
-                    </div>
-                    <Button className="shrink-0 whitespace-nowrap" icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={refreshing} onClick={() => void handleRefresh()}>
-                        刷新
-                    </Button>
-                </div>
+                <Button className="shrink-0 whitespace-nowrap" icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={refreshing} onClick={() => void handleRefresh()}>
+                    刷新
+                </Button>
             }
         >
             <div className="admin-settings-stack pb-8">

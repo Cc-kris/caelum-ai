@@ -304,7 +304,7 @@ export default function EcommerceDouyinPage() {
             render: (_, row) => (
                 <div className="min-w-0">
                     <div className="font-mono text-[12px] font-medium text-[var(--admin-text-primary)]">{row.category}</div>
-                    <div className="text-[11px] text-[var(--admin-text-muted)]">{douyinCategoryLabel(row.category)}</div>
+                    <div className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{douyinCategoryLabel(row.category)}</div>
                 </div>
             ),
         },
@@ -454,7 +454,7 @@ export default function EcommerceDouyinPage() {
                         <div className="truncate font-medium text-[var(--admin-text-primary)]" title={item.title}>
                             {item.title || "未提供标题"}
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--admin-text-muted)]" title={`${item.id} · ${item.authorName || "未知作者"}`}>
+                        <div className="mt-0.5 truncate font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]" title={`${item.id} · ${item.authorName || "未知作者"}`}>
                             {item.authorName || "未知作者"} · {item.id}
                         </div>
                     </div>

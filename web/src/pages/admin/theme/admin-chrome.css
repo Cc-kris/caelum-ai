@@ -443,6 +443,7 @@
     color: var(--admin-text-muted);
     font-size: 12px;
     line-height: 18px;
+    text-wrap: pretty;
 }
 
 @media (max-width: 767px) {
@@ -605,6 +606,19 @@
     min-height: 0;
     flex: 1;
     overflow: auto;
+}
+
+/* 可滚动设置页中的表格按内容自然撑开，避免在空态或短列表里出现无意义的内部垂直滚动条。 */
+[data-admin-root] .admin-page-frame-scrollable .admin-settings-stack .admin-data-table,
+[data-admin-root] .admin-page-frame-scrollable .admin-settings-stack .admin-table-frame,
+[data-admin-root] .admin-page-frame-scrollable .admin-settings-stack .admin-table-surface {
+    flex: 0 0 auto;
+}
+
+[data-admin-root] .admin-page-frame-scrollable .admin-settings-stack .admin-table-scroll {
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
 }
 
 @container admin-table (max-width: 700px) {

@@ -240,7 +240,7 @@ export function AnalysisVoiceSection() {
                                 options={ttsLogicalOptions}
                                 onChange={(value) => setTtsLogicalModelId(value || "")}
                             />
-                            <span className="text-[11px] text-[var(--admin-text-muted)]">字段已真实持久化；当前暂无独立外部 TTS 供应商实时消费该配置。</span>
+                            <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">字段已真实持久化；当前暂无独立外部 TTS 供应商实时消费该配置。</span>
                         </div>
 
                         <div className="flex flex-col gap-1.5">
@@ -255,7 +255,7 @@ export function AnalysisVoiceSection() {
                                 options={voiceCloneChannelOptions}
                                 onChange={(value) => setVoiceCloneChannelModelId(value || "")}
                             />
-                            <span className="text-[11px] text-[var(--admin-text-muted)]">字段已真实持久化；当前暂无独立外部声音克隆供应商实时消费该配置。</span>
+                            <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">字段已真实持久化；当前暂无独立外部声音克隆供应商实时消费该配置。</span>
                         </div>
                     </div>
 

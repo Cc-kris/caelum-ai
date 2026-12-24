@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Select, Tag } from "antd";
+import { App, Button, Input, InputNumber, Select } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Ban, Bot, Code2, Globe, MonitorSmartphone, RefreshCw, Save, Search } from "lucide-react";
+import { Ban, Bot, ChevronDown, Code2, Globe, MonitorSmartphone, RefreshCw, Save, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -63,6 +63,21 @@ function prettyJson(raw?: string): string {
     }
 }
 
+function formatCompactLimit(value: number): string {
+    if (!Number.isFinite(value)) return "-";
+    if (value >= 1000) {
+        const scaled = value / 1000;
+        return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}k`;
+    }
+    return String(value);
+}
+
+function formatPlatformRuleSummary(rules: MarketingPlatformRules): { compact: string; full: string } {
+    const compact = `标题 ${rules.titleMinRunes}–${rules.titleMaxRunes} · 正文 ≤${formatCompactLimit(rules.contentMaxRunes)} · 标签 ≤${rules.maxHashtags} · 图 ≤${rules.maxImages} · ${rules.allowVideo ? "视频" : "仅图文"}`;
+    const full = `标题 ${rules.titleMinRunes}-${rules.titleMaxRunes} 字 · 正文 ≤${rules.contentMaxRunes} 字 · 标签 ≤${rules.maxHashtags} 个 · 图片 ≤${rules.maxImages} 张 · ${rules.allowVideo ? "支持视频" : "仅图文"}`;
+    return { compact, full };
+}
+
 export default function MarketingWorkbenchAdminPage() {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
@@ -71,6 +86,7 @@ export default function MarketingWorkbenchAdminPage() {
     const [copyModelId, setCopyModelId] = useState("");
     const [coverModelId, setCoverModelId] = useState("");
     const [configJson, setConfigJson] = useState("");
+    const [advancedOpen, setAdvancedOpen] = useState(false);
     const [platformRows, setPlatformRows] = useState<EditablePlatformRow[]>([]);
 
     // Rules JSON modal
@@ -172,6 +188,16 @@ export default function MarketingWorkbenchAdminPage() {
         }
         return { textOpts, visionOpts };
     }, [logicalModelsQuery.data, channelModelsQuery.data]);
+
+    const copySelectOptions = useMemo(() => {
+        if (!copyModelId || modelOptions.textOpts.some((opt) => opt.value === copyModelId)) return modelOptions.textOpts;
+        return [{ value: copyModelId, label: copyModelId }, ...modelOptions.textOpts];
+    }, [copyModelId, modelOptions.textOpts]);
+
+    const coverSelectOptions = useMemo(() => {
+        if (!coverModelId || modelOptions.visionOpts.some((opt) => opt.value === coverModelId)) return modelOptions.visionOpts;
+        return [{ value: coverModelId, label: coverModelId }, ...modelOptions.visionOpts];
+    }, [coverModelId, modelOptions.visionOpts]);
 
     const isDirty = useMemo(() => {
         const server = settingsQuery.data;
@@ -279,12 +305,12 @@ export default function MarketingWorkbenchAdminPage() {
                 const meta = getMarketingPlatformMeta(row.platformKey);
                 return (
                     <div className="flex items-center gap-2.5">
-                        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ backgroundColor: meta.accentColor }} aria-hidden="true">
+                        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[var(--fs-caption)] font-bold text-white" style={{ backgroundColor: meta.accentColor }} aria-hidden="true">
                             {meta.shortLabel}
                         </span>
                         <div className="min-w-0">
                             <div className="text-[13px] font-medium text-[var(--admin-text-primary)]">{row.name}</div>
-                            <div className="font-mono text-[11px] text-[var(--admin-text-muted)]">{row.platformKey}</div>
+                            <div className="font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{row.platformKey}</div>
                         </div>
                     </div>
                 );
@@ -299,14 +325,16 @@ export default function MarketingWorkbenchAdminPage() {
         {
             title: "排序",
             key: "sortOrder",
-            width: 96,
+            width: 72,
+            align: "center",
             render: (_, row) => (
                 <InputNumber
                     size="small"
                     min={0}
                     max={999}
                     precision={0}
-                    className="w-[72px]"
+                    controls={false}
+                    className="w-[56px] [&_input]:text-center"
                     value={row.sortOrder}
                     aria-label={`${row.name} 排序`}
                     onChange={(value) => updatePlatformRow(row.platformKey, { sortOrder: typeof value === "number" ? value : 0 })}
@@ -318,17 +346,12 @@ export default function MarketingWorkbenchAdminPage() {
             key: "rulesSummary",
             render: (_, row) => {
                 const rules = parseMarketingPlatformRules(row.rulesJson);
-                if (!rules) return <span className="text-[12px] text-[var(--admin-text-danger)]">规则 JSON 无法解析</span>;
+                if (!rules) return <span className="text-[12px] text-[var(--admin-status-error)]">规则 JSON 无法解析</span>;
+                const { compact, full } = formatPlatformRuleSummary(rules);
                 return (
-                    <div className="flex flex-wrap gap-1.5 text-[11px]">
-                        <Tag className="m-0">
-                            标题 {rules.titleMinRunes}-{rules.titleMaxRunes} 字
-                        </Tag>
-                        <Tag className="m-0">正文 ≤{rules.contentMaxRunes} 字</Tag>
-                        <Tag className="m-0">标签 ≤{rules.maxHashtags}</Tag>
-                        <Tag className="m-0">图片 ≤{rules.maxImages}</Tag>
-                        <Tag className="m-0">{rules.allowVideo ? "支持视频" : "仅图文"}</Tag>
-                    </div>
+                    <span className="text-[12px] text-[var(--admin-text-secondary)] tabular-nums" title={full}>
+                        {compact}
+                    </span>
                 );
             },
         },
@@ -352,7 +375,7 @@ export default function MarketingWorkbenchAdminPage() {
             render: (_, device) => (
                 <div className="min-w-0">
                     <div className="truncate font-medium text-[var(--admin-text-primary)]">{device.deviceName}</div>
-                    <div className="truncate text-[11px] text-[var(--admin-text-muted)]">
+                    <div className="truncate text-[var(--fs-caption)] text-[var(--admin-text-muted)]">
                         {device.browserInfo || "Chrome / Edge"} · 扩展 v{device.extensionVersion || "-"}
                     </div>
                 </div>
@@ -362,7 +385,7 @@ export default function MarketingWorkbenchAdminPage() {
             title: "所属用户 ID",
             key: "userId",
             width: 180,
-            render: (_, device) => <span className="font-mono text-[11px] text-[var(--admin-text-secondary)]">{device.userId}</span>,
+            render: (_, device) => <span className="font-mono text-[var(--fs-caption)] text-[var(--admin-text-secondary)]">{device.userId}</span>,
         },
         {
             title: "设备状态",
@@ -423,7 +446,13 @@ export default function MarketingWorkbenchAdminPage() {
                     >
                         刷新
                     </Button>
-                    <Button type="primary" icon={<Save className="size-4" aria-hidden="true" />} loading={saveSettingsMutation.isPending} disabled={!isDirty || saveSettingsMutation.isPending} onClick={() => saveSettingsMutation.mutate()}>
+                    <Button
+                        type={isDirty ? "primary" : "default"}
+                        icon={<Save className="size-4" aria-hidden="true" />}
+                        loading={saveSettingsMutation.isPending}
+                        disabled={!isDirty || saveSettingsMutation.isPending}
+                        onClick={() => saveSettingsMutation.mutate()}
+                    >
                         保存全部配置
                     </Button>
                 </div>
@@ -439,33 +468,56 @@ export default function MarketingWorkbenchAdminPage() {
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <AdminStatTile label="已启用平台" value={settingsQuery.isLoading ? "-" : `${enabledPlatformCount} / ${platformRows.length}`} detail="前台仅展示已启用平台" />
                     <AdminStatTile label="全站绑定设备" value={devicesQuery.isLoading ? "-" : devicesTotal} detail="含历史已吊销设备" />
-                    <AdminStatTile label="当前页在线设备" value={devicesQuery.isLoading ? "-" : onlineInPageCount} trend={{ value: "2 分钟心跳窗口", tone: onlineInPageCount > 0 ? "success" : "neutral" }} />
-                    <AdminStatTile label="默认文案模型" value={copyModelId ? "已绑定" : "未配置"} detail={copyModelId || "请在下方绑定 copyModelId"} />
+                    <AdminStatTile label="在线设备（当前页）" value={devicesQuery.isLoading ? "-" : onlineInPageCount} detail="近 2 分钟有心跳" />
+                    <AdminStatTile label="默认文案模型" value={copyModelId ? "已绑定" : "未配置"} detail={copyModelId ? "已指定默认改编模型" : "请在下方绑定默认模型"} />
                 </div>
 
                 {/* 默认模型绑定 */}
                 <SettingsSectionCard
                     icon={<Bot className="size-4" aria-hidden="true" />}
                     title="默认模型绑定"
-                    description="为用户端「AI 一键改编」指定默认文案模型（copyModelId）和封面/视觉模型（coverModelId）。"
+                    description="为用户端「AI 一键改编」指定默认文案模型与封面/视觉模型。"
                     status={<AdminStatusBadge label={copyModelId ? "文案模型就绪" : "待配置文案模型"} tone={copyModelId ? "success" : "warning"} />}
                 >
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认文案改编模型（copyModelId）</label>
-                            <Select allowClear showSearch optionFilterProp="label" placeholder="选择逻辑模型或系统渠道文本模型" value={copyModelId || undefined} options={modelOptions.textOpts} onChange={(value) => setCopyModelId(value || "")} />
-                            <Input size="small" placeholder="或手动输入 copyModelId" value={copyModelId} onChange={(event) => setCopyModelId(event.target.value)} />
+                    <div className="flex flex-col gap-3 px-4 py-3">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认文案改编模型</label>
+                                <Select allowClear showSearch optionFilterProp="label" placeholder="选择逻辑模型或系统渠道文本模型" value={copyModelId || undefined} options={copySelectOptions} onChange={(value) => setCopyModelId(value || "")} />
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认视觉 / 封面模型</label>
+                                <Select allowClear showSearch optionFilterProp="label" placeholder="选择视觉或图像生成模型" value={coverModelId || undefined} options={coverSelectOptions} onChange={(value) => setCoverModelId(value || "")} />
+                            </div>
                         </div>
 
-                        <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认视觉 / 封面模型（coverModelId / visionModelId）</label>
-                            <Select allowClear showSearch optionFilterProp="label" placeholder="选择视觉或图像生成模型" value={coverModelId || undefined} options={modelOptions.visionOpts} onChange={(value) => setCoverModelId(value || "")} />
-                            <Input size="small" placeholder="或手动输入 coverModelId" value={coverModelId} onChange={(event) => setCoverModelId(event.target.value)} />
-                        </div>
-
-                        <div className="flex flex-col gap-1.5 md:col-span-2">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">全局扩展参数（configJson，可选）</label>
-                            <Input.TextArea rows={2} className="font-mono text-[12px]" placeholder='例如 {"defaultTone": "种草"}' value={configJson} onChange={(event) => setConfigJson(event.target.value)} />
+                        <div className="border-t border-[var(--admin-divider)] pt-2">
+                            <button
+                                type="button"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)]"
+                                aria-expanded={advancedOpen}
+                                onClick={() => setAdvancedOpen((open) => !open)}
+                            >
+                                <ChevronDown className={`size-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                                <span>高级配置</span>
+                            </button>
+                            {advancedOpen ? (
+                                <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    <div className="flex flex-col gap-1.5">
+                                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">手动指定文案模型 ID</label>
+                                        <Input size="small" placeholder="可选：输入自定义模型 ID" value={copyModelId} onChange={(event) => setCopyModelId(event.target.value)} />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">手动指定视觉模型 ID</label>
+                                        <Input size="small" placeholder="可选：输入自定义模型 ID" value={coverModelId} onChange={(event) => setCoverModelId(event.target.value)} />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5 md:col-span-2">
+                                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">全局扩展参数（JSON，可选）</label>
+                                        <Input.TextArea rows={3} className="font-mono text-[12px]" placeholder='例如 {"defaultTone": "种草"}' value={configJson} onChange={(event) => setConfigJson(event.target.value)} />
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
                     </div>
                 </SettingsSectionCard>
@@ -541,7 +593,7 @@ export default function MarketingWorkbenchAdminPage() {
                             size: "middle",
                             scroll: { x: 920 },
                         }}
-                        empty={<AdminTableEmpty filtered={deviceStatus !== "all" || Boolean(deviceQuery)} title="暂无已绑定的扩展设备" description="用户在 /marketing/devices 完成配对后将在此展示。" />}
+                        empty={<AdminTableEmpty filtered={deviceStatus !== "all" || Boolean(deviceQuery)} title="暂无已绑定的扩展设备" description="用户在营销发布工作台的设备页完成配对后将在此展示。" />}
                         footer={
                             devicesTotal > 0 ? (
                                 <PaginationBar
@@ -587,7 +639,7 @@ export default function MarketingWorkbenchAdminPage() {
                             if (rulesDraftError) setRulesDraftError("");
                         }}
                     />
-                    {rulesDraftError ? <span className="text-[12px] text-[var(--admin-text-danger)]">{rulesDraftError}</span> : null}
+                    {rulesDraftError ? <span className="text-[12px] text-[var(--admin-status-error)]">{rulesDraftError}</span> : null}
                 </div>
             </AppModal>
 

@@ -178,7 +178,7 @@ function CatalogCategoryCell({ item, disabled, onCommit }: { item: ShopWorkflowI
                 onPressEnter={() => commit()}
                 onClear={() => commit("")}
             />
-            <span className="truncate text-[11px] text-[var(--admin-text-muted)]" title={`当前生效分类：${item.category}${isOverridden ? `（原分类：${originalCategory}）` : ""}`}>
+            <span className="truncate text-[var(--fs-caption)] text-[var(--admin-text-muted)]" title={`当前生效分类：${item.category}${isOverridden ? `（原分类：${originalCategory}）` : ""}`}>
                 {isOverridden ? `已覆盖 · 原：${originalCategory}` : `生效：${item.category}`}
             </span>
         </div>
@@ -442,7 +442,7 @@ export default function EcommerceWorkflowsPage() {
                             </span>
                             {item.featured ? <AdminStatusBadge label="推荐" tone="info" /> : null}
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--admin-text-muted)]" title={`${item.key} · ${item.nodeCount} 节点 · ${item.useCount} 次使用`}>
+                        <div className="mt-0.5 truncate font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]" title={`${item.key} · ${item.nodeCount} 节点 · ${item.useCount} 次使用`}>
                             {item.key} · {item.nodeCount} 节点 · {item.useCount} 次使用
                         </div>
                     </div>
@@ -525,35 +525,35 @@ export default function EcommerceWorkflowsPage() {
 
     return (
         <AdminPageFrame
-            title="电商工作流审核"
-            description="审核用户投稿工作流的节点拓扑与公开封面，并统一管理官方预置模板的上下架、推荐置顶、分类覆盖与排序。"
+            title="电商工作流"
+            description="审核用户投稿的工作流与公开封面，并管理官方预置模板的上下架、推荐、分类与排序。"
             scroll
             actions={
-                <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2">
-                    <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                        <AdminSegmented<AdminWorkflowTab>
-                            ariaLabel="电商工作流管理视图"
-                            value={activeTab}
-                            onChange={setActiveTab}
-                            options={[
-                                {
-                                    value: "submissions",
-                                    label: submissionCounts.pending > 0 ? `用户投稿审核队列 (${submissionCounts.pending})` : "用户投稿审核队列",
-                                },
-                                {
-                                    value: "catalog",
-                                    label: overview ? `官方预置模板管理 (${overview.total})` : "官方预置模板管理",
-                                },
-                            ]}
-                        />
-                    </div>
-                    <Button className="shrink-0 whitespace-nowrap" icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={overviewQuery.isFetching} onClick={() => void overviewQuery.refetch()}>
-                        刷新
-                    </Button>
-                </div>
+                <Button className="shrink-0 whitespace-nowrap" icon={<RefreshCw className="size-4" aria-hidden="true" />} loading={overviewQuery.isFetching} onClick={() => void overviewQuery.refetch()}>
+                    刷新
+                </Button>
             }
         >
             <div className="admin-settings-stack pb-8">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <AdminSegmented<AdminWorkflowTab>
+                        ariaLabel="电商工作流管理视图"
+                        value={activeTab}
+                        onChange={setActiveTab}
+                        options={[
+                            {
+                                value: "submissions",
+                                label: submissionCounts.pending > 0 ? `用户投稿审核队列 (${submissionCounts.pending})` : "用户投稿审核队列",
+                            },
+                            {
+                                value: "catalog",
+                                label: overview ? `官方预置模板管理 (${overview.total})` : "官方预置模板管理",
+                            },
+                        ]}
+                    />
+                    <span className="text-[12px] text-[var(--admin-text-muted)] tabular-nums">{activeTab === "submissions" ? `共 ${filteredSubmissions.length} 条投稿` : `共 ${filteredCatalog.length} 套模板`}</span>
+                </div>
+
                 {overviewQuery.isError ? (
                     <Callout
                         tone="error"
@@ -568,8 +568,8 @@ export default function EcommerceWorkflowsPage() {
                     </Callout>
                 ) : null}
 
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <AdminStatTile label="待审核投稿" value={overview?.pending ?? "-"} trend={overview && overview.pending > 0 ? { value: "待处理", tone: "warning" } : undefined} detail="需核验节点拓扑与公开素材" />
+                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 [&_.admin-stat-tile]:min-h-0 [&_.admin-stat-tile]:px-3.5 [&_.admin-stat-tile]:py-2.5 [&_.admin-stat-tile-detail]:mt-1 [&_.admin-stat-tile-value]:mt-1 [&_.admin-stat-tile-value]:text-[20px] [&_.admin-stat-tile-value]:leading-6">
+                    <AdminStatTile label="待审核投稿" value={overview?.pending ?? "-"} detail={overview && overview.pending > 0 ? "待处理 · 核验拓扑与素材" : "需核验节点拓扑与公开素材"} />
                     <AdminStatTile label="投稿总数" value={overview ? submissions.length : "-"} detail={`已通过 ${submissionCounts.approved} · 已驳回 ${submissionCounts.rejected}`} />
                     <AdminStatTile label="官方预置模板" value={overview?.total ?? "-"} detail={`分类 ${overview?.categories.length ?? 0} 个`} />
                     <AdminStatTile label="已上架模板" value={overview ? enabledCatalogCount : "-"} detail={overview ? `已下架 ${overview.total - enabledCatalogCount}` : undefined} />
@@ -578,7 +578,7 @@ export default function EcommerceWorkflowsPage() {
                 {activeTab === "submissions" ? (
                     <AdminDataTable<ShopWorkflowSubmission>
                         toolbar={
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
                                 <AdminSegmented<SubmissionStatusFilter>
                                     ariaLabel="投稿状态筛选"
                                     value={submissionStatus}
@@ -596,7 +596,7 @@ export default function EcommerceWorkflowsPage() {
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
                                     placeholder="搜索标题、投稿人、分类或标签"
                                     aria-label="搜索投稿"
-                                    className="w-[260px]"
+                                    className="w-[240px] shrink-0"
                                     value={submissionQuery}
                                     onChange={(event) => setSubmissionQuery(event.target.value)}
                                 />
@@ -620,19 +620,19 @@ export default function EcommerceWorkflowsPage() {
                             <AdminTableEmpty
                                 filtered={submissionFiltered}
                                 title={submissionStatus === "pending" && !submissionQuery.trim() ? "当前没有待审核的工作流投稿" : undefined}
-                                description="用户在 /shop/canvas 提交的工作流会出现在这里，审核通过后会在工作流广场公开展示。"
+                                description="用户在电商画布提交的工作流会出现在这里，审核通过后会在工作流广场公开展示。"
                             />
                         }
                     />
                 ) : (
                     <AdminDataTable<ShopWorkflowItem>
                         toolbar={
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
                                 <AdminSelect<string>
                                     ariaLabel="按分类筛选模板"
                                     value={catalogCategory}
                                     options={categoryOptions}
-                                    className="w-[168px]"
+                                    className="w-[152px] shrink-0"
                                     onChange={(value) => {
                                         setCatalogCategory(value);
                                         setCatalogPage(1);
@@ -657,7 +657,7 @@ export default function EcommerceWorkflowsPage() {
                                     prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
                                     placeholder="搜索模板名称、Key、分类或标签"
                                     aria-label="搜索官方模板"
-                                    className="w-[260px]"
+                                    className="w-[240px] shrink-0"
                                     value={catalogQuery}
                                     onChange={(event) => {
                                         setCatalogQuery(event.target.value);
@@ -807,7 +807,7 @@ export default function EcommerceWorkflowsPage() {
                                 <div className="flex flex-wrap gap-1.5">
                                     {reviewSummary.nodes.map((node) => (
                                         <span key={node.id} className="inline-flex items-center gap-1 rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] px-2 py-1 text-[12px] text-[var(--admin-text-primary)]">
-                                            <span className="font-mono text-[11px] text-[var(--admin-text-muted)]">{node.type}</span>
+                                            <span className="font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{node.type}</span>
                                             <span>{node.title || node.id}</span>
                                         </span>
                                     ))}
@@ -815,7 +815,7 @@ export default function EcommerceWorkflowsPage() {
                             ) : (
                                 <p className="m-0 text-[12px] text-[var(--admin-text-muted)]">未解析到有效节点</p>
                             )}
-                            <pre className="m-0 max-h-80 overflow-auto rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 font-mono text-[11px] leading-relaxed text-[var(--admin-text-secondary)]">
+                            <pre className="m-0 max-h-80 overflow-auto rounded-[var(--admin-radius)] border border-[var(--admin-border)] bg-[var(--admin-layer-2)] p-3 font-mono text-[var(--fs-caption)] leading-relaxed text-[var(--admin-text-secondary)]">
                                 {reviewPrettyJson}
                             </pre>
                         </section>

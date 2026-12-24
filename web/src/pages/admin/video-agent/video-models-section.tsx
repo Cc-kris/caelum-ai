@@ -225,7 +225,7 @@ export function VideoModelsSection() {
                             ) : null}
                             {!row.inCatalog ? <Tag className="m-0">已失效</Tag> : null}
                         </div>
-                        <div className="font-mono text-[11px] text-[var(--admin-text-muted)]">
+                        <div className="font-mono text-[var(--fs-caption)] text-[var(--admin-text-muted)]">
                             {row.code} · {row.id}
                         </div>
                     </div>
@@ -239,7 +239,7 @@ export function VideoModelsSection() {
             render: (_, row) => (
                 <div className="flex flex-col gap-1">
                     <AdminStatusBadge label={!row.inCatalog ? "不在目录" : row.available ? "可用" : row.enabled ? "路由待检" : "未启用"} tone={!row.inCatalog ? "error" : row.available ? "success" : row.enabled ? "warning" : "neutral"} />
-                    <span className="text-[11px] text-[var(--admin-text-muted)]">{row.billingLabel || "—"}</span>
+                    <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{row.billingLabel || "—"}</span>
                 </div>
             ),
         },
@@ -258,7 +258,7 @@ export function VideoModelsSection() {
                 return (
                     <div className="flex flex-col gap-0.5">
                         <InputNumber size="small" min={0} step={10000} precision={0} className="w-full" value={val} onChange={(v) => patchModelConfig(row.id, { maxSegmentMicrocredits: typeof v === "number" ? v : 0 })} />
-                        <span className="text-[11px] text-[var(--admin-text-muted)] tabular-nums">{val > 0 ? `上限 ${formatCredits(val)} 积分` : "0 表示不限制"}</span>
+                        <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)] tabular-nums">{val > 0 ? `上限 ${formatCredits(val)} 积分` : "0 表示不限制"}</span>
                     </div>
                 );
             },

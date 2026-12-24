@@ -37,7 +37,7 @@ export function AdminGlobalSearch({ entries }: { entries: readonly AdminSearchEn
                     navigate(path);
                 }}
             >
-                <Input aria-label="搜索后台页面" placeholder="搜索后台页面或功能…" prefix={<Search className="size-4" aria-hidden="true" />} />
+                <Input aria-label="搜索后台页面" placeholder="搜索后台功能…" prefix={<Search className="size-4" aria-hidden="true" />} />
             </AutoComplete>
         </div>
     );
