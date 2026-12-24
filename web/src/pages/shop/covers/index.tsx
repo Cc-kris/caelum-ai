@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Select, Slider, Switch, Tag } from "antd";
-import { Download, Eye, EyeOff, FolderOpen, ImagePlus, Layers, Lock, Plus, Save, Send, ShieldAlert, Sparkles, Trash2, Type } from "lucide-react";
+import { App, Button, Dropdown, Input, InputNumber, Select, Slider } from "antd";
+import { AlignCenter, AlignLeft, AlignRight, ChevronDown, Download, Eye, EyeOff, FolderOpen, Grid3x3, ImagePlus, Layers, Lock, Plus, Save, Send, Sparkles, Trash2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { EmptyState } from "@/components/ui/product/empty-state";
@@ -98,6 +98,7 @@ export default function ShopCoversPage() {
     const [showSafeArea, setShowSafeArea] = useState(true);
     const [layers, setLayers] = useState<CoverCanvasLayer[]>(() => createDefaultCoverLayers(FALLBACK_SAFE_AREAS[0]));
     const [selectedLayerId, setSelectedLayerId] = useState<string | null>("title");
+    const [inspectorTab, setInspectorTab] = useState<"props" | "layers" | "bg">("props");
     const hasCustomLayoutRef = useRef(false);
 
     // AI 背景图生成状态
@@ -505,98 +506,143 @@ export default function ShopCoversPage() {
         }
     };
 
+    const handleSelectLayerFromCanvas = (layerId: string | null) => {
+        setSelectedLayerId(layerId);
+        if (layerId) {
+            setInspectorTab("props");
+        }
+    };
+
     return (
-        <WorkspacePage>
+        <WorkspacePage fluid scroll={false}>
             <div className="shop-covers-page">
-                <header className="shop-covers-header">
-                    <div>
-                        <span className="shop-covers-eyebrow">
-                            <Layers className="size-3.5" aria-hidden />
-                            <span>Leafer-UI 图层画布 · 商用中文字体</span>
-                        </span>
-                        <h1 className="shop-covers-title">封面制作工作室</h1>
-                        <p className="shop-covers-subtitle">内置抖音 3:4 / 9:16、小红书、淘宝、拼多多、京东与亚马逊安全区参考线，支持 AI 底图生成、霞鹜文楷 / 思源宋体图层排版、草稿云端保存与无辅助线 PNG/JPEG 导出。</p>
+                {/* 48px 顶部工具条 */}
+                <header className="shop-covers-toolbar">
+                    <div className="shop-covers-toolbar-left">
+                        <h1 className="shop-covers-title">封面工作室</h1>
+                        <span className="shop-covers-divider-v" aria-hidden />
+                        <Input className="shop-covers-name-input" aria-label="封面名称" value={draftName} disabled={readOnly} maxLength={80} onChange={(event) => setDraftName(event.target.value)} />
+                        <Select
+                            size="small"
+                            className="shop-covers-ratio-select"
+                            aria-label="平台比例"
+                            value={safeAreaId}
+                            disabled={readOnly}
+                            options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.ratio})` }))}
+                            onChange={(val) => {
+                                if (readOnly) return;
+                                const nextSafeArea = safeAreas.find((item) => item.id === val);
+                                setSafeAreaId(val);
+                                if (nextSafeArea) {
+                                    setLayers((prev) => reflowLayersToSafeArea(prev, nextSafeArea, !hasCustomLayoutRef.current));
+                                }
+                            }}
+                        />
+                        <button
+                            type="button"
+                            className="shop-covers-guide-btn"
+                            disabled={readOnly}
+                            aria-pressed={showSafeArea}
+                            onClick={() => {
+                                if (!readOnly) setShowSafeArea((prev) => !prev);
+                            }}
+                        >
+                            <Grid3x3 className="size-3.5" aria-hidden />
+                            <span>安全区</span>
+                        </button>
                     </div>
-                    <div className="shop-covers-header-actions">
-                        <Button icon={<Save className="size-4" aria-hidden />} loading={savingDraft} disabled={readOnly} onClick={() => void handleSaveDraft()}>
+                    <div className="shop-covers-toolbar-right">
+                        <Button size="small" icon={<Save className="size-3.5" aria-hidden />} loading={savingDraft} disabled={readOnly} onClick={() => void handleSaveDraft()}>
                             {draftId ? "更新草稿" : "保存草稿"}
                         </Button>
-                        <Button type="primary" icon={<Send className="size-4" aria-hidden />} loading={sendingMarketing} disabled={readOnly} onClick={() => void handleSendToMarketing()}>
-                            一键发送至营销发布
+                        <Button size="small" icon={<Send className="size-3.5" aria-hidden />} loading={sendingMarketing} disabled={readOnly} onClick={() => void handleSendToMarketing()}>
+                            发送营销
                         </Button>
-                        <Link to="/shop/batch">
-                            <Button>去批量生图</Button>
-                        </Link>
+                        <Dropdown
+                            menu={{
+                                items: [
+                                    { key: "png", label: "导出 PNG（高清无辅助线）", onClick: () => void handleExport("png") },
+                                    { key: "jpeg", label: "导出 JPEG（轻量无辅助线）", onClick: () => void handleExport("jpeg") },
+                                ],
+                            }}
+                            trigger={["click"]}
+                        >
+                            <Button size="small" type="primary" loading={Boolean(exporting)} icon={<Download className="size-3.5" aria-hidden />}>
+                                导出 <ChevronDown className="size-3.5" aria-hidden />
+                            </Button>
+                        </Dropdown>
                     </div>
                 </header>
 
                 {readOnly ? (
                     <div className="shop-covers-banner" role="status">
-                        <Lock className="size-4" aria-hidden />
-                        <span>当前账号尚未开启电商创作功能（只读模式），仍可切换历史草稿并导出无辅助线 PNG/JPEG 封面，编辑与生成控件已锁定。</span>
+                        <Lock className="size-3.5 shrink-0" aria-hidden />
+                        <span>只读模式：可浏览历史草稿并导出 PNG/JPEG 封面，编辑与生成功能已锁定。</span>
                     </div>
                 ) : null}
 
-                <div className="shop-covers-grid">
-                    {/* 左侧：平台安全区 / 模板 / 草稿 */}
-                    <aside className="shop-covers-panel" aria-label="平台模板与草稿">
-                        <div className="shop-covers-field">
-                            <label className="shop-covers-label" htmlFor="cover-draft-name">
-                                封面名称
-                            </label>
-                            <Input id="cover-draft-name" value={draftName} disabled={readOnly} onChange={(event) => setDraftName(event.target.value)} maxLength={80} />
-                        </div>
-
-                        <div className="shop-covers-field">
-                            <span className="shop-covers-label">平台比例与安全区</span>
-                            <Select
-                                value={safeAreaId}
-                                disabled={readOnly}
-                                options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.width}×${item.height})` }))}
-                                onChange={(val) => {
-                                    if (readOnly) return;
-                                    const nextSafeArea = safeAreas.find((item) => item.id === val);
-                                    setSafeAreaId(val);
-                                    if (nextSafeArea) {
-                                        setLayers((prev) => reflowLayersToSafeArea(prev, nextSafeArea, !hasCustomLayoutRef.current));
-                                    }
-                                }}
-                            />
-                            <p className="shop-covers-hint">{activeSafeArea.warningNotes}</p>
-                        </div>
-
-                        <div>
-                            <h2 className="shop-covers-panel-title" style={{ marginBottom: "var(--space-2)" }}>
-                                <Sparkles className="size-4" aria-hidden />
-                                <span>布局模板</span>
-                            </h2>
-                            <div className="shop-covers-list">
-                                {templates.map((tpl) => (
-                                    <button key={tpl.id} type="button" disabled={readOnly} className={`shop-covers-item-btn ${templateId === tpl.id ? "is-active" : ""}`} onClick={() => handleApplyTemplate(tpl.id)}>
-                                        <span style={{ fontSize: "var(--fs-caption)", fontWeight: 600 }}>{tpl.name}</span>
-                                        <span className="shop-covers-hint">{`${tpl.ratio} · ${tpl.description}`}</span>
-                                    </button>
-                                ))}
+                <div className="shop-covers-workspace">
+                    {/* 左侧：可视化模板缩略图与云端草稿 */}
+                    <aside className="shop-covers-sidebar-left" aria-label="布局模板与草稿">
+                        <div className="shop-covers-section">
+                            <div className="shop-covers-section-head">
+                                <h2 className="shop-covers-section-title">
+                                    <Sparkles className="size-3.5" aria-hidden />
+                                    <span>布局模板</span>
+                                </h2>
+                                <span className="shop-covers-hint">{templates.length} 套</span>
+                            </div>
+                            <div className="shop-covers-tpl-grid">
+                                {templates.map((tpl) => {
+                                    const blocks = tpl.layers.filter((l) => l.type !== "background" && l.visible);
+                                    return (
+                                        <button key={tpl.id} type="button" disabled={readOnly} className={`shop-covers-tpl-card ${templateId === tpl.id ? "is-active" : ""}`} title={tpl.description} onClick={() => handleApplyTemplate(tpl.id)}>
+                                            <div className="shop-covers-tpl-wire" aria-hidden>
+                                                {blocks.map((block) => {
+                                                    const isSub = block.id.toLowerCase().includes("sub") || block.label.includes("副");
+                                                    const kind = block.type === "image" ? "is-image" : block.type === "badge" ? "is-badge" : isSub ? "is-subtitle" : "is-title";
+                                                    return (
+                                                        <span
+                                                            key={block.id}
+                                                            className={`shop-covers-tpl-block ${kind}`}
+                                                            style={{
+                                                                left: `${Math.max(4, Math.min(90, block.x * 100))}%`,
+                                                                top: `${Math.max(4, Math.min(90, block.y * 100))}%`,
+                                                                width: `${Math.max(12, Math.min(92, block.width * 100))}%`,
+                                                                height: `${Math.max(block.type === "image" ? 20 : 6, Math.min(72, block.height * 100))}%`,
+                                                            }}
+                                                        />
+                                                    );
+                                                })}
+                                            </div>
+                                            <span className="shop-covers-tpl-name">{tpl.name}</span>
+                                            <span className="shop-covers-tpl-ratio">{tpl.ratio}</span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
 
-                        <div>
-                            <h2 className="shop-covers-panel-title" style={{ marginBottom: "var(--space-2)" }}>
-                                <FolderOpen className="size-4" aria-hidden />
-                                <span>云端草稿（{drafts.length}）</span>
-                            </h2>
+                        <div className="shop-covers-section">
+                            <div className="shop-covers-section-head">
+                                <h2 className="shop-covers-section-title">
+                                    <FolderOpen className="size-3.5" aria-hidden />
+                                    <span>云端草稿</span>
+                                </h2>
+                                <span className="shop-covers-hint">{drafts.length}</span>
+                            </div>
                             {drafts.length === 0 ? (
-                                <EmptyState size="compact" icon={FolderOpen} title="暂无草稿" description="点击右上角「保存草稿」即可随时继续编辑。" />
+                                <EmptyState size="compact" icon={FolderOpen} title="暂无草稿" description="保存后可随时续编。" />
                             ) : (
                                 <div className="shop-covers-list">
                                     {drafts.map((item) => (
                                         <div key={item.id} className={`shop-covers-layer-row ${draftId === item.id ? "is-active" : ""}`} onClick={() => handleLoadDraft(item)}>
-                                            <span style={{ fontSize: "var(--fs-caption)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</span>
+                                            <span className="shop-covers-layer-name">{item.name}</span>
                                             {!readOnly ? (
                                                 <Button
                                                     type="text"
                                                     size="small"
-                                                    danger
+                                                    className="shop-covers-row-del"
                                                     aria-label={`删除草稿 ${item.name}`}
                                                     icon={<Trash2 className="size-3.5" aria-hidden />}
                                                     onClick={(event) => {
@@ -612,27 +658,8 @@ export default function ShopCoversPage() {
                         </div>
                     </aside>
 
-                    {/* 中间：Leafer-UI 交互画布 */}
-                    <section className="shop-covers-stage-panel" aria-label="封面编辑画布">
-                        <div className="shop-covers-stage-toolbar">
-                            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                                <Tag color="blue">{`${activeSafeArea.width} × ${activeSafeArea.height} (${activeSafeArea.ratio})`}</Tag>
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-caption)", color: "var(--sc-ink-secondary)" }}>
-                                    <ShieldAlert className="size-3.5" aria-hidden />
-                                    <span>安全区参考线</span>
-                                    <Switch
-                                        size="small"
-                                        checked={showSafeArea}
-                                        disabled={readOnly}
-                                        onChange={(checked) => {
-                                            if (!readOnly) setShowSafeArea(checked);
-                                        }}
-                                    />
-                                </span>
-                            </div>
-                            <span className="shop-covers-hint">{readOnly ? "只读模式已锁定拖拽与编辑 · 仍可导出无辅助线封面" : "拖拽画布元素调整位置 · 导出自动隐藏参考线"}</span>
-                        </div>
-
+                    {/* 中间：交互画布 */}
+                    <section className="shop-covers-stage-area" aria-label="封面编辑画布">
                         <CoverLeaferStage
                             ref={stageRef}
                             safeArea={activeSafeArea}
@@ -642,180 +669,267 @@ export default function ShopCoversPage() {
                             readOnly={readOnly}
                             layers={layers}
                             selectedLayerId={selectedLayerId}
-                            onSelectLayer={setSelectedLayerId}
+                            onSelectLayer={handleSelectLayerFromCanvas}
                             onMoveLayer={handleMoveLayer}
                         />
-
-                        <div className="shop-covers-export-row" style={{ width: "100%", maxWidth: 460 }}>
-                            <Button icon={<Download className="size-4" aria-hidden />} loading={exporting === "png"} onClick={() => void handleExport("png")}>
-                                导出无辅助线 PNG
-                            </Button>
-                            <Button icon={<Download className="size-4" aria-hidden />} loading={exporting === "jpeg"} onClick={() => void handleExport("jpeg")}>
-                                导出无辅助线 JPEG
-                            </Button>
+                        <div className="shop-covers-stage-meta">
+                            <span>{`${activeSafeArea.width} × ${activeSafeArea.height} (${activeSafeArea.ratio})`}</span>
+                            <span>·</span>
+                            <span>{activeSafeArea.warningNotes}</span>
                         </div>
                     </section>
 
-                    {/* 右侧：AI 底图生成 + 图层列表 + 属性编辑 */}
-                    <aside className="shop-covers-panel shop-covers-inspector" aria-label="图层与属性编辑">
-                        <div className="shop-covers-ai-card">
-                            <h2 className="shop-covers-panel-title">
-                                <Sparkles className="size-4" aria-hidden />
-                                <span>背景底图与 AI 生成</span>
-                            </h2>
-                            <div className="shop-covers-swatches">
-                                {COVER_BACKGROUND_SWATCHES.map((swatch) => (
-                                    <button
-                                        key={swatch}
-                                        type="button"
-                                        disabled={readOnly}
-                                        aria-label={`背景色 ${swatch}`}
-                                        className={`shop-covers-swatch ${backgroundColor === swatch && !backgroundUrl ? "is-active" : ""}`}
-                                        style={{ backgroundColor: swatch }}
-                                        onClick={() => {
-                                            if (readOnly) return;
-                                            setBackgroundColor(swatch);
-                                            setBackgroundUrl(undefined);
-                                            setBackgroundResourceId(undefined);
-                                        }}
-                                    />
-                                ))}
-                            </div>
-                            <input ref={heroInputRef} type="file" accept="image/*" hidden onChange={(event) => void handleUploadHero(event)} />
-                            <input ref={bgInputRef} type="file" accept="image/*" hidden onChange={(event) => void handleUploadBg(event)} />
-                            <div className="shop-covers-export-row">
-                                <Button size="small" icon={<ImagePlus className="size-3.5" aria-hidden />} loading={uploadingHero} disabled={readOnly} onClick={() => heroInputRef.current?.click()}>
-                                    上传商品主体
-                                </Button>
-                                <Button size="small" icon={<ImagePlus className="size-3.5" aria-hidden />} loading={uploadingBg} disabled={readOnly} onClick={() => bgInputRef.current?.click()}>
-                                    上传背景图
-                                </Button>
-                            </div>
-                            <Input.TextArea rows={2} disabled={readOnly} value={aiPrompt} onChange={(event) => setAiPrompt(event.target.value)} placeholder="描述目标封面背景氛围..." />
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)" }}>
-                                <Select
-                                    size="small"
-                                    style={{ flex: 1, minWidth: 0 }}
-                                    disabled={readOnly || imageModels.length === 0}
-                                    value={selectedModel || undefined}
-                                    options={imageModels.map((model) => ({ value: model, label: modelDisplayName(config, model) }))}
-                                    onChange={setSelectedModel}
-                                />
-                                <Button size="small" type="primary" loading={generatingBg} disabled={readOnly || !imageModels.length} onClick={() => void handleGenerateAiBackground()}>
-                                    {quoteState.data ? `AI生成 (${formatCredits(quoteState.data.unitMicrocredits)}积分)` : "AI 生成底图"}
-                                </Button>
-                            </div>
+                    {/* 右侧：属性 / 图层 / 底图 分段 Tab */}
+                    <aside className="shop-covers-inspector" aria-label="属性与图层检查器">
+                        <div className="shop-covers-inspector-tabs" role="tablist" aria-label="检查器面板">
+                            <button type="button" role="tab" className="shop-covers-tab-btn" aria-selected={inspectorTab === "props"} onClick={() => setInspectorTab("props")}>
+                                属性
+                            </button>
+                            <button type="button" role="tab" className="shop-covers-tab-btn" aria-selected={inspectorTab === "layers"} onClick={() => setInspectorTab("layers")}>
+                                图层 ({layers.length})
+                            </button>
+                            <button type="button" role="tab" className="shop-covers-tab-btn" aria-selected={inspectorTab === "bg"} onClick={() => setInspectorTab("bg")}>
+                                底图
+                            </button>
                         </div>
 
-                        <div>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-2)" }}>
-                                <h2 className="shop-covers-panel-title">
-                                    <Type className="size-4" aria-hidden />
-                                    <span>图层列表</span>
-                                </h2>
-                                <div style={{ display: "flex", gap: 4 }}>
-                                    <Button size="small" icon={<Plus className="size-3" aria-hidden />} disabled={readOnly} onClick={() => handleAddTextLayer("title")}>
-                                        标题
-                                    </Button>
-                                    <Button size="small" icon={<Plus className="size-3" aria-hidden />} disabled={readOnly} onClick={() => handleAddTextLayer("badge")}>
-                                        角标
-                                    </Button>
-                                </div>
-                            </div>
-                            <div className="shop-covers-list">
-                                {layers.map((layer) => (
-                                    <div key={layer.id} className={`shop-covers-layer-row ${selectedLayerId === layer.id ? "is-active" : ""}`} onClick={() => setSelectedLayerId(layer.id)}>
-                                        <span style={{ fontSize: "var(--fs-caption)", fontWeight: selectedLayerId === layer.id ? 600 : 400 }}>{layer.label}</span>
-                                        <div style={{ display: "flex", gap: 2 }}>
-                                            <Button
-                                                type="text"
-                                                size="small"
-                                                disabled={readOnly}
-                                                aria-label={layer.visible ? "隐藏图层" : "显示图层"}
-                                                icon={layer.visible ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
-                                                onClick={(event) => {
-                                                    event.stopPropagation();
-                                                    updateLayer(layer.id, { visible: !layer.visible });
-                                                }}
-                                            />
-                                            {layer.kind !== "image" ? (
-                                                <Button
-                                                    type="text"
-                                                    size="small"
-                                                    danger
-                                                    disabled={readOnly}
-                                                    aria-label={`删除图层 ${layer.label}`}
-                                                    icon={<Trash2 className="size-3.5" aria-hidden />}
-                                                    onClick={(event) => {
-                                                        event.stopPropagation();
-                                                        handleDeleteLayer(layer.id);
-                                                    }}
-                                                />
-                                            ) : null}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
+                        {/* 隐藏上传输入保持常驻挂载 */}
+                        <input ref={heroInputRef} type="file" accept="image/*" hidden onChange={(event) => void handleUploadHero(event)} />
+                        <input ref={bgInputRef} type="file" accept="image/*" hidden onChange={(event) => void handleUploadBg(event)} />
 
-                        {selectedLayer ? (
-                            <div className="shop-covers-ai-card">
-                                <h3 className="shop-covers-panel-title">{`属性编辑：${selectedLayer.label}`}</h3>
-                                {selectedLayer.kind !== "image" ? (
+                        <div className="shop-covers-inspector-body">
+                            {inspectorTab === "props" ? (
+                                selectedLayer ? (
                                     <>
-                                        <div className="shop-covers-field">
-                                            <span className="shop-covers-label">文本内容</span>
-                                            <Input.TextArea rows={2} disabled={readOnly} value={selectedLayer.text || ""} onChange={(event) => updateLayer(selectedLayer.id, { text: event.target.value })} />
+                                        <div className="shop-covers-section-head">
+                                            <span className="shop-covers-section-title">{selectedLayer.label}</span>
+                                            <span className="shop-covers-hint">{selectedLayer.kind === "image" ? "图片" : selectedLayer.kind === "badge" ? "角标" : "文本"}</span>
                                         </div>
-                                        <div className="shop-covers-field">
-                                            <span className="shop-covers-label">商用中文字体（内置商用字体）</span>
-                                            <Select
-                                                disabled={readOnly}
-                                                value={selectedLayer.fontFamily || "SourceHanSerifSC"}
-                                                options={COMMERCE_COVER_FONTS.map((font) => ({ value: font.family, label: font.label }))}
-                                                onChange={(value) => updateLayer(selectedLayer.id, { fontFamily: value })}
-                                            />
-                                        </div>
-                                        <div className="shop-covers-export-row">
-                                            <div className="shop-covers-field">
-                                                <span className="shop-covers-label">字号</span>
-                                                <InputNumber min={12} max={140} disabled={readOnly} style={{ width: "100%" }} value={selectedLayer.fontSize ?? 36} onChange={(val) => updateLayer(selectedLayer.id, { fontSize: Number(val) || 36 })} />
-                                            </div>
-                                            <div className="shop-covers-field">
-                                                <span className="shop-covers-label">文字颜色</span>
-                                                <Input type="color" disabled={readOnly} value={selectedLayer.color || "#111827"} onChange={(event) => updateLayer(selectedLayer.id, { color: event.target.value })} />
-                                            </div>
-                                        </div>
-                                        {selectedLayer.kind === "badge" ? (
-                                            <div className="shop-covers-field">
-                                                <span className="shop-covers-label">角标底色</span>
-                                                <Input type="color" disabled={readOnly} value={selectedLayer.fill || "#dc2626"} onChange={(event) => updateLayer(selectedLayer.id, { fill: event.target.value })} />
-                                            </div>
+                                        {selectedLayer.kind !== "image" ? (
+                                            <>
+                                                <div className="shop-covers-field">
+                                                    <span className="shop-covers-label">文案内容</span>
+                                                    <Input.TextArea rows={2} disabled={readOnly} value={selectedLayer.text || ""} onChange={(event) => updateLayer(selectedLayer.id, { text: event.target.value })} />
+                                                </div>
+                                                <div className="shop-covers-field">
+                                                    <span className="shop-covers-label">字体</span>
+                                                    <Select
+                                                        disabled={readOnly}
+                                                        value={selectedLayer.fontFamily || "SourceHanSerifSC"}
+                                                        options={COMMERCE_COVER_FONTS.map((font) => ({ value: font.family, label: font.label }))}
+                                                        onChange={(value) => updateLayer(selectedLayer.id, { fontFamily: value })}
+                                                    />
+                                                </div>
+                                                <div className="shop-covers-row-2">
+                                                    <div className="shop-covers-field">
+                                                        <span className="shop-covers-label">字号</span>
+                                                        <InputNumber
+                                                            min={12}
+                                                            max={140}
+                                                            disabled={readOnly}
+                                                            style={{ width: "100%" }}
+                                                            value={selectedLayer.fontSize ?? 36}
+                                                            onChange={(val) => updateLayer(selectedLayer.id, { fontSize: Number(val) || 36 })}
+                                                        />
+                                                    </div>
+                                                    <div className="shop-covers-field">
+                                                        <span className="shop-covers-label">文字颜色</span>
+                                                        <Input
+                                                            className="shop-covers-color-input"
+                                                            type="color"
+                                                            disabled={readOnly}
+                                                            value={selectedLayer.color || "#111827"}
+                                                            onChange={(event) => updateLayer(selectedLayer.id, { color: event.target.value })}
+                                                        />
+                                                    </div>
+                                                </div>
+                                                {selectedLayer.kind !== "badge" ? (
+                                                    <div className="shop-covers-field">
+                                                        <span className="shop-covers-label">对齐方式</span>
+                                                        <div className="shop-covers-align-group" role="group" aria-label="文字对齐">
+                                                            <button
+                                                                type="button"
+                                                                className="shop-covers-align-btn"
+                                                                disabled={readOnly}
+                                                                aria-label="左对齐"
+                                                                aria-pressed={selectedLayer.textAlign === "left"}
+                                                                onClick={() => updateLayer(selectedLayer.id, { textAlign: "left" })}
+                                                            >
+                                                                <AlignLeft className="size-3.5" aria-hidden />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="shop-covers-align-btn"
+                                                                disabled={readOnly}
+                                                                aria-label="居中对齐"
+                                                                aria-pressed={!selectedLayer.textAlign || selectedLayer.textAlign === "center"}
+                                                                onClick={() => updateLayer(selectedLayer.id, { textAlign: "center" })}
+                                                            >
+                                                                <AlignCenter className="size-3.5" aria-hidden />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="shop-covers-align-btn"
+                                                                disabled={readOnly}
+                                                                aria-label="右对齐"
+                                                                aria-pressed={selectedLayer.textAlign === "right"}
+                                                                onClick={() => updateLayer(selectedLayer.id, { textAlign: "right" })}
+                                                            >
+                                                                <AlignRight className="size-3.5" aria-hidden />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : null}
+                                                <div className="shop-covers-divider-h" />
+                                                {selectedLayer.kind === "badge" ? (
+                                                    <div className="shop-covers-field">
+                                                        <span className="shop-covers-label">角标底色</span>
+                                                        <Input
+                                                            className="shop-covers-color-input"
+                                                            type="color"
+                                                            disabled={readOnly}
+                                                            value={selectedLayer.fill || "#dc2626"}
+                                                            onChange={(event) => updateLayer(selectedLayer.id, { fill: event.target.value })}
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <div className="shop-covers-row-2">
+                                                        <div className="shop-covers-field">
+                                                            <span className="shop-covers-label">描边粗细</span>
+                                                            <Slider min={0} max={10} disabled={readOnly} value={selectedLayer.strokeWidth ?? 0} onChange={(val) => updateLayer(selectedLayer.id, { strokeWidth: val })} />
+                                                        </div>
+                                                        <div className="shop-covers-field">
+                                                            <span className="shop-covers-label">描边颜色</span>
+                                                            <Input
+                                                                className="shop-covers-color-input"
+                                                                type="color"
+                                                                disabled={readOnly}
+                                                                value={selectedLayer.strokeColor || "#ffffff"}
+                                                                onChange={(event) => updateLayer(selectedLayer.id, { strokeColor: event.target.value })}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </>
                                         ) : (
-                                            <div className="shop-covers-export-row">
+                                            <>
+                                                <Button size="small" icon={<ImagePlus className="size-3.5" aria-hidden />} loading={uploadingHero} disabled={readOnly} onClick={() => heroInputRef.current?.click()}>
+                                                    {selectedLayer.imageUrl ? "替换商品主体图" : "上传商品主体图"}
+                                                </Button>
                                                 <div className="shop-covers-field">
-                                                    <span className="shop-covers-label">描边粗细</span>
-                                                    <Slider min={0} max={10} disabled={readOnly} value={selectedLayer.strokeWidth ?? 0} onChange={(val) => updateLayer(selectedLayer.id, { strokeWidth: val })} />
+                                                    <span className="shop-covers-label">宽度占比（{Math.round(selectedLayer.width * 100)}%）</span>
+                                                    <Slider min={0.2} max={0.95} step={0.02} disabled={readOnly} value={selectedLayer.width} onChange={(val) => updateLayer(selectedLayer.id, { width: val })} />
                                                 </div>
                                                 <div className="shop-covers-field">
-                                                    <span className="shop-covers-label">描边颜色</span>
-                                                    <Input type="color" disabled={readOnly} value={selectedLayer.strokeColor || "#ffffff"} onChange={(event) => updateLayer(selectedLayer.id, { strokeColor: event.target.value })} />
+                                                    <span className="shop-covers-label">高度占比（{Math.round(selectedLayer.height * 100)}%）</span>
+                                                    <Slider min={0.2} max={0.95} step={0.02} disabled={readOnly} value={selectedLayer.height} onChange={(val) => updateLayer(selectedLayer.id, { height: val })} />
                                                 </div>
-                                            </div>
+                                            </>
                                         )}
                                     </>
                                 ) : (
-                                    <div className="shop-covers-field">
-                                        <span className="shop-covers-label">商品图宽度占比</span>
-                                        <Slider min={0.2} max={0.95} step={0.02} disabled={readOnly} value={selectedLayer.width} onChange={(val) => updateLayer(selectedLayer.id, { width: val })} />
-                                        <span className="shop-covers-label">商品图高度占比</span>
-                                        <Slider min={0.2} max={0.95} step={0.02} disabled={readOnly} value={selectedLayer.height} onChange={(val) => updateLayer(selectedLayer.id, { height: val })} />
+                                    <EmptyState size="compact" icon={Layers} title="未选中图层" description="点击画布上的元素，或切换到「图层」标签选择。" />
+                                )
+                            ) : inspectorTab === "layers" ? (
+                                <>
+                                    <div className="shop-covers-row-2">
+                                        <Button size="small" icon={<Plus className="size-3.5" aria-hidden />} disabled={readOnly} onClick={() => handleAddTextLayer("title")}>
+                                            添加标题
+                                        </Button>
+                                        <Button size="small" icon={<Plus className="size-3.5" aria-hidden />} disabled={readOnly} onClick={() => handleAddTextLayer("badge")}>
+                                            添加角标
+                                        </Button>
                                     </div>
-                                )}
-                            </div>
-                        ) : (
-                            <p className="shop-covers-hint">点击画布或左侧图层列表中的元素，即可编辑文案、字体、字号与描边。</p>
-                        )}
+                                    <div className="shop-covers-list">
+                                        {layers.map((layer) => (
+                                            <div key={layer.id} className={`shop-covers-layer-row ${selectedLayerId === layer.id ? "is-active" : ""}`} onClick={() => setSelectedLayerId(layer.id)}>
+                                                <span className="shop-covers-layer-name" style={{ fontWeight: selectedLayerId === layer.id ? 600 : 400 }}>
+                                                    {layer.label}
+                                                </span>
+                                                <div className="shop-covers-row-actions">
+                                                    <Button
+                                                        type="text"
+                                                        size="small"
+                                                        disabled={readOnly}
+                                                        aria-label={layer.visible ? "隐藏图层" : "显示图层"}
+                                                        icon={layer.visible ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
+                                                            updateLayer(layer.id, { visible: !layer.visible });
+                                                        }}
+                                                    />
+                                                    {layer.kind !== "image" ? (
+                                                        <Button
+                                                            type="text"
+                                                            size="small"
+                                                            className="shop-covers-row-del"
+                                                            disabled={readOnly}
+                                                            aria-label={`删除图层 ${layer.label}`}
+                                                            icon={<Trash2 className="size-3.5" aria-hidden />}
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+                                                                handleDeleteLayer(layer.id);
+                                                            }}
+                                                        />
+                                                    ) : null}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="shop-covers-field">
+                                        <span className="shop-covers-label">画布纯色</span>
+                                        <div className="shop-covers-swatches">
+                                            {COVER_BACKGROUND_SWATCHES.map((swatch) => (
+                                                <button
+                                                    key={swatch}
+                                                    type="button"
+                                                    disabled={readOnly}
+                                                    aria-label={`背景色 ${swatch}`}
+                                                    className={`shop-covers-swatch ${backgroundColor === swatch && !backgroundUrl ? "is-active" : ""}`}
+                                                    style={{ backgroundColor: swatch }}
+                                                    onClick={() => {
+                                                        if (readOnly) return;
+                                                        setBackgroundColor(swatch);
+                                                        setBackgroundUrl(undefined);
+                                                        setBackgroundResourceId(undefined);
+                                                    }}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="shop-covers-divider-h" />
+                                    <div className="shop-covers-row-2">
+                                        <Button size="small" icon={<ImagePlus className="size-3.5" aria-hidden />} loading={uploadingHero} disabled={readOnly} onClick={() => heroInputRef.current?.click()}>
+                                            上传主体图
+                                        </Button>
+                                        <Button size="small" icon={<ImagePlus className="size-3.5" aria-hidden />} loading={uploadingBg} disabled={readOnly} onClick={() => bgInputRef.current?.click()}>
+                                            上传背景图
+                                        </Button>
+                                    </div>
+                                    <div className="shop-covers-divider-h" />
+                                    <div className="shop-covers-field">
+                                        <span className="shop-covers-label">AI 生成背景</span>
+                                        <Input.TextArea rows={3} disabled={readOnly} value={aiPrompt} onChange={(event) => setAiPrompt(event.target.value)} placeholder="描述目标封面背景氛围..." />
+                                    </div>
+                                    <div className="shop-covers-field">
+                                        <span className="shop-covers-label">生成模型</span>
+                                        <Select
+                                            size="small"
+                                            disabled={readOnly || imageModels.length === 0}
+                                            value={selectedModel || undefined}
+                                            options={imageModels.map((model) => ({ value: model, label: modelDisplayName(config, model) }))}
+                                            onChange={setSelectedModel}
+                                        />
+                                    </div>
+                                    <Button type="primary" block loading={generatingBg} disabled={readOnly || !imageModels.length} onClick={() => void handleGenerateAiBackground()}>
+                                        {quoteState.data ? `AI 生成底图 (${formatCredits(quoteState.data.unitMicrocredits)} 积分)` : "AI 生成底图"}
+                                    </Button>
+                                </>
+                            )}
+                        </div>
                     </aside>
                 </div>
             </div>

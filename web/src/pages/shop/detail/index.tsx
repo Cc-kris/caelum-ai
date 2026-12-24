@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button } from "antd";
-import { ArrowLeft, ArrowRight, History, Layers, Lock, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, History, Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -909,41 +909,35 @@ export default function ShopDetailPage() {
     return (
         <WorkspacePage>
             <div className="shop-detail-page">
-                {/* Hero & Stepper */}
-                <header className="shop-detail-hero">
-                    <div className="shop-detail-hero-top">
-                        <div>
-                            <span className="shop-detail-eyebrow">
-                                <Layers size={13} />
-                                {brandName} · 商业主图与详情页工作室
-                            </span>
-                            <h1 className="shop-detail-title">商业主图与详情页</h1>
-                            <p className="shop-detail-desc">从商品实拍图与卖点调研出发，完成 5~15 屏结构化大纲编排、实时报价整页生成、单屏精修重绘与无缝长图 / ZIP / 分层 PSD 三格式交付。</p>
-                        </div>
-                        <div className="shop-detail-hero-actions">
-                            <Button icon={<History size={15} />} onClick={() => setHistoryOpen(true)}>
-                                历史项目
-                            </Button>
-                            {!readOnly ? (
-                                <Button icon={<Plus size={15} />} onClick={handleResetProject}>
-                                    新建详情页
-                                </Button>
-                            ) : null}
-                        </div>
+                {/* Compact header & borderless linear stepper */}
+                <header className="shop-detail-header">
+                    <div className="shop-detail-header-copy">
+                        <h1 className="shop-detail-title">商业主图与详情页</h1>
+                        <p className="shop-detail-desc">{brandName} · 从商品图与卖点策划出发，编排 5~15 屏大纲并导出长图 / ZIP / PSD。</p>
                     </div>
-
-                    <nav className="shop-detail-stepper" aria-label="详情页制作步骤">
-                        {DETAIL_STEP_META.map((meta) => (
-                            <button key={meta.step} type="button" className="shop-detail-step-btn" data-active={step === meta.step} onClick={() => setStep(meta.step)}>
-                                <span className="shop-detail-step-num">{meta.step}</span>
-                                <span className="shop-detail-step-text">
-                                    <span className="shop-detail-step-title">{meta.title}</span>
-                                    <span className="shop-detail-step-sub">{meta.subtitle}</span>
-                                </span>
-                            </button>
-                        ))}
-                    </nav>
+                    <div className="shop-detail-hero-actions">
+                        <Button size="small" icon={<History size={14} />} onClick={() => setHistoryOpen(true)}>
+                            历史项目
+                        </Button>
+                        {!readOnly ? (
+                            <Button size="small" icon={<Plus size={14} />} onClick={handleResetProject}>
+                                新建详情页
+                            </Button>
+                        ) : null}
+                    </div>
                 </header>
+
+                <nav className="shop-detail-stepper" aria-label="详情页制作步骤">
+                    {DETAIL_STEP_META.map((meta) => (
+                        <button key={meta.step} type="button" className="shop-detail-step-btn" data-active={step === meta.step} onClick={() => setStep(meta.step)}>
+                            <span className="shop-detail-step-num">{meta.step}</span>
+                            <span className="shop-detail-step-text">
+                                <span className="shop-detail-step-title">{meta.title}</span>
+                                <span className="shop-detail-step-sub">{meta.subtitle}</span>
+                            </span>
+                        </button>
+                    ))}
+                </nav>
 
                 {readOnly ? (
                     <div className="shop-detail-readonly-banner" role="status">

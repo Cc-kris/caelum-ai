@@ -22,8 +22,8 @@ export interface CoverLeaferStageProps {
     onMoveLayer: (layerId: string, nextX: number, nextY: number) => void;
 }
 
-const MAX_STAGE_WIDTH = 460;
-const MAX_STAGE_HEIGHT = 600;
+const MAX_STAGE_WIDTH = 440;
+const MAX_STAGE_HEIGHT = 640;
 
 function computeStageSize(width: number, height: number): { width: number; height: number; scale: number } {
     const safeW = Math.max(100, width || 750);
@@ -310,7 +310,7 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 // Leafer 在 strokeAlign="outside" 且填充非透明时自动启用 __fillAfterStroke，
                 // 避免白色描边覆盖深色细衬线填充，无需传入非公开属性。
                 strokeAlign: "outside",
-                textAlign: "center",
+                textAlign: layer.textAlign === "left" || layer.textAlign === "right" ? layer.textAlign : "center",
                 lineHeight: { type: "percent", value: 1.2 },
                 draggable: !readOnly,
                 cursor: readOnly ? "default" : "move",
@@ -341,7 +341,8 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
             }
         }
 
-        // 4. 平台安全区辅助线（独立 guideGroup，导出时隐藏）
+        // 4. 平台安全区辅助线（独立 guideGroup，导出时自动隐藏）
+        // 使用克制的 1px 半透明参考线，避免大面积遮罩干扰视觉判断。
         const insetTop = Math.round(safeArea.topInset * height);
         const insetBottom = Math.round(safeArea.bottomInset * height);
         const insetLeft = Math.round(safeArea.leftInset * width);
@@ -349,11 +350,6 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
         const safeW = Math.max(10, width - insetLeft - insetRight);
         const safeH = Math.max(10, height - insetTop - insetBottom);
 
-        const maskColor = "rgba(239, 68, 68, 0.14)";
-        guideGroup.add(new Rect({ x: 0, y: 0, width, height: insetTop, fill: maskColor }));
-        guideGroup.add(new Rect({ x: 0, y: height - insetBottom, width, height: insetBottom, fill: maskColor }));
-        guideGroup.add(new Rect({ x: 0, y: insetTop, width: insetLeft, height: safeH, fill: maskColor }));
-        guideGroup.add(new Rect({ x: width - insetRight, y: insetTop, width: insetRight, height: safeH, fill: maskColor }));
         guideGroup.add(
             new Rect({
                 x: insetLeft,
@@ -361,19 +357,19 @@ export const CoverLeaferStage = forwardRef<CoverLeaferStageHandle, CoverLeaferSt
                 width: safeW,
                 height: safeH,
                 fill: "transparent",
-                stroke: "rgba(239, 68, 68, 0.85)",
-                strokeWidth: 1.5,
-                dashPattern: [6, 4],
+                stroke: "rgba(37, 99, 235, 0.52)",
+                strokeWidth: 1,
+                dashPattern: [5, 4],
             }),
         );
         guideGroup.add(
             new Text({
-                x: insetLeft + 6,
-                y: insetTop >= 20 ? insetTop - 18 : Math.max(4, insetTop + 4),
-                text: `${safeArea.label} 安全区（导出自动隐藏）`,
-                fill: "#dc2626",
-                fontSize: 11,
-                fontWeight: "bold",
+                x: insetLeft + 4,
+                y: insetTop >= 18 ? insetTop - 15 : Math.max(4, insetTop + 4),
+                text: `安全区 · ${safeArea.ratio}`,
+                fill: "rgba(37, 99, 235, 0.72)",
+                fontSize: 10,
+                fontWeight: "normal",
             }),
         );
 

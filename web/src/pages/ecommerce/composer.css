@@ -17,7 +17,7 @@
 .ecs-shell {
     --ecs-motion: var(--motion-dur-base) var(--motion-ease-out);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(380px, 420px);
+    grid-template-columns: minmax(0, 1fr) 430px;
     gap: var(--space-4);
     width: 100%;
     height: 100%;
@@ -131,13 +131,23 @@
     font-size: var(--fs-caption);
 }
 .ecs-paused {
-    margin: var(--space-3) var(--space-4) 0;
-    padding: var(--space-2) var(--space-3);
+    margin: var(--space-2) var(--space-4) 0;
+    padding: 6px var(--space-3);
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--status-warning) 10%, transparent);
     color: var(--user-ink);
     font-size: var(--fs-caption);
-    line-height: var(--lh-body);
+    line-height: 1.45;
+}
+.ecs-model-notice {
+    margin: var(--space-2) var(--space-4) 0;
+    padding: 6px var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--status-warning, #d97706) 28%, transparent);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--status-warning, #d97706) 8%, var(--user-surface));
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.45;
 }
 .ecs-composer-scroll {
     flex: 1 1 auto;
@@ -151,9 +161,9 @@
 }
 .ecs-block {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-2-half);
     min-width: 0;
-    padding: var(--space-4) 0;
+    padding: var(--space-3) 0;
 }
 .ecs-block + .ecs-block {
     border-top: 1px solid color-mix(in srgb, var(--user-border) 70%, transparent);
@@ -215,17 +225,20 @@
     background: var(--user-surface);
 }
 
-/* 场景 */
+/* 场景 - 清爽 2 列宽卡片 */
 .ecs-scene-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
 }
 .ecs-scene {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
     min-width: 0;
-    padding: var(--space-2) var(--space-3);
+    min-height: 36px;
+    padding: 6px var(--space-3);
     border: 0;
     border-radius: var(--r-md);
     background: var(--user-surface-muted);
@@ -245,10 +258,12 @@
 .ecs-scene strong {
     font-size: var(--fs-ui);
     font-weight: 500;
+    white-space: nowrap;
 }
 .ecs-scene small {
     color: var(--user-ink-soft);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
+    white-space: nowrap;
 }
 .ecs-select-row {
     display: flex;
@@ -323,7 +338,18 @@
     border: 1px dashed var(--user-border-strong);
     background: transparent;
     color: var(--user-ink-muted);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
+}
+.ecs-product-slot .commerce-reference-list:not(:has(.commerce-reference-item)) .commerce-reference-add {
+    width: 100%;
+    height: 60px;
+    flex-direction: row;
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+    background: color-mix(in srgb, var(--user-surface-muted) 55%, transparent);
+}
+.ecs-product-slot .commerce-reference-list:not(:has(.commerce-reference-item)) .commerce-reference-add:hover {
+    background: var(--user-surface-muted);
 }
 .ecs-product-slot .commerce-reference-add:hover {
     border-color: var(--user-ink-soft);
@@ -516,7 +542,7 @@
     gap: var(--space-2);
     margin-top: var(--space-2);
     color: var(--user-ink-soft);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
 }
 .ecs-text-button {
     display: inline-flex;
@@ -768,23 +794,25 @@
     line-height: var(--lh-body);
 }
 
-/* 底部提交栏 */
+/* 底部提交栏：两行清晰排版，避免报价文案截断 */
 .ecs-footer {
     display: flex;
     flex: none;
-    align-items: center;
+    flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4) var(--space-4);
+    padding: var(--space-3) var(--space-4) var(--space-3-half);
     border-top: 1px solid var(--user-border);
 }
 .ecs-estimate {
-    display: grid;
-    flex: 1 1 auto;
-    gap: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px var(--space-2);
     min-width: 0;
 }
 .ecs-estimate strong {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: var(--space-1);
     font-size: var(--fs-ui);
@@ -801,14 +829,22 @@
     font-weight: 400;
 }
 .ecs-estimate > span {
-    overflow: hidden;
     color: var(--user-ink-soft);
     font-size: var(--fs-caption);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.4;
+    white-space: normal;
+}
+.ecs-footer-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.ecs-footer-actions .ecommerce-plan-button {
+    flex: 0 0 auto;
 }
 .ecs-submit.ant-btn {
-    min-width: 96px;
+    flex: 1 1 auto;
+    min-width: 112px;
 }
 
 /* 本轮流程区：已发送需求、方向选择、方案审阅、进度与错误 */
@@ -1007,7 +1043,7 @@
 /* ---------- 窄屏 ---------- */
 @media (max-width: 1180px) {
     .ecs-shell {
-        grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+        grid-template-columns: minmax(0, 1fr) 390px;
         gap: var(--space-3);
     }
 }
@@ -1063,7 +1099,7 @@
 :root:not([data-skin="longying-ink"]) .app-workspace-shell.is-spatial .ecs-shell {
     background: transparent;
 }
-:root:not([data-skin="longying-ink"]) .app-workspace-shell.is-spatial :is(.ecs-composer, .commerce-output-batch, .commerce-flow, .commerce-delivery, .commerce-output-empty) {
+:root:not([data-skin="longying-ink"]) .app-workspace-shell.is-spatial :is(.ecs-composer, .commerce-output-batch, .commerce-delivery, .commerce-output-empty) {
     border: 1px solid color-mix(in srgb, var(--user-border) 72%, transparent);
     background: color-mix(in srgb, var(--user-surface) 88%, transparent);
     box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 13%, transparent);

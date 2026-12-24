@@ -13,21 +13,21 @@ export interface CoverFontOption {
 export const COMMERCE_COVER_FONTS: readonly CoverFontOption[] = [
     {
         id: "lxgw-wenkai",
-        label: "霞鹜文楷（商用免费）",
+        label: "温润楷体",
         family: "LXGWWenKai",
         license: "SIL OFL 1.1",
         url: "/commerce-fonts/LXGWWenKai-Regular.woff2",
     },
     {
         id: "source-han-serif",
-        label: "思源宋体（商用免费）",
+        label: "典雅宋体",
         family: "SourceHanSerifSC",
         license: "SIL OFL 1.1",
         url: "/commerce-fonts/SourceHanSerifSC-Regular.woff2",
     },
     {
         id: "system-sans",
-        label: "系统无衬线黑体",
+        label: "现代黑体",
         family: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
         license: "System",
     },
@@ -46,6 +46,7 @@ export interface CoverCanvasLayer {
     fontFamily?: string;
     fontSize?: number; // 基于画布宽度 800 的基准字号，渲染时按实际宽度等比缩放
     fontWeight?: "normal" | "bold";
+    textAlign?: "left" | "center" | "right";
     color?: string;
     strokeColor?: string;
     strokeWidth?: number;

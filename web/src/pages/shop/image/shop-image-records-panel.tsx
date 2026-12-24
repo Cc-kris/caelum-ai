@@ -87,7 +87,7 @@ export function ShopImageRecordsPanel({ readOnly, onReuse, onUseAsReference, onS
     const totalPages = Math.max(1, Math.ceil(total / RECORD_PAGE_SIZE));
 
     return (
-        <section className="shop-image-panel" aria-labelledby="shop-image-records-heading">
+        <section className="shop-image-panel shop-image-records-panel" aria-labelledby="shop-image-records-heading">
             <div className="shop-image-records-head">
                 <h2 id="shop-image-records-heading" className="shop-image-records-title">
                     <History className="size-4" aria-hidden />
@@ -127,112 +127,114 @@ export function ShopImageRecordsPanel({ readOnly, onReuse, onUseAsReference, onS
                 ))}
             </div>
 
-            {recordsQuery.isError ? (
-                <WorkspaceErrorState compact title="生图记录加载失败" description={recordsQuery.error instanceof Error ? recordsQuery.error.message : undefined} onRetry={() => void recordsQuery.refetch()} />
-            ) : recordsQuery.isPending ? (
-                <div className="shop-image-records-grid">
-                    {Array.from({ length: 6 }, (_, index) => (
-                        <div key={index} className="shop-image-record-card" style={{ padding: 12 }}>
-                            <Skeleton active paragraph={{ rows: 3 }} />
-                        </div>
-                    ))}
-                </div>
-            ) : records.length === 0 ? (
-                <WorkspaceState
-                    compact
-                    icon="assets"
-                    title="暂无商业生图记录"
-                    description={modeFilter === "all" ? "在左侧配置素材与参数并提交任务后，生成进度与成品会实时汇总在这里。" : `「${SHOP_IMAGE_MODE_MAP[modeFilter].label}」下暂无记录，可切换筛选或发起新任务。`}
-                />
-            ) : (
-                <>
-                    <div className="shop-image-records-grid" data-testid="shop-image-records-list">
-                        {records.map((record) => {
-                            const hasOutput = record.status === "succeeded" && Boolean(record.resourceId);
-                            const isActive = record.status === "pending" || record.status === "queued" || record.status === "running";
-                            const statusLabel = STATUS_LABELS[record.status] || record.status;
-                            const statusClass = record.status === "succeeded" ? "is-succeeded" : record.status === "failed" ? "is-failed" : "";
-                            return (
-                                <article key={record.id} className="shop-image-record-card">
-                                    <button
-                                        type="button"
-                                        className="shop-image-record-media"
-                                        aria-label={hasOutput ? `查看大图：${record.prompt || record.id}` : statusLabel}
-                                        onClick={() => (hasOutput ? setPreview(record) : undefined)}
-                                        style={{ cursor: hasOutput ? "pointer" : "default" }}
-                                    >
-                                        {hasOutput && record.resourceId ? (
-                                            <img src={resourceFileUrl(record.resourceId)} alt={record.prompt || "商业生图结果"} loading="lazy" />
-                                        ) : isActive ? (
-                                            <div className="shop-image-record-placeholder">
-                                                <LoaderCircle className="size-6 animate-spin" aria-hidden />
-                                                <span>{statusLabel}</span>
-                                            </div>
-                                        ) : (
-                                            <div className="shop-image-record-placeholder">
-                                                <AlertTriangle className="size-6" style={{ color: record.status === "failed" ? "var(--si-danger)" : undefined }} aria-hidden />
-                                                <span>{record.errorMessage || statusLabel}</span>
-                                            </div>
-                                        )}
-                                        <span className={`shop-image-record-status ${statusClass}`}>
-                                            {isActive ? <Clock className="size-3" aria-hidden /> : null}
-                                            {statusLabel}
-                                        </span>
-                                        <span className="shop-image-record-mode">{recordModeLabel(record.mode)}</span>
-                                    </button>
-
-                                    <div className="shop-image-record-body">
-                                        <p className="shop-image-record-prompt" title={record.prompt || ""}>
-                                            {record.prompt || "（使用默认模式提示词）"}
-                                        </p>
-                                        <div className="shop-image-record-meta">
-                                            <span>{[record.ratio, record.resolution].filter(Boolean).join(" · ") || "默认规格"}</span>
-                                            <span>{formatTime(record.createdAt)}</span>
-                                        </div>
-                                        <div className="shop-image-record-actions">
-                                            <button type="button" className="shop-image-record-action-btn" disabled={readOnly} onClick={() => onReuse(record)}>
-                                                <RotateCcw className="size-3" aria-hidden />
-                                                复用参数
-                                            </button>
-                                            <button type="button" className="shop-image-record-action-btn" disabled={readOnly || !hasOutput} onClick={() => onUseAsReference(record)}>
-                                                <ImagePlus className="size-3" aria-hidden />
-                                                设为参考
-                                            </button>
-                                            <button type="button" className="shop-image-record-action-btn" disabled={!hasOutput} onClick={() => (record.resourceId ? onSendToDetail(record.resourceId) : undefined)}>
-                                                <Layers className="size-3" aria-hidden />
-                                                详情页
-                                            </button>
-                                            <button type="button" className="shop-image-record-action-btn" disabled={!hasOutput} onClick={() => (record.resourceId ? onSendToVideo(record.resourceId) : undefined)}>
-                                                <Film className="size-3" aria-hidden />
-                                                转视频
-                                            </button>
-                                        </div>
-                                        {hasOutput && record.resourceId ? (
-                                            <Button size="small" block icon={<Download className="size-3.5" aria-hidden />} onClick={() => triggerDownload(record.resourceId!, `caelum-shop-${record.mode || "image"}-${record.id.slice(0, 8)}.png`)}>
-                                                下载原图
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                </article>
-                            );
-                        })}
+            <div className="shop-image-records-body">
+                {recordsQuery.isError ? (
+                    <WorkspaceErrorState compact title="生图记录加载失败" description={recordsQuery.error instanceof Error ? recordsQuery.error.message : undefined} onRetry={() => void recordsQuery.refetch()} />
+                ) : recordsQuery.isPending ? (
+                    <div className="shop-image-records-grid">
+                        {Array.from({ length: 6 }, (_, index) => (
+                            <div key={index} className="shop-image-record-card" style={{ padding: 12 }}>
+                                <Skeleton active paragraph={{ rows: 3 }} />
+                            </div>
+                        ))}
                     </div>
+                ) : records.length === 0 ? (
+                    <WorkspaceState
+                        compact
+                        icon="assets"
+                        title="暂无商业生图记录"
+                        description={modeFilter === "all" ? "在左侧配置素材与参数并提交任务后，生成进度与成品会实时汇总在这里。" : `「${SHOP_IMAGE_MODE_MAP[modeFilter].label}」下暂无记录，可切换筛选或发起新任务。`}
+                    />
+                ) : (
+                    <>
+                        <div className="shop-image-records-grid" data-testid="shop-image-records-list">
+                            {records.map((record) => {
+                                const hasOutput = record.status === "succeeded" && Boolean(record.resourceId);
+                                const isActive = record.status === "pending" || record.status === "queued" || record.status === "running";
+                                const statusLabel = STATUS_LABELS[record.status] || record.status;
+                                const statusClass = record.status === "succeeded" ? "is-succeeded" : record.status === "failed" ? "is-failed" : "";
+                                return (
+                                    <article key={record.id} className="shop-image-record-card">
+                                        <button
+                                            type="button"
+                                            className="shop-image-record-media"
+                                            aria-label={hasOutput ? `查看大图：${record.prompt || record.id}` : statusLabel}
+                                            onClick={() => (hasOutput ? setPreview(record) : undefined)}
+                                            style={{ cursor: hasOutput ? "pointer" : "default" }}
+                                        >
+                                            {hasOutput && record.resourceId ? (
+                                                <img src={resourceFileUrl(record.resourceId)} alt={record.prompt || "商业生图结果"} loading="lazy" />
+                                            ) : isActive ? (
+                                                <div className="shop-image-record-placeholder">
+                                                    <LoaderCircle className="size-6 animate-spin" aria-hidden />
+                                                    <span>{statusLabel}</span>
+                                                </div>
+                                            ) : (
+                                                <div className="shop-image-record-placeholder">
+                                                    <AlertTriangle className="size-6" style={{ color: record.status === "failed" ? "var(--si-danger)" : undefined }} aria-hidden />
+                                                    <span>{record.errorMessage || statusLabel}</span>
+                                                </div>
+                                            )}
+                                            <span className={`shop-image-record-status ${statusClass}`}>
+                                                {isActive ? <Clock className="size-3" aria-hidden /> : null}
+                                                {statusLabel}
+                                            </span>
+                                            <span className="shop-image-record-mode">{recordModeLabel(record.mode)}</span>
+                                        </button>
 
-                    {totalPages > 1 ? (
-                        <div className="shop-image-records-footer" style={{ gap: 10 }}>
-                            <Button size="small" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-                                上一页
-                            </Button>
-                            <span className="shop-image-hint" style={{ alignSelf: "center" }}>
-                                第 {page} / {totalPages} 页
-                            </span>
-                            <Button size="small" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>
-                                下一页
-                            </Button>
+                                        <div className="shop-image-record-body">
+                                            <p className="shop-image-record-prompt" title={record.prompt || ""}>
+                                                {record.prompt || "（使用默认模式提示词）"}
+                                            </p>
+                                            <div className="shop-image-record-meta">
+                                                <span>{[record.ratio, record.resolution].filter(Boolean).join(" · ") || "默认规格"}</span>
+                                                <span>{formatTime(record.createdAt)}</span>
+                                            </div>
+                                            <div className="shop-image-record-actions">
+                                                <button type="button" className="shop-image-record-action-btn" disabled={readOnly} onClick={() => onReuse(record)}>
+                                                    <RotateCcw className="size-3" aria-hidden />
+                                                    复用参数
+                                                </button>
+                                                <button type="button" className="shop-image-record-action-btn" disabled={readOnly || !hasOutput} onClick={() => onUseAsReference(record)}>
+                                                    <ImagePlus className="size-3" aria-hidden />
+                                                    设为参考
+                                                </button>
+                                                <button type="button" className="shop-image-record-action-btn" disabled={!hasOutput} onClick={() => (record.resourceId ? onSendToDetail(record.resourceId) : undefined)}>
+                                                    <Layers className="size-3" aria-hidden />
+                                                    详情页
+                                                </button>
+                                                <button type="button" className="shop-image-record-action-btn" disabled={!hasOutput} onClick={() => (record.resourceId ? onSendToVideo(record.resourceId) : undefined)}>
+                                                    <Film className="size-3" aria-hidden />
+                                                    转视频
+                                                </button>
+                                            </div>
+                                            {hasOutput && record.resourceId ? (
+                                                <Button size="small" block icon={<Download className="size-3.5" aria-hidden />} onClick={() => triggerDownload(record.resourceId!, `caelum-shop-${record.mode || "image"}-${record.id.slice(0, 8)}.png`)}>
+                                                    下载原图
+                                                </Button>
+                                            ) : null}
+                                        </div>
+                                    </article>
+                                );
+                            })}
                         </div>
-                    ) : null}
-                </>
-            )}
+
+                        {totalPages > 1 ? (
+                            <div className="shop-image-records-footer" style={{ gap: 10 }}>
+                                <Button size="small" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
+                                    上一页
+                                </Button>
+                                <span className="shop-image-hint" style={{ alignSelf: "center" }}>
+                                    第 {page} / {totalPages} 页
+                                </span>
+                                <Button size="small" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>
+                                    下一页
+                                </Button>
+                            </div>
+                        ) : null}
+                    </>
+                )}
+            </div>
 
             <AppModal open={Boolean(preview)} title={null} footer={null} centered width="min(960px, calc(100vw - 32px))" onCancel={() => setPreview(null)} flush>
                 {preview && preview.resourceId ? (
@@ -244,7 +246,7 @@ export function ShopImageRecordsPanel({ readOnly, onReuse, onUseAsReference, onS
                             <div>
                                 <div className="shop-image-eyebrow">{recordModeLabel(preview.mode)}</div>
                                 <h3 style={{ margin: "10px 0 0", fontSize: "var(--fs-title)", fontWeight: 650 }}>生成详情</h3>
-                                <p style={{ margin: "6px 0 0", color: "var(--si-ink-muted)", fontSize: "var(--fs-label)" }}>{[preview.ratio, preview.resolution, formatTime(preview.createdAt)].filter(Boolean).join(" · ")}</p>
+                                <p style={{ margin: "6px 0 0", color: "var(--si-ink-muted)", fontSize: "var(--fs-caption)" }}>{[preview.ratio, preview.resolution, formatTime(preview.createdAt)].filter(Boolean).join(" · ")}</p>
                             </div>
                             <div className="shop-image-field">
                                 <span className="shop-image-label">提示词</span>
