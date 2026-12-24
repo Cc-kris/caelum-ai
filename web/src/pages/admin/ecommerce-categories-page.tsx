@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Breadcrumb, Button, Input, Space, Typography } from "antd";
+import { Alert, Breadcrumb, Button, Input, Space, Tooltip, Typography } from "antd";
 import { FolderTree, RefreshCw } from "lucide-react";
 import { EcommerceLibraryPanel } from "./ecommerce-library-panel";
 import { AdminDataTable } from "./components/admin-ui";
@@ -55,16 +55,16 @@ export default function EcommerceCategoriesPage() {
             {error ? <Alert type="error" showIcon title={error} /> : null}
             <Space wrap size={16}>
                 <Typography.Text>
-                    <strong>{source?.roots ?? "—"}</strong> 个顶级行业
+                    <strong>{source ? source.roots.toLocaleString() : "—"}</strong> 个顶级行业
                 </Typography.Text>
                 <Typography.Text>
-                    <strong>{source?.nodes.toLocaleString() ?? "—"}</strong> 个分类节点
+                    <strong>{source ? source.nodes.toLocaleString() : "—"}</strong> 个分类节点
                 </Typography.Text>
                 <Typography.Text>
-                    <strong>{source?.leaves.toLocaleString() ?? "—"}</strong> 个叶级子品类
+                    <strong>{source ? source.leaves.toLocaleString() : "—"}</strong> 个叶级子品类
                 </Typography.Text>
                 <Typography.Text>
-                    知识索引 <strong>{data?.coverage.indexedNodes.toLocaleString() ?? "—"}</strong> 条
+                    知识索引 <strong>{data ? data.coverage.indexedNodes.toLocaleString() : "—"}</strong> 条
                 </Typography.Text>
                 {source ? (
                     <a href={source.url} target="_blank" rel="noreferrer">
@@ -76,7 +76,7 @@ export default function EcommerceCategoriesPage() {
                 type="info"
                 showIcon
                 title="分类目录与专属创作方法分别统计。子品类优先使用最近上级的方法；继承覆盖不代表每个叶级品类都已单独生成验收。"
-                description={data ? `${data.coverage.industryMethods} 套行业方法、${data.coverage.specializedAncestors} 个细分方法祖先；开关在“电商 Skills”中管理。` : undefined}
+                description={data ? `${data.coverage.industryMethods.toLocaleString()} 套行业方法、${data.coverage.specializedAncestors.toLocaleString()} 个细分方法祖先；开关在「创作 Skills」中管理。` : undefined}
             />
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
                 <Input.Search
@@ -121,7 +121,7 @@ export default function EcommerceCategoriesPage() {
                     dataSource: data?.nodes ?? [],
                     scroll: { x: 700 },
                     tableLayout: "fixed",
-                    pagination: { current: page, pageSize: 40, total: data?.total ?? 0, showSizeChanger: false, onChange: setPage },
+                    pagination: (data?.total ?? 0) > 0 ? { current: page, pageSize: 40, total: data?.total ?? 0, showSizeChanger: false, onChange: setPage } : false,
                     expandable: {
                         expandedRowRender: ({ node, playbook }) => (
                             <div className="grid gap-6 lg:grid-cols-2">
@@ -148,39 +148,51 @@ export default function EcommerceCategoriesPage() {
                         {
                             title: "行业 / 品类 / 子品类",
                             key: "node",
+                            width: "56%",
+                            render: (_, { node }) => {
+                                const showZhPath = Boolean(node.path && node.path.trim() !== node.name.trim());
+                                return (
+                                    <div className="min-w-0">
+                                        {node.children > 0 ? (
+                                            <Button type="link" size="small" className="h-auto px-0 font-medium" onClick={() => open(node.id)}>
+                                                {node.name}
+                                            </Button>
+                                        ) : (
+                                            <Typography.Text strong>{node.name}</Typography.Text>
+                                        )}
+                                        {showZhPath ? <div className="truncate text-[12px] text-[var(--admin-text-secondary)]">{node.path}</div> : null}
+                                        {node.pathEn ? <div className="truncate text-[12px] text-[var(--admin-text-muted)]">{node.pathEn}</div> : null}
+                                    </div>
+                                );
+                            },
+                        },
+                        {
+                            title: "下级分类",
+                            width: 176,
+                            key: "children",
                             render: (_, { node }) => (
-                                <div>
-                                    {node.children > 0 ? (
-                                        <Button type="link" size="small" onClick={() => open(node.id)}>
-                                            {node.name}
-                                        </Button>
-                                    ) : (
-                                        <Typography.Text strong>{node.name}</Typography.Text>
-                                    )}
-                                    <br />
-                                    <Typography.Text type="secondary">{node.path}</Typography.Text>
-                                    <br />
-                                    <Typography.Text type="secondary">{node.pathEn}</Typography.Text>
+                                <div className="text-[12px] tabular-nums">
+                                    <div className="text-[var(--admin-text)]">{node.children.toLocaleString()} 个直接下级</div>
+                                    <div className="text-[var(--admin-text-muted)]">共 {node.descendants.toLocaleString()} 个后代</div>
                                 </div>
                             ),
                         },
                         {
-                            title: "下级分类",
-                            width: 140,
-                            key: "children",
-                            render: (_, { node }) => (
-                                <span>
-                                    {node.children} 个直接下级
-                                    <br />
-                                    <Typography.Text type="secondary">共 {node.descendants} 个后代</Typography.Text>
-                                </span>
-                            ),
-                        },
-                        {
                             title: "创作方法",
-                            width: 210,
+                            width: 220,
                             key: "scope",
-                            render: (_, entry) => <AdminRecordCell primary={<AdminFieldTag>{entry.methodScope === "specific" ? "本级方法" : "继承上级方法"}</AdminFieldTag>} secondary={`方法祖先：${entry.methodAncestorId}`} />,
+                            render: (_, entry) => (
+                                <AdminRecordCell
+                                    primary={<AdminFieldTag>{entry.methodScope === "specific" ? "本级方法" : "继承上级方法"}</AdminFieldTag>}
+                                    secondary={
+                                        <Tooltip title={`方法定义节点编号：${entry.methodAncestorId}`}>
+                                            <span className="cursor-help text-[11px] text-[var(--admin-text-muted)]">
+                                                {entry.methodScope === "specific" ? "已配置专属方法" : "沿用最近上级方法"} · <code className="font-mono">{entry.methodAncestorId}</code>
+                                            </span>
+                                        </Tooltip>
+                                    }
+                                />
+                            ),
                         },
                     ],
                 }}

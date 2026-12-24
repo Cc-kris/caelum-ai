@@ -196,7 +196,7 @@ export function FeaturesSection() {
     const enabledCount = features ? VIDEO_FEATURE_ITEMS.filter((item) => Boolean(features[item.key])).length : 0;
 
     return (
-        <div className="flex max-w-[1080px] flex-col gap-4">
+        <div className="flex w-full flex-col gap-4">
             {featuresError ? (
                 <Callout tone="error" title="读取电商功能开关失败">
                     {featuresError}
@@ -213,11 +213,11 @@ export function FeaturesSection() {
                 layout="stacked"
                 icon={<Film className="size-4" aria-hidden="true" />}
                 title="视频能力入口开关"
-                description="通过 PATCH /api/admin/settings/features/commerce 局部更新，与「电商功能开关」共享同一真源。"
+                description="控制前台电商视频相关模块的可见性与入口，切换后立即生效，与「电商开关」共享同一配置。"
                 status={features ? <AdminStatusBadge label={`已开启 ${enabledCount} / ${VIDEO_FEATURE_ITEMS.length}`} tone={enabledCount > 0 ? "success" : "neutral"} /> : undefined}
                 footer={
                     <>
-                        <span className="text-[12px] text-[var(--admin-text-muted)]">{pendingKeys.size > 0 ? "正在按顺序保存开关…" : "切换后立即持久化并同步当前会话"}</span>
+                        <span className="text-[12px] text-[var(--admin-text-muted)]">{pendingKeys.size > 0 ? "正在按顺序保存开关…" : "切换后立即生效并同步当前会话"}</span>
                         <Button size="small" icon={<ArrowUpRight className="size-3.5" aria-hidden="true" />} iconPlacement="end" onClick={() => navigate("/admin/ecommerce/features")}>
                             查看全部电商开关
                         </Button>
@@ -229,15 +229,15 @@ export function FeaturesSection() {
                         const checked = Boolean(features?.[item.key]);
                         const saving = pendingKeys.has(item.key);
                         return (
-                            <li key={item.key} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                            <li key={item.key} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
                                 <span className="grid size-8 shrink-0 place-items-center rounded-[var(--admin-radius)] bg-[var(--admin-layer-2)] text-[var(--admin-text-secondary)]">{item.icon}</span>
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">{item.title}</strong>
                                         <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">{item.location}</span>
-                                        <AdminStatusBadge label={saving ? "保存中" : checked ? "已开启" : "已关闭"} tone={saving ? "info" : checked ? "success" : "neutral"} />
+                                        {saving ? <AdminStatusBadge label="保存中" tone="info" /> : null}
                                     </div>
-                                    <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">{item.description}</p>
+                                    <p className="mt-0.5 mb-0 text-[12px] leading-snug text-[var(--admin-text-muted)]">{item.description}</p>
                                 </div>
                                 <AdminSwitch size="sm" checked={checked} disabled={!features || featuresLoading || saving} aria-label={`${checked ? "关闭" : "开启"} ${item.title}`} onChange={(next) => handleToggleFeature(item, next)} />
                             </li>
@@ -250,58 +250,58 @@ export function FeaturesSection() {
                 layout="stacked"
                 icon={<ShieldCheck className="size-4" aria-hidden="true" />}
                 title="复刻细粒度开关与并发限额"
-                description="以下 5 项控制真实持久化至 commerce_video_agent_settings，保存后由服务端实时强制执行。"
+                description="控制复刻流程中的各项子能力与单用户并发数，保存后由服务端实时执行。"
                 status={isDirty ? <AdminStatusBadge label="有未保存修改" tone="warning" /> : <AdminStatusBadge label="已同步" tone="success" />}
             >
-                <ul className="m-0 list-none divide-y divide-[var(--admin-divider)] p-0">
-                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                <ul className="admin-va-editable-form m-0 list-none divide-y divide-[var(--admin-divider)] p-0">
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-2.5">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">外链解析（linkParsingEnabled）</strong>
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">外链解析</strong>
                                 {env ? <AdminStatusBadge label={env.chromiumReady ? "Chromium 就绪" : "Chromium 缺失"} tone={env.chromiumReady ? "success" : "warning"} /> : null}
                             </div>
-                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许用户通过分享链接解析参考视频；关闭后仅接受本地上传。</p>
+                            <p className="mt-0.5 mb-0 text-[12px] leading-snug text-[var(--admin-text-muted)]">允许用户通过分享链接解析参考视频；关闭后仅接受本地上传。</p>
                         </div>
                         <AdminSwitch size="sm" checked={linkParsingEnabled} disabled={settingsQuery.isLoading} aria-label="切换外链解析" onChange={setLinkParsingEnabled} />
                     </li>
 
-                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-2.5">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">包装图 OCR 识别（ocrEnabled）</strong>
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">包装图 OCR 识别</strong>
                                 {env ? <AdminStatusBadge label={env.tesseractReady ? "Tesseract 就绪" : "Tesseract 缺失"} tone={env.tesseractReady ? "success" : "warning"} /> : null}
                             </div>
-                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许自动提取商品包装图文字卖点；关闭后用户需手动录入卖点文案。</p>
+                            <p className="mt-0.5 mb-0 text-[12px] leading-snug text-[var(--admin-text-muted)]">允许自动提取商品包装图文字卖点；关闭后用户需手动录入卖点文案。</p>
                         </div>
                         <AdminSwitch size="sm" checked={ocrEnabled} disabled={settingsQuery.isLoading} aria-label="切换包装图 OCR" onChange={setOcrEnabled} />
                     </li>
 
-                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-2.5">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">声音克隆（voiceCloningEnabled）</strong>
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">声音克隆</strong>
                                 {env ? <AdminStatusBadge label={env.whisperReady ? "Whisper 就绪" : "Whisper 未配置"} tone={env.whisperReady ? "success" : "warning"} /> : null}
                             </div>
-                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许用户创建授权声音克隆档案；关闭后禁止新增克隆音色。</p>
+                            <p className="mt-0.5 mb-0 text-[12px] leading-snug text-[var(--admin-text-muted)]">允许用户创建授权声音克隆档案；关闭后禁止新增克隆音色。</p>
                         </div>
                         <AdminSwitch size="sm" checked={voiceCloningEnabled} disabled={settingsQuery.isLoading} aria-label="切换声音克隆" onChange={setVoiceCloningEnabled} />
                     </li>
 
-                    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <li className="flex flex-wrap items-center gap-3 px-5 py-2.5">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">对比视频导出（comparisonExportEnabled）</strong>
+                                <strong className="text-[13px] font-semibold text-[var(--admin-text-primary)]">对比视频导出</strong>
                                 {env ? <AdminStatusBadge label={env.ffmpegReady ? "FFmpeg 就绪" : "FFmpeg 缺失"} tone={env.ffmpegReady ? "success" : "warning"} /> : null}
                             </div>
-                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">允许合成与下载原片/复刻成片对比视频；关闭后隐藏并拦截对比导出请求。</p>
+                            <p className="mt-0.5 mb-0 text-[12px] leading-snug text-[var(--admin-text-muted)]">允许合成与下载原片/复刻成片对比视频；关闭后隐藏并拦截对比导出请求。</p>
                         </div>
                         <AdminSwitch size="sm" checked={comparisonExportEnabled} disabled={settingsQuery.isLoading} aria-label="切换对比视频导出" onChange={setComparisonExportEnabled} />
                     </li>
 
-                    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
                         <div className="min-w-0 flex-1">
-                            <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">单用户最大并发复刻任务（maxConcurrentRunsPerUser）</div>
-                            <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--admin-text-muted)]">
+                            <div className="text-[13px] font-semibold text-[var(--admin-text-primary)]">单用户最大并发复刻任务</div>
+                            <p className="mt-0.5 mb-0 text-[12px] leading-snug text-[var(--admin-text-muted)]">
                                 限制同一账号同时活跃的复刻运行数量（{VIDEO_AGENT_MIN_CONCURRENT_RUNS}–{VIDEO_AGENT_MAX_CONCURRENT_RUNS}），防止单用户占满队列。
                             </p>
                         </div>
@@ -321,12 +321,12 @@ export function FeaturesSection() {
             <SettingsSectionCard
                 icon={<SlidersHorizontal className="size-4" aria-hidden="true" />}
                 title="复刻导出与规格限制"
-                description="持久化写入 system_settings['commerce_video_agent_settings']，对全站新建复刻与分析生效。"
+                description="设置默认对比布局、参考视频时长/分段上限及单次分析费用，保存后对全站新建任务生效。"
                 status={isDirty ? <AdminStatusBadge label="有未保存修改" tone="warning" /> : <AdminStatusBadge label="已同步" tone="success" />}
                 footer={
                     <>
                         <span className="text-[12px] text-[var(--admin-text-muted)]">
-                            单次分析费用当前约 {formatCredits(analysisFeeMicrocredits)} 积分 · 并发上限 {maxConcurrentRunsPerUser}
+                            单次分析费用约 {formatCredits(analysisFeeMicrocredits)} 积分 · 并发上限 {maxConcurrentRunsPerUser}
                         </span>
                         <div className="flex flex-wrap gap-2">
                             {isDirty && settingsQuery.data ? (
@@ -341,12 +341,12 @@ export function FeaturesSection() {
                     </>
                 }
             >
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="admin-va-editable-form grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="flex flex-col gap-1.5 md:col-span-2">
-                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认对比视频导出布局（comparisonLayout）</label>
+                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认对比视频导出布局</label>
                         <Radio.Group value={comparisonLayout} onChange={(e) => setComparisonLayout(e.target.value as VideoAgentComparisonLayout)}>
-                            <Radio.Button value="side_by_side">左右并排（side_by_side）</Radio.Button>
-                            <Radio.Button value="top_bottom">上下拼屏（top_bottom）</Radio.Button>
+                            <Radio.Button value="side_by_side">左右并排</Radio.Button>
+                            <Radio.Button value="top_bottom">上下拼屏</Radio.Button>
                         </Radio.Group>
                     </div>
 
@@ -361,8 +361,11 @@ export function FeaturesSection() {
                     </div>
 
                     <div className="flex flex-col gap-1.5 md:col-span-2">
-                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">单次参考视频分析费用（微积分，1 积分 = 1,000,000 微积分）</label>
-                        <InputNumber min={0} step={10000} precision={0} value={analysisFeeMicrocredits} className="w-full max-w-[320px]" onChange={(v) => setAnalysisFeeMicrocredits(typeof v === "number" ? v : 0)} />
+                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">单次参考视频分析费用（微积分）</label>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <InputNumber min={0} step={10000} precision={0} value={analysisFeeMicrocredits} className="w-full max-w-[260px]" onChange={(v) => setAnalysisFeeMicrocredits(typeof v === "number" ? v : 0)} />
+                            <span className="text-[12px] text-[var(--admin-text-muted)]">1 积分 = 1,000,000 微积分 · 当前折合 {formatCredits(analysisFeeMicrocredits)} 积分 / 次</span>
+                        </div>
                     </div>
                 </div>
             </SettingsSectionCard>

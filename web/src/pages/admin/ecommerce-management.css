@@ -1,10 +1,22 @@
-/* 知识与技能页（/admin/ecommerce/library）：标签内容头 + 概况数字。 */
+/* 知识与技能页（/admin/ecommerce/library）：页内导航条 + 标签内容头 + 概况数字。 */
 [data-admin-root] .eal-page {
-    padding: 16px 0 32px;
+    display: grid;
+    gap: 12px;
+    padding: 4px 0 32px;
+    min-width: 0;
+}
+[data-admin-root] .eal-tabs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--admin-divider);
 }
 [data-admin-root] .eal-panel {
     display: grid;
-    gap: 16px;
+    gap: 14px;
     min-width: 0;
 }
 [data-admin-root] .eal-panel-head {
@@ -25,7 +37,8 @@
 [data-admin-root] .eal-panel-actions {
     display: flex;
     flex: none;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: center;
     gap: 8px;
 }
 [data-admin-root] .eal-stats {
@@ -45,4 +58,29 @@
 }
 [data-admin-root] .eal-stack > :is(.ant-typography, section) {
     margin: 0;
+}
+[data-admin-root] .eal-collapse-card {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-lg);
+    background: var(--admin-surface);
+    padding: 10px 14px;
+}
+[data-admin-root] .eal-collapse-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--admin-text-secondary);
+}
+[data-admin-root] .eal-knowledge-tabs .ant-tabs-nav {
+    margin-bottom: 12px;
+}
+[data-admin-root] .eal-knowledge-tabs .ant-tabs-extra-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }

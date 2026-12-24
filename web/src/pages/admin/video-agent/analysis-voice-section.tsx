@@ -139,7 +139,7 @@ export function AnalysisVoiceSection() {
     const loading = settingsQuery.isLoading || logicalModelsQuery.isLoading || channelModelsQuery.isLoading;
 
     return (
-        <div className="flex max-w-[1080px] flex-col gap-4">
+        <div className="admin-va-editable-form flex w-full flex-col gap-4">
             {settingsQuery.isError ? (
                 <Callout tone="error" title="读取分析与配音配置失败">
                     {getErrorMessage(settingsQuery.error, "请刷新重试。")}
@@ -149,13 +149,13 @@ export function AnalysisVoiceSection() {
             <SettingsSectionCard
                 icon={<Bot className="size-4" aria-hidden="true" />}
                 title="分析与剧本模型绑定"
-                description="绑定参考视频多模态分析与带货剧本生成使用的逻辑模型，并维护系统级分析提示词覆盖。"
+                description="绑定参考视频多模态分析与带货剧本生成使用的逻辑模型，并维护系统级分析提示词与费用。"
                 status={isDirty ? <AdminStatusBadge label="有未保存修改" tone="warning" /> : <AdminStatusBadge label="已同步" tone="success" />}
             >
                 <div className="flex flex-col gap-4">
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">多模态分析逻辑模型（analysisLogicalModelId）</label>
+                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">多模态分析逻辑模型</label>
                             <Select
                                 allowClear
                                 showSearch
@@ -169,7 +169,7 @@ export function AnalysisVoiceSection() {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">带货剧本逻辑模型（scriptLogicalModelId）</label>
+                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">带货剧本逻辑模型</label>
                             <Select
                                 allowClear
                                 showSearch
@@ -184,7 +184,7 @@ export function AnalysisVoiceSection() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">分析系统提示词（analysisSystemPrompt）</label>
+                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">分析系统提示词</label>
                         <Input.TextArea
                             rows={8}
                             maxLength={8000}
@@ -197,10 +197,22 @@ export function AnalysisVoiceSection() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">单次分析费用（微积分，1 积分 = 1,000,000 微积分）</label>
+                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">单次分析费用</label>
                         <div className="flex flex-wrap items-center gap-3">
-                            <InputNumber min={0} step={10000} precision={0} value={analysisFeeMicrocredits} className="w-[240px]" onChange={(v) => setAnalysisFeeMicrocredits(typeof v === "number" ? v : 0)} disabled={settingsQuery.isLoading} />
-                            <span className="text-[12px] text-[var(--admin-text-muted)]">折合 {formatCredits(analysisFeeMicrocredits)} 积分 / 次（0 表示不另收分析费）</span>
+                            <InputNumber
+                                min={0}
+                                step={10000}
+                                precision={0}
+                                value={analysisFeeMicrocredits}
+                                className="w-[220px]"
+                                suffix="微积分"
+                                onChange={(v) => setAnalysisFeeMicrocredits(typeof v === "number" ? v : 0)}
+                                disabled={settingsQuery.isLoading}
+                            />
+                            <span className="inline-flex h-8 items-center rounded-[var(--admin-radius)] bg-[var(--admin-surface-2)] px-2.5 text-[12px] text-[var(--admin-text-secondary)] tabular-nums">
+                                {analysisFeeMicrocredits > 0 ? `折合 ${formatCredits(analysisFeeMicrocredits)} 积分 / 次` : "免费（不另收分析费）"}
+                            </span>
+                            <span className="text-[12px] text-[var(--admin-text-muted)]">1 积分 = 1,000,000 微积分</span>
                         </div>
                     </div>
                 </div>
@@ -209,7 +221,7 @@ export function AnalysisVoiceSection() {
             <SettingsSectionCard
                 icon={<AudioLines className="size-4" aria-hidden="true" />}
                 title="配音与声音克隆绑定"
-                description="持久化默认音色 ID、TTS 逻辑模型与声音克隆渠道模型。"
+                description="管理默认音色及音频/克隆模型预留配置。"
                 footer={
                     <>
                         <span className="text-[12px] text-[var(--admin-text-muted)]">{server?.updatedAt ? `最近更新：${formatVideoAgentDateTime(server.updatedAt)}${server.updatedBy ? ` · ${server.updatedBy}` : ""}` : "尚未保存过自定义覆盖"}</span>
@@ -227,42 +239,56 @@ export function AnalysisVoiceSection() {
                 }
             >
                 <div className="flex flex-col gap-4">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">TTS 逻辑模型（ttsLogicalModelId）</label>
-                            <Select
-                                allowClear
-                                showSearch
-                                optionFilterProp="label"
-                                loading={loading}
-                                placeholder="选择音频逻辑模型（可选）"
-                                value={ttsLogicalModelId || undefined}
-                                options={ttsLogicalOptions}
-                                onChange={(value) => setTtsLogicalModelId(value || "")}
-                            />
-                            <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">字段已真实持久化；当前暂无独立外部 TTS 供应商实时消费该配置。</span>
-                        </div>
+                    <details className="rounded-[var(--admin-radius-lg)] border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/40 p-3.5">
+                        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-[13px] font-medium text-[var(--admin-text)]">
+                            <span>高级与预留配置（TTS、声音克隆与默认音色）</span>
+                            <span className="text-[12px] font-normal text-[var(--admin-text-muted)]">点击展开 · 当前版本预留项</span>
+                        </summary>
+                        <div className="mt-3 flex flex-col gap-4 border-t border-[var(--admin-divider)] pt-3">
+                            <p className="m-0 text-[12px] text-[var(--admin-text-muted)]">以下配置已支持保存与持久化，待接入外部语音合成与声音克隆供应商后自动生效。</p>
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div className="flex flex-col gap-1.5">
+                                    <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">TTS 逻辑模型</label>
+                                    <Select
+                                        allowClear
+                                        showSearch
+                                        optionFilterProp="label"
+                                        loading={loading}
+                                        placeholder="选择音频逻辑模型（可选）"
+                                        value={ttsLogicalModelId || undefined}
+                                        options={ttsLogicalOptions}
+                                        onChange={(value) => setTtsLogicalModelId(value || "")}
+                                    />
+                                </div>
 
-                        <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">声音克隆渠道模型（voiceCloneChannelModelId）</label>
-                            <Select
-                                allowClear
-                                showSearch
-                                optionFilterProp="label"
-                                loading={loading}
-                                placeholder="选择克隆渠道模型（可选）"
-                                value={voiceCloneChannelModelId || undefined}
-                                options={voiceCloneChannelOptions}
-                                onChange={(value) => setVoiceCloneChannelModelId(value || "")}
-                            />
-                            <span className="text-[var(--fs-caption)] text-[var(--admin-text-muted)]">字段已真实持久化；当前暂无独立外部声音克隆供应商实时消费该配置。</span>
-                        </div>
-                    </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">声音克隆渠道模型</label>
+                                    <Select
+                                        allowClear
+                                        showSearch
+                                        optionFilterProp="label"
+                                        loading={loading}
+                                        placeholder="选择克隆渠道模型（可选）"
+                                        value={voiceCloneChannelModelId || undefined}
+                                        options={voiceCloneChannelOptions}
+                                        onChange={(value) => setVoiceCloneChannelModelId(value || "")}
+                                    />
+                                </div>
+                            </div>
 
-                    <div className="flex flex-col gap-1.5">
-                        <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认音色 ID（defaultVoiceId）</label>
-                        <Input allowClear placeholder="例如官方预置音色或已登记克隆音色 ID，留空则由用户每次选择" value={defaultVoiceId} onChange={(e) => setDefaultVoiceId(e.target.value)} disabled={settingsQuery.isLoading} className="max-w-[420px]" />
-                    </div>
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-[12px] font-medium text-[var(--admin-text-secondary)]">默认音色 ID</label>
+                                <Input
+                                    allowClear
+                                    placeholder="例如官方预置音色或已登记克隆音色 ID，留空则由用户每次选择"
+                                    value={defaultVoiceId}
+                                    onChange={(e) => setDefaultVoiceId(e.target.value)}
+                                    disabled={settingsQuery.isLoading}
+                                    className="max-w-[420px]"
+                                />
+                            </div>
+                        </div>
+                    </details>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                         <Button size="small" icon={<ArrowUpRight className="size-3.5" aria-hidden="true" />} iconPlacement="end" onClick={() => navigate("/admin/video-agent/video-models")}>

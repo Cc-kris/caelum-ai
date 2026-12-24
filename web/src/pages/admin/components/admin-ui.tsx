@@ -127,6 +127,7 @@ export function AdminDataTable<RecordType extends object>({
     const dataSource = table.dataSource as readonly RecordType[] | undefined;
     const loading = typeof table.loading === "object" ? table.loading.spinning !== false : Boolean(table.loading);
     const showSkeleton = loading && !dataSource?.length;
+    const isEmpty = !loading && !dataSource?.length;
 
     return (
         <div className="admin-data-table">
@@ -136,7 +137,7 @@ export function AdminDataTable<RecordType extends object>({
                 </ListToolbar>
             ) : null}
             {batchActions}
-            <div className={cn("admin-table-frame", footer && "has-pagination")}>
+            <div className={cn("admin-table-frame", footer && "has-pagination", isEmpty && "is-empty")}>
                 <div className={cn("admin-table-surface", className)} aria-busy={loading}>
                     <div className="admin-table-scroll">
                         {showSkeleton ? (
