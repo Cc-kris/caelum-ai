@@ -130,3 +130,26 @@
      1. `/shop/canvas` 复用的既有上游自由画布组件（`web/src/components/canvas/art-critique/ai-art-critique-modal.tsx`、`toolbars/toolbar-settings-modal.tsx`）残留 1 条 `Modal destroyOnClose` 弃用告警（非本次商业化新增代码）；
      2. `03-admin-ecommerce-workflows.png` 在 1440px 宽度下顶栏分段器末尾「官方预置模板管理 (120)」右侧轻微裁切为 `(1`，不影响点击与功能。
    - 验收完成后已关闭隔离前后端服务进程并清理隔离二进制与临时 SQLite 数据目录。
+
+---
+
+## 9. 真实上游模型全链路联调与 `LIVE-FIX-B1` 缺陷闭环（`@ a59249325`）
+
+在隔离环境（`127.0.0.1:18089` + `127.0.0.1:15173`）接入三组真实上游渠道（生图 `api.lowseek.ai` / `gpt-image-2.6-flare`；视频 `ai.wulusai.com` / `kling-v4.0`，按次计费 `0.132/次` 即 `132,000` microcredits；多模态文本本机网关 `group/deepseek`）执行真实生成、落库、计费结算、异常退款与真机浏览器回显验收：
+
+1. **真实上游首轮全链路实测与暴露的真实 P0/P1 缺陷**：
+   - **生图（`gpt-image-2.6-flare`）**：商业主图生成（48.1s，`succeeded`，`50,000` microcredits 精确结算）与详情页调研+5 屏规划+首屏真实出图（45.1s，`succeeded`，`50,000` microcredits 精确结算）均 PASS。
+   - **脚本与多平台营销改写（`group/deepseek`）**：商业脚本 7 镜头结构化生成（49.3s，结算 `851` microcredits）与小红书/抖音双平台改写（13.6s，报价 `431`、实扣 `217`、自动退差 `214` microcredits）均 PASS。
+   - **多模态参考视频抽帧分析（`group/deepseek`）**：6 帧真实抽帧视觉分析成功产出 2404 字符结构化分镜并结算 `10,000` microcredits；同步验证了超时失败路径 100% 自动退还 `10,000` microcredits。
+   - **真实上游视频生成（`kling-v4.0`）暴露 P0 致命缺陷**：上游 `kling-v4.0` 在 ~7 分钟真实生成视频成功并回传后端后，后端在 `mediaStage: "register"` 阶段失败并产生 `uncertain` 计费单——根因为 `backend/internal/app/task_media_assets.go` 的 `mediaTaskProject` 未识别 `VideoReplicationProject`；同时暴露出 3 项关联 P0/P1：媒体恢复成功后复刻分段/电商执行停留在 `failed`、非参考视频模型（如 `kling-v4.0` / `newapi`）对已有参考视频项目强制附带 `referenceVideos` 导致报价被拒、以及多帧推理分析 60s 默认超时偏紧。
+2. **按研发模式完成 `LIVE-FIX-B1` 修复与 3 轮独立只读 Review（`cd62590b4` → `2ae85922c` → `a59249325`）**：
+   - 由隔离工作树 `gpt-6.3-astra high` 完成修复、返工并执行专项 Go `-race` 与隔离 PostgreSQL 锁竞争测试；经 3 轮独立只读 `gpt-6.3-astra high` Review（前两轮精准揪出恢复与旧失败快照并发竞态、后台补偿缺口、预上传插件 `coolhs-wan3-relay` 探测回归、参考时长准入与额度配置 fail-closed 等问题），第 3 轮复核确认 **`APPROVE`（P0 = 0，P1 = 0）** 后合并回 `feat/caelum-commerce`。
+3. **修复后真机实测闭环（零重复计费直接恢复真实 Kling v4.0 成片）**：
+   - 重建隔离后端并挂载同一实测 DB，对原 `mediaStage: "register"` 失败的真实 Kling v4.0 任务触发 `POST /api/tasks/:id/recover-media`：
+     - 任务直接恢复为 `succeeded`（`mediaStage: "completed"`），关联复刻分段与 Run 自动收敛为 `succeeded`（产出真实 `outputResourceId`）；
+     - 实测下载落库文件经 `ffprobe` 确认为完整有效的 **1.48 MB 1280×720 24fps 5.04s H.264 + 音频 MP4**；
+     - 8 笔真实上游计费单全量对账：**6 笔 `settled` + 2 笔异常自动 `refunded`（`0 uncertain`、`0 冻结残留`）**，其中 Kling v4.0 精确结算 `132,000` microcredits（`0.132/次`），钱包可用余额精确扣减 `243,068` microcredits（误差为 0）；
+   - 已分析 3 秒参考视频项目使用 `kling-v4.0` 发起复刻报价：5 秒越界时间窗正确拦截 `400`，3 秒合法时间窗返回 `200` 精确报价 `132,000` microcredits；
+   - 真机 Google Chrome 抽查 `/shop/works`、`/shop/video`、`/marketing`、`/admin/video-agent/overview`、`/admin/video-agent/tasks` 5 条路由：**0 Console Error、0 Page Error、0 HTTP 4xx/5xx、0 破图**，顶部积分实时回显 `1,299.76`；
+   - **本地环境边界透明说明**：本机 macOS Homebrew `ffmpeg` 未编译 `libass`/`drawtext` 滤镜，抖音成片字幕/合规条烧录验证依赖生产 Alpine 容器镜像（`backend/Dockerfile`）；此外 `image_to_video` 在使用本地存储时需在生产环境配置 `CANVAS_PUBLIC_BASE_URL` 或对象存储 OSS 供上游拉取参考图。
+   - 验收完成后已关闭全部隔离前后端进程，并彻底清除含测试渠道加密库、会话 Cookie、临时二进制与中间脚本的 `.local/tmp/live-*` 文件。
