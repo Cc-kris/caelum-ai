@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Select } from "antd";
-import { AlertCircle, Coins, Eraser, FolderOpen, Image as ImageIcon, Layers, LayoutGrid, Lock, MessageSquareText, PersonStanding, Plus, Shirt, Sparkles, Stamp, Trash2, Upload, Wallet, X } from "lucide-react";
+import { App, Button, Dropdown, Input, Select } from "antd";
+import { AlertCircle, ChevronDown, Coins, Eraser, FolderOpen, Image as ImageIcon, Layers, LayoutGrid, Lock, MessageSquareText, PersonStanding, Plus, Shirt, Sparkles, Stamp, Trash2, Upload, Wallet, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -85,6 +85,7 @@ export default function ShopImagePage() {
     const appliedPresetKeyRef = useRef<string>("");
 
     const [submitting, setSubmitting] = useState(false);
+    const [submitAttempted, setSubmitAttempted] = useState(false);
     const [quoteState, setQuoteState] = useState<{
         loading: boolean;
         data: CommerceQuoteResult | null;
@@ -225,6 +226,7 @@ export default function ShopImagePage() {
     const handleModeChange = (next: ShopImageMode) => {
         if (readOnly) return;
         setMode(next);
+        setSubmitAttempted(false);
         const nextSpec = SHOP_IMAGE_MODE_MAP[next];
         setCount(clampShopImageCount(next, nextSpec.fixedCount ?? count));
         if (nextSpec.maxProductRefs > 0 && productRefs.length > nextSpec.maxProductRefs) {
@@ -281,7 +283,12 @@ export default function ShopImagePage() {
     };
 
     const handleSubmit = async () => {
-        if (readOnly || !validation.valid || submitting) return;
+        if (readOnly || submitting) return;
+        if (!validation.valid) {
+            setSubmitAttempted(true);
+            return;
+        }
+        setSubmitAttempted(false);
         setSubmitting(true);
         try {
             const result = await createShopImageTasks({
@@ -395,7 +402,12 @@ export default function ShopImagePage() {
     };
 
     const insufficientCredits = Boolean(quoteState.data && !quoteState.data.sufficient);
-    const submitDisabled = readOnly || submitting || !validation.valid || insufficientCredits;
+    const submitDisabled = readOnly || submitting || insufficientCredits;
+    const showModelError = submitAttempted && validation.missingModel;
+    const showGarmentError = submitAttempted && validation.missingGarment;
+    const showProductError = submitAttempted && validation.missingProduct;
+    const showBackgroundError = submitAttempted && validation.missingBackground;
+    const showPromptError = submitAttempted && validation.missingPrompt;
 
     const countOptions = useMemo(() => {
         if (modeSpec.fixedCount) return [modeSpec.fixedCount];
@@ -409,23 +421,23 @@ export default function ShopImagePage() {
     const productMax = Math.max(1, modeSpec.maxProductRefs);
 
     return (
-        <WorkspacePage>
+        <WorkspacePage fluid scroll={false}>
             <div className="shop-image-page">
                 <header className="shop-image-header">
-                    <div>
-                        <span className="shop-image-eyebrow">
-                            <Sparkles className="size-3.5" aria-hidden />
-                            <span>电商视觉工作台 · 5 大商业模式</span>
-                        </span>
+                    <div className="shop-image-header-copy">
                         <h1 className="shop-image-title">电商生图与精细换装</h1>
-                        <p className="shop-image-subtitle">涵盖对话生图、模特三视图、AI 精细换装（联动姿势库与服装库）、智能换背景与印花提取，实时报价并支持历史成图一键复用。</p>
+                        <p className="shop-image-subtitle">对话生图、三视图、精细换装、智能换背景与印花提取，支持实时报价与记录复用。</p>
                     </div>
                     <div className="shop-image-header-actions">
                         <Link to="/shop/detail">
-                            <Button icon={<Layers className="size-4" aria-hidden />}>商业详情页</Button>
+                            <Button size="small" icon={<Layers className="size-3.5" aria-hidden />}>
+                                商业详情页
+                            </Button>
                         </Link>
                         <Link to="/shop/works">
-                            <Button icon={<FolderOpen className="size-4" aria-hidden />}>作品库</Button>
+                            <Button size="small" icon={<FolderOpen className="size-3.5" aria-hidden />}>
+                                作品库
+                            </Button>
                         </Link>
                     </div>
                 </header>
@@ -433,8 +445,8 @@ export default function ShopImagePage() {
                 {readOnly ? (
                     <div className="shop-image-banner" role="alert" data-testid="shop-image-readonly-banner">
                         <div className="shop-image-banner-copy">
-                            <Lock className="size-4 shrink-0" aria-hidden />
-                            <span>当前平台已关闭电商生图功能（ecommerceEnabled=false），页面处于只读模式；你仍可浏览与下载已有生图记录。</span>
+                            <Lock className="size-3.5 shrink-0" aria-hidden />
+                            <span>当前平台已关闭电商生图功能，页面处于只读模式；仍可浏览与下载已有生图记录。</span>
                         </div>
                     </div>
                 ) : null}
@@ -442,8 +454,8 @@ export default function ShopImagePage() {
                 {appliedPresetLabel ? (
                     <div className="shop-image-banner is-preset" role="status">
                         <div className="shop-image-banner-copy">
-                            <Sparkles className="size-4 shrink-0" style={{ color: "var(--primary)" }} aria-hidden />
-                            <span>已应用样片预设「{appliedPresetLabel}」，请补充对应商品或模特素材后即可发起生成。</span>
+                            <Sparkles className="size-3.5 shrink-0" style={{ color: "var(--primary)" }} aria-hidden />
+                            <span>已应用样片预设「{appliedPresetLabel}」，请补充素材后发起生成。</span>
                         </div>
                         <button
                             type="button"
@@ -459,7 +471,7 @@ export default function ShopImagePage() {
                     </div>
                 ) : null}
 
-                {/* 5 大模式 Tab */}
+                {/* 5 大模式紧凑单行分段条 */}
                 <div className="shop-image-modes" role="group" aria-label="选择商业生图模式">
                     {SHOP_IMAGE_MODES.map((spec) => {
                         const Icon = MODE_ICONS[spec.mode];
@@ -468,81 +480,161 @@ export default function ShopImagePage() {
                             <button key={spec.mode} type="button" className="shop-image-mode-tab" disabled={readOnly} aria-pressed={active} data-mode={spec.mode} onClick={() => handleModeChange(spec.mode)}>
                                 <span className="shop-image-mode-tab-head">
                                     <span className="shop-image-mode-tab-title">
-                                        <Icon className="size-4" aria-hidden />
+                                        <Icon className="size-3.5" aria-hidden />
                                         <span>{spec.label}</span>
                                     </span>
-                                    {spec.fixedCount ? <span className="shop-image-hint">固定 {spec.fixedCount} 张</span> : null}
+                                    {spec.fixedCount ? <span className="shop-image-hint">{spec.fixedCount}张</span> : null}
                                 </span>
-                                <span className="shop-image-mode-tab-desc">{spec.description}</span>
+                                <span className="shop-image-mode-tab-desc">{spec.shortDesc}</span>
                             </button>
                         );
                     })}
                 </div>
 
                 <div className="shop-image-layout">
-                    {/* 左侧：动态创作与报价面板 */}
-                    <section className="shop-image-panel" aria-label="参数与素材配置">
-                        {mode === "tryon" ? (
-                            <>
-                                {/* 换装模式：1 模特（必填，默认姿势库） */}
-                                <div className="shop-image-field">
-                                    <div className="shop-image-section-head">
-                                        <span className={`shop-image-label${validation.missingModel ? " is-error" : ""}`}>
-                                            <PersonStanding className="size-4" aria-hidden />
-                                            <span>模特图</span>
-                                            <span className="shop-image-required-badge">必填</span>
-                                        </span>
-                                        <span className="shop-image-hint">{modelRef ? "1 / 1" : "0 / 1"}</span>
-                                    </div>
-                                    <div className={`shop-image-slot-box${validation.missingModel ? " is-error" : ""}`} data-testid="tryon-model-slot">
-                                        <div className="shop-image-slot-grid">
-                                            {modelRef ? (
-                                                <div className="shop-image-slot-thumb">
-                                                    <img src={modelRef.url || resourceFileUrl(modelRef.resourceId)} alt={modelRef.name} />
-                                                    <button type="button" className="shop-image-slot-remove" disabled={readOnly} aria-label="移除模特图" onClick={() => setModelRef(null)}>
-                                                        <Trash2 className="size-3" aria-hidden />
+                    {/* 左侧：独立滚动表单 + 吸底报价与生成栏 */}
+                    <section className="shop-image-panel shop-image-form-panel" aria-label="参数与素材配置">
+                        <div className="shop-image-form-scroll">
+                            {mode === "tryon" ? (
+                                <>
+                                    {/* 换装模式：1 模特（必填，默认姿势库） */}
+                                    <div className="shop-image-field">
+                                        <div className="shop-image-section-head">
+                                            <span className={`shop-image-label${showModelError ? " is-error" : ""}`}>
+                                                <PersonStanding className="size-3.5" aria-hidden />
+                                                <span>模特图</span>
+                                                <span className="shop-image-required-mark" aria-label="必填">
+                                                    *
+                                                </span>
+                                            </span>
+                                            <span className="shop-image-hint">{modelRef ? "1 / 1" : "0 / 1"}</span>
+                                        </div>
+                                        <div className={`shop-image-slot-box${showModelError ? " is-error" : ""}`} data-testid="tryon-model-slot">
+                                            <div className="shop-image-slot-grid">
+                                                {modelRef ? (
+                                                    <div className="shop-image-slot-thumb">
+                                                        <img src={modelRef.url || resourceFileUrl(modelRef.resourceId)} alt={modelRef.name} />
+                                                        <button type="button" className="shop-image-slot-remove" disabled={readOnly} aria-label="移除模特图" onClick={() => setModelRef(null)}>
+                                                            <Trash2 className="size-3" aria-hidden />
+                                                        </button>
+                                                        <span className="shop-image-slot-name">{modelRef.name}</span>
+                                                    </div>
+                                                ) : null}
+                                                <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker("model", "模特图", 1, "pose")}>
+                                                    <PersonStanding className="size-4" aria-hidden />
+                                                    <span>{modelRef ? "更换模特" : "从姿势库选模特"}</span>
+                                                </button>
+                                            </div>
+                                            <div className="shop-image-quick-sources">
+                                                <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker("model", "模特图", 1, "upload")}>
+                                                    <Upload className="size-3.5" aria-hidden /> 本地上传
+                                                </button>
+                                                <Dropdown
+                                                    trigger={["click"]}
+                                                    disabled={readOnly}
+                                                    menu={{
+                                                        items: [
+                                                            { key: "pose", label: "姿势库", icon: <PersonStanding className="size-3.5" aria-hidden />, onClick: () => openPicker("model", "模特图", 1, "pose") },
+                                                            { key: "assets", label: "资产库", icon: <FolderOpen className="size-3.5" aria-hidden />, onClick: () => openPicker("model", "模特图", 1, "assets") },
+                                                        ],
+                                                    }}
+                                                >
+                                                    <button type="button" className="shop-image-source-pill" disabled={readOnly}>
+                                                        <FolderOpen className="size-3.5" aria-hidden /> 从库选取 <ChevronDown className="size-3" aria-hidden />
                                                     </button>
-                                                    <span className="shop-image-slot-name">{modelRef.name}</span>
-                                                </div>
-                                            ) : null}
-                                            <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker("model", "模特图", 1, "pose")}>
-                                                <PersonStanding className="size-5" aria-hidden />
-                                                <span>{modelRef ? "更换模特" : "从姿势库选"}</span>
-                                            </button>
+                                                </Dropdown>
+                                            </div>
                                         </div>
-                                        <div className="shop-image-quick-sources">
-                                            <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker("model", "模特图", 1, "pose")}>
-                                                <PersonStanding className="size-3" aria-hidden /> 姿势库
-                                            </button>
-                                            <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker("model", "模特图", 1, "upload")}>
-                                                <Upload className="size-3" aria-hidden /> 上传
-                                            </button>
-                                            <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker("model", "模特图", 1, "assets")}>
-                                                <FolderOpen className="size-3" aria-hidden /> 资产库
-                                            </button>
-                                        </div>
+                                        {showModelError ? (
+                                            <div className="shop-image-error-text" role="alert">
+                                                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                                                <span>请先选择 1 张模特图</span>
+                                            </div>
+                                        ) : null}
                                     </div>
-                                    {validation.missingModel ? (
-                                        <div className="shop-image-error-text" role="alert">
-                                            <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-                                            <span>请先选择 1 张模特图（默认打开姿势库 library=pose）</span>
-                                        </div>
-                                    ) : null}
-                                </div>
 
-                                {/* 换装模式：1~3 服装（必填，默认服装库） */}
+                                    {/* 换装模式：1~3 服装（必填，默认服装库） */}
+                                    <div className="shop-image-field">
+                                        <div className="shop-image-section-head">
+                                            <span className={`shop-image-label${showGarmentError ? " is-error" : ""}`}>
+                                                <Shirt className="size-3.5" aria-hidden />
+                                                <span>服装图（1~3 件）</span>
+                                                <span className="shop-image-required-mark" aria-label="必填">
+                                                    *
+                                                </span>
+                                            </span>
+                                            <span className="shop-image-hint">{garmentRefs.length} / 3</span>
+                                        </div>
+                                        <div className={`shop-image-slot-box${showGarmentError ? " is-error" : ""}`} data-testid="tryon-garment-slot">
+                                            <div className="shop-image-slot-grid">
+                                                {garmentRefs.map((item) => (
+                                                    <div key={item.resourceId} className="shop-image-slot-thumb">
+                                                        <img src={item.url || resourceFileUrl(item.resourceId)} alt={item.name} />
+                                                        <button
+                                                            type="button"
+                                                            className="shop-image-slot-remove"
+                                                            disabled={readOnly}
+                                                            aria-label={`移除 ${item.name}`}
+                                                            onClick={() => setGarmentRefs((prev) => prev.filter((entry) => entry.resourceId !== item.resourceId))}
+                                                        >
+                                                            <Trash2 className="size-3" aria-hidden />
+                                                        </button>
+                                                        <span className="shop-image-slot-name">{item.name}</span>
+                                                    </div>
+                                                ))}
+                                                {garmentRefs.length < 3 ? (
+                                                    <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker("garment", "服装图", 3 - garmentRefs.length, "garment")}>
+                                                        <Shirt className="size-4" aria-hidden />
+                                                        <span>从服装库选服装</span>
+                                                    </button>
+                                                ) : null}
+                                            </div>
+                                            <div className="shop-image-quick-sources">
+                                                <button type="button" className="shop-image-source-pill" disabled={readOnly || garmentRefs.length >= 3} onClick={() => openPicker("garment", "服装图", Math.max(1, 3 - garmentRefs.length), "upload")}>
+                                                    <Upload className="size-3.5" aria-hidden /> 本地上传
+                                                </button>
+                                                <Dropdown
+                                                    trigger={["click"]}
+                                                    disabled={readOnly || garmentRefs.length >= 3}
+                                                    menu={{
+                                                        items: [
+                                                            { key: "garment", label: "服装库", icon: <Shirt className="size-3.5" aria-hidden />, onClick: () => openPicker("garment", "服装图", Math.max(1, 3 - garmentRefs.length), "garment") },
+                                                            { key: "assets", label: "资产库", icon: <FolderOpen className="size-3.5" aria-hidden />, onClick: () => openPicker("garment", "服装图", Math.max(1, 3 - garmentRefs.length), "assets") },
+                                                        ],
+                                                    }}
+                                                >
+                                                    <button type="button" className="shop-image-source-pill" disabled={readOnly || garmentRefs.length >= 3}>
+                                                        <FolderOpen className="size-3.5" aria-hidden /> 从库选取 <ChevronDown className="size-3" aria-hidden />
+                                                    </button>
+                                                </Dropdown>
+                                            </div>
+                                        </div>
+                                        {showGarmentError ? (
+                                            <div className="shop-image-error-text" role="alert">
+                                                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                                                <span>请至少添加 1 张服装图（最多 3 张）</span>
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                </>
+                            ) : (
+                                /* 对话 / 三视图 / 换背景 / 印花提取 主参考图槽位 */
                                 <div className="shop-image-field">
                                     <div className="shop-image-section-head">
-                                        <span className={`shop-image-label${validation.missingGarment ? " is-error" : ""}`}>
-                                            <Shirt className="size-4" aria-hidden />
-                                            <span>服装图（1~3 件）</span>
-                                            <span className="shop-image-required-badge">必填</span>
+                                        <span className={`shop-image-label${showProductError ? " is-error" : ""}`}>
+                                            <ImageIcon className="size-3.5" aria-hidden />
+                                            <span>{productSlotLabel}</span>
+                                            <span className="shop-image-required-mark" aria-label="必填">
+                                                *
+                                            </span>
                                         </span>
-                                        <span className="shop-image-hint">{garmentRefs.length} / 3</span>
+                                        <span className="shop-image-hint">
+                                            {productRefs.length} / {productMax}
+                                        </span>
                                     </div>
-                                    <div className={`shop-image-slot-box${validation.missingGarment ? " is-error" : ""}`} data-testid="tryon-garment-slot">
+                                    <div className={`shop-image-slot-box${showProductError ? " is-error" : ""}`}>
                                         <div className="shop-image-slot-grid">
-                                            {garmentRefs.map((item) => (
+                                            {productRefs.map((item) => (
                                                 <div key={item.resourceId} className="shop-image-slot-thumb">
                                                     <img src={item.url || resourceFileUrl(item.resourceId)} alt={item.name} />
                                                     <button
@@ -550,266 +642,233 @@ export default function ShopImagePage() {
                                                         className="shop-image-slot-remove"
                                                         disabled={readOnly}
                                                         aria-label={`移除 ${item.name}`}
-                                                        onClick={() => setGarmentRefs((prev) => prev.filter((entry) => entry.resourceId !== item.resourceId))}
+                                                        onClick={() => setProductRefs((prev) => prev.filter((entry) => entry.resourceId !== item.resourceId))}
                                                     >
                                                         <Trash2 className="size-3" aria-hidden />
                                                     </button>
                                                     <span className="shop-image-slot-name">{item.name}</span>
                                                 </div>
                                             ))}
-                                            {garmentRefs.length < 3 ? (
-                                                <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker("garment", "服装图", 3 - garmentRefs.length, "garment")}>
-                                                    <Shirt className="size-5" aria-hidden />
-                                                    <span>从服装库选</span>
+                                            {productRefs.length < productMax ? (
+                                                <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, productMax - productRefs.length)}>
+                                                    <Plus className="size-4" aria-hidden />
+                                                    <span>添加图片</span>
                                                 </button>
                                             ) : null}
                                         </div>
                                         <div className="shop-image-quick-sources">
-                                            <button type="button" className="shop-image-source-pill" disabled={readOnly || garmentRefs.length >= 3} onClick={() => openPicker("garment", "服装图", Math.max(1, 3 - garmentRefs.length), "garment")}>
-                                                <Shirt className="size-3" aria-hidden /> 服装库
+                                            <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "upload")}>
+                                                <Upload className="size-3.5" aria-hidden /> 本地上传
                                             </button>
-                                            <button type="button" className="shop-image-source-pill" disabled={readOnly || garmentRefs.length >= 3} onClick={() => openPicker("garment", "服装图", Math.max(1, 3 - garmentRefs.length), "upload")}>
-                                                <Upload className="size-3" aria-hidden /> 上传
-                                            </button>
-                                            <button type="button" className="shop-image-source-pill" disabled={readOnly || garmentRefs.length >= 3} onClick={() => openPicker("garment", "服装图", Math.max(1, 3 - garmentRefs.length), "assets")}>
-                                                <FolderOpen className="size-3" aria-hidden /> 资产库
-                                            </button>
+                                            <Dropdown
+                                                trigger={["click"]}
+                                                disabled={readOnly}
+                                                menu={{
+                                                    items: [
+                                                        {
+                                                            key: "assets",
+                                                            label: "资产库",
+                                                            icon: <FolderOpen className="size-3.5" aria-hidden />,
+                                                            onClick: () => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "assets"),
+                                                        },
+                                                        {
+                                                            key: "pose",
+                                                            label: "姿势库",
+                                                            icon: <PersonStanding className="size-3.5" aria-hidden />,
+                                                            onClick: () => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "pose"),
+                                                        },
+                                                        {
+                                                            key: "garment",
+                                                            label: "服装库",
+                                                            icon: <Shirt className="size-3.5" aria-hidden />,
+                                                            onClick: () => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "garment"),
+                                                        },
+                                                    ],
+                                                }}
+                                            >
+                                                <button type="button" className="shop-image-source-pill" disabled={readOnly}>
+                                                    <FolderOpen className="size-3.5" aria-hidden /> 从库选取 <ChevronDown className="size-3" aria-hidden />
+                                                </button>
+                                            </Dropdown>
                                         </div>
                                     </div>
-                                    {validation.missingGarment ? (
+                                    {showProductError ? (
                                         <div className="shop-image-error-text" role="alert">
                                             <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-                                            <span>请至少添加 1 张服装图（最多 3 张，默认打开服装库 library=garment）</span>
+                                            <span>请先上传或选择{productSlotLabel}</span>
+                                        </div>
+                                    ) : null}
+                                    {mode === "three_view" ? (
+                                        <div className="shop-image-three-view-badges" aria-label="三视图固定输出视角">
+                                            <span className="shop-image-hint">固定输出：</span>
+                                            {SHOP_THREE_VIEW_LABELS.map((label) => (
+                                                <span key={label} className="shop-image-view-pill">
+                                                    {label}
+                                                </span>
+                                            ))}
                                         </div>
                                     ) : null}
                                 </div>
-                            </>
-                        ) : (
-                            /* 对话 / 三视图 / 换背景 / 印花提取 主参考图槽位 */
-                            <div className="shop-image-field">
-                                <div className="shop-image-section-head">
-                                    <span className={`shop-image-label${validation.missingProduct ? " is-error" : ""}`}>
-                                        <ImageIcon className="size-4" aria-hidden />
-                                        <span>{productSlotLabel}</span>
-                                        <span className="shop-image-required-badge">必填</span>
-                                    </span>
-                                    <span className="shop-image-hint">
-                                        {productRefs.length} / {productMax}
-                                    </span>
-                                </div>
-                                <div className={`shop-image-slot-box${validation.missingProduct ? " is-error" : ""}`}>
-                                    <div className="shop-image-slot-grid">
-                                        {productRefs.map((item) => (
-                                            <div key={item.resourceId} className="shop-image-slot-thumb">
-                                                <img src={item.url || resourceFileUrl(item.resourceId)} alt={item.name} />
-                                                <button
-                                                    type="button"
-                                                    className="shop-image-slot-remove"
-                                                    disabled={readOnly}
-                                                    aria-label={`移除 ${item.name}`}
-                                                    onClick={() => setProductRefs((prev) => prev.filter((entry) => entry.resourceId !== item.resourceId))}
-                                                >
-                                                    <Trash2 className="size-3" aria-hidden />
-                                                </button>
-                                                <span className="shop-image-slot-name">{item.name}</span>
-                                            </div>
-                                        ))}
-                                        {productRefs.length < productMax ? (
-                                            <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, productMax - productRefs.length)}>
-                                                <Plus className="size-5" aria-hidden />
-                                                <span>添加图片</span>
+                            )}
+
+                            {/* 智能换背景：背景参考图（可选，若无背景词则必填） */}
+                            {mode === "background" ? (
+                                <div className="shop-image-field">
+                                    <div className="shop-image-section-head">
+                                        <span className={`shop-image-label${showBackgroundError ? " is-error" : ""}`}>
+                                            <Eraser className="size-3.5" aria-hidden />
+                                            <span>背景参考图（与背景描述二选一）</span>
+                                        </span>
+                                        <span className="shop-image-hint">{backgroundRef ? "1 / 1" : "0 / 1"}</span>
+                                    </div>
+                                    <div className={`shop-image-slot-box${showBackgroundError ? " is-error" : ""}`}>
+                                        <div className="shop-image-slot-grid">
+                                            {backgroundRef ? (
+                                                <div className="shop-image-slot-thumb">
+                                                    <img src={backgroundRef.url || resourceFileUrl(backgroundRef.resourceId)} alt={backgroundRef.name} />
+                                                    <button type="button" className="shop-image-slot-remove" disabled={readOnly} aria-label="移除背景图" onClick={() => setBackgroundRef(null)}>
+                                                        <Trash2 className="size-3" aria-hidden />
+                                                    </button>
+                                                    <span className="shop-image-slot-name">{backgroundRef.name}</span>
+                                                </div>
+                                            ) : null}
+                                            <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker("background", "背景参考图", 1, "upload")}>
+                                                <Plus className="size-4" aria-hidden />
+                                                <span>{backgroundRef ? "更换背景" : "上传背景图"}</span>
                                             </button>
-                                        ) : null}
-                                    </div>
-                                    <div className="shop-image-quick-sources">
-                                        <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "upload")}>
-                                            <Upload className="size-3" aria-hidden /> 本地上传
-                                        </button>
-                                        <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "assets")}>
-                                            <FolderOpen className="size-3" aria-hidden /> 资产库
-                                        </button>
-                                        <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "pose")}>
-                                            <PersonStanding className="size-3" aria-hidden /> 姿势库
-                                        </button>
-                                        <button type="button" className="shop-image-source-pill" disabled={readOnly} onClick={() => openPicker(productSlotType, productSlotLabel, Math.max(1, productMax - productRefs.length), "garment")}>
-                                            <Shirt className="size-3" aria-hidden /> 服装库
-                                        </button>
+                                        </div>
                                     </div>
                                 </div>
-                                {mode === "three_view" ? (
-                                    <div className="shop-image-three-view-badges" aria-label="三视图固定输出视角">
-                                        <span className="shop-image-hint">固定输出：</span>
-                                        {SHOP_THREE_VIEW_LABELS.map((label) => (
-                                            <span key={label} className="shop-image-view-pill">
-                                                {label}
-                                            </span>
-                                        ))}
-                                    </div>
-                                ) : null}
-                            </div>
-                        )}
+                            ) : null}
 
-                        {/* 智能换背景：背景参考图（可选，若无背景词则必填） */}
-                        {mode === "background" ? (
+                            {/* 提示词 */}
                             <div className="shop-image-field">
                                 <div className="shop-image-section-head">
-                                    <span className={`shop-image-label${validation.missingBackground ? " is-error" : ""}`}>
-                                        <Eraser className="size-4" aria-hidden />
-                                        <span>背景参考图（与背景描述二选一）</span>
-                                    </span>
-                                    <span className="shop-image-hint">{backgroundRef ? "1 / 1" : "0 / 1"}</span>
-                                </div>
-                                <div className={`shop-image-slot-box${validation.missingBackground ? " is-error" : ""}`}>
-                                    <div className="shop-image-slot-grid">
-                                        {backgroundRef ? (
-                                            <div className="shop-image-slot-thumb">
-                                                <img src={backgroundRef.url || resourceFileUrl(backgroundRef.resourceId)} alt={backgroundRef.name} />
-                                                <button type="button" className="shop-image-slot-remove" disabled={readOnly} aria-label="移除背景图" onClick={() => setBackgroundRef(null)}>
-                                                    <Trash2 className="size-3" aria-hidden />
-                                                </button>
-                                                <span className="shop-image-slot-name">{backgroundRef.name}</span>
-                                            </div>
+                                    <span className={`shop-image-label${showPromptError ? " is-error" : ""}`}>
+                                        <span>{modeSpec.promptLabel}</span>
+                                        {modeSpec.promptRequired ? (
+                                            <span className="shop-image-required-mark" aria-label="必填">
+                                                *
+                                            </span>
                                         ) : null}
-                                        <button type="button" className="shop-image-slot-add" disabled={readOnly} onClick={() => openPicker("background", "背景参考图", 1, "upload")}>
-                                            <Plus className="size-5" aria-hidden />
-                                            <span>{backgroundRef ? "更换背景" : "上传背景"}</span>
+                                    </span>
+                                    <span className="shop-image-hint">{prompt.length} / 4000</span>
+                                </div>
+                                <Input.TextArea rows={3} maxLength={4000} disabled={readOnly} value={prompt} status={showPromptError ? "error" : undefined} placeholder={modeSpec.promptPlaceholder} onChange={(event) => setPrompt(event.target.value)} />
+                            </div>
+
+                            <div className="shop-image-field">
+                                <span className="shop-image-label">反向提示词（可选）</span>
+                                <Input disabled={readOnly} value={negativePrompt} placeholder="例如：模糊、畸变、水印、杂乱背景、多余手指..." onChange={(event) => setNegativePrompt(event.target.value)} />
+                            </div>
+
+                            {/* 模型选择 */}
+                            <div className="shop-image-field">
+                                <span className="shop-image-label">图片模型</span>
+                                <Select
+                                    disabled={readOnly}
+                                    value={selectedModel || undefined}
+                                    placeholder={imageModels.length ? "选择生图模型" : "暂无可用图片模型，请在设置中配置"}
+                                    options={imageModels.map((option) => ({
+                                        value: option,
+                                        label: modelDisplayName(config, option),
+                                    }))}
+                                    onChange={setSelectedModel}
+                                />
+                            </div>
+
+                            {/* 比例 */}
+                            <div className="shop-image-field">
+                                <span className="shop-image-label">画面比例</span>
+                                <div className="shop-image-chip-row" role="group" aria-label="画面比例">
+                                    {SHOP_RATIO_OPTIONS.map((item) => (
+                                        <button key={item} type="button" className="shop-image-chip" disabled={readOnly} aria-pressed={ratio === item} onClick={() => setRatio(item)}>
+                                            {item}
                                         </button>
-                                    </div>
+                                    ))}
                                 </div>
                             </div>
-                        ) : null}
 
-                        {/* 提示词 */}
-                        <div className="shop-image-field">
-                            <div className="shop-image-section-head">
-                                <span className={`shop-image-label${validation.missingPrompt ? " is-error" : ""}`}>
-                                    <span>{modeSpec.promptLabel}</span>
-                                    {modeSpec.promptRequired ? <span className="shop-image-required-badge">必填</span> : null}
-                                </span>
-                                <span className="shop-image-hint">{prompt.length} / 4000</span>
+                            {/* 清晰度 */}
+                            <div className="shop-image-field">
+                                <span className="shop-image-label">清晰度 / 质量</span>
+                                <div className="shop-image-chip-row" role="group" aria-label="清晰度">
+                                    {SHOP_RESOLUTION_OPTIONS.map((item) => (
+                                        <button key={item.value} type="button" className="shop-image-chip" disabled={readOnly} aria-pressed={resolution === item.value} onClick={() => setResolution(item.value)}>
+                                            {item.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
-                            <Input.TextArea
-                                rows={3}
-                                maxLength={4000}
-                                disabled={readOnly}
-                                value={prompt}
-                                status={validation.missingPrompt ? "error" : undefined}
-                                placeholder={modeSpec.promptPlaceholder}
-                                onChange={(event) => setPrompt(event.target.value)}
-                            />
-                        </div>
 
-                        <div className="shop-image-field">
-                            <span className="shop-image-label">反向提示词（可选）</span>
-                            <Input disabled={readOnly} value={negativePrompt} placeholder="例如：模糊、畸变、水印、杂乱背景、多余手指..." onChange={(event) => setNegativePrompt(event.target.value)} />
-                        </div>
-
-                        {/* 模型选择 */}
-                        <div className="shop-image-field">
-                            <span className="shop-image-label">图片模型</span>
-                            <Select
-                                disabled={readOnly}
-                                value={selectedModel || undefined}
-                                placeholder={imageModels.length ? "选择生图模型" : "暂无可用图片模型，请在设置中配置"}
-                                options={imageModels.map((option) => ({
-                                    value: option,
-                                    label: modelDisplayName(config, option),
-                                }))}
-                                onChange={setSelectedModel}
-                            />
-                        </div>
-
-                        {/* 比例 */}
-                        <div className="shop-image-field">
-                            <span className="shop-image-label">画面比例</span>
-                            <div className="shop-image-chip-row" role="group" aria-label="画面比例">
-                                {SHOP_RATIO_OPTIONS.map((item) => (
-                                    <button key={item} type="button" className="shop-image-chip" disabled={readOnly} aria-pressed={ratio === item} onClick={() => setRatio(item)}>
-                                        {item}
-                                    </button>
-                                ))}
+                            {/* 生成数量 */}
+                            <div className="shop-image-field">
+                                <div className="shop-image-section-head">
+                                    <span className="shop-image-label">生成张数</span>
+                                    {modeSpec.fixedCount ? (
+                                        <span className="shop-image-hint">三视图固定输出正/侧/背 3 张</span>
+                                    ) : (
+                                        <span className="shop-image-hint">
+                                            支持 {modeSpec.minCount}~{modeSpec.maxCount} 张
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="shop-image-chip-row" role="group" aria-label="生成张数">
+                                    {countOptions.map((item) => (
+                                        <button key={item} type="button" className="shop-image-chip" disabled={readOnly || Boolean(modeSpec.fixedCount)} aria-pressed={effectiveCount === item} onClick={() => setCount(item)}>
+                                            {item} 张
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
 
-                        {/* 清晰度 */}
-                        <div className="shop-image-field">
-                            <span className="shop-image-label">清晰度 / 质量</span>
-                            <div className="shop-image-chip-row" role="group" aria-label="清晰度">
-                                {SHOP_RESOLUTION_OPTIONS.map((item) => (
-                                    <button key={item.value} type="button" className="shop-image-chip" disabled={readOnly} aria-pressed={resolution === item.value} onClick={() => setResolution(item.value)}>
-                                        {item.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* 生成数量 */}
-                        <div className="shop-image-field">
-                            <div className="shop-image-section-head">
-                                <span className="shop-image-label">生成张数</span>
-                                {modeSpec.fixedCount ? (
-                                    <span className="shop-image-hint">三视图固定输出正/侧/背 3 张</span>
-                                ) : (
-                                    <span className="shop-image-hint">
-                                        支持 {modeSpec.minCount}~{modeSpec.maxCount} 张
+                        {/* 吸底报价与提交栏 */}
+                        <div className="shop-image-submit-footer">
+                            <div className={`shop-image-quote-bar${insufficientCredits ? " is-insufficient" : ""}`} data-testid="shop-image-quote-bar">
+                                <div className="shop-image-quote-row">
+                                    <span className="shop-image-quote-total">
+                                        <Coins className="size-4" aria-hidden />
+                                        <span>{quoteState.loading ? "正在计算报价..." : quoteState.data ? `预计 ${formatCredits(quoteState.data.totalMicrocredits, 6)} 积分` : "等待选择模型后报价"}</span>
                                     </span>
-                                )}
+                                    {insufficientCredits ? (
+                                        <Button size="small" type="primary" danger icon={<Wallet className="size-3.5" aria-hidden />} onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
+                                            积分不足，去充值
+                                        </Button>
+                                    ) : (
+                                        <Button size="small" type="text" icon={<Wallet className="size-3.5" aria-hidden />} onClick={() => openWorkspaceWallet()}>
+                                            钱包
+                                        </Button>
+                                    )}
+                                </div>
+                                <div className="shop-image-quote-meta">
+                                    {quoteState.data ? (
+                                        <>
+                                            <span>单价 {formatCredits(quoteState.data.unitMicrocredits, 6)}</span>
+                                            <span>·</span>
+                                            <span>产出 {quoteState.data.outputCount} 张</span>
+                                            <span>·</span>
+                                            <span>余额 {formatCredits(quoteState.data.availableMicrocredits, 6)}</span>
+                                        </>
+                                    ) : quoteState.error ? (
+                                        <span style={{ color: "var(--si-danger)" }}>{quoteState.error}</span>
+                                    ) : (
+                                        <span>选择模型后自动计算预估积分</span>
+                                    )}
+                                </div>
                             </div>
-                            <div className="shop-image-chip-row" role="group" aria-label="生成张数">
-                                {countOptions.map((item) => (
-                                    <button key={item} type="button" className="shop-image-chip" disabled={readOnly || Boolean(modeSpec.fixedCount)} aria-pressed={effectiveCount === item} onClick={() => setCount(item)}>
-                                        {item} 张
-                                    </button>
-                                ))}
-                            </div>
+
+                            {!readOnly && submitAttempted && validation.errors.length > 0 ? (
+                                <div className="shop-image-error-text" role="alert" data-testid="shop-image-validation-hint">
+                                    <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                                    <span>{validation.errors[0]}</span>
+                                </div>
+                            ) : null}
+
+                            <Button type="primary" size="large" block icon={<Sparkles className="size-4" aria-hidden />} loading={submitting} disabled={submitDisabled} data-testid="shop-image-submit-btn" onClick={() => void handleSubmit()}>
+                                {readOnly ? "只读模式（功能已关闭）" : insufficientCredits ? "余额不足，请先充值" : `开始生成（${effectiveCount} 张）`}
+                            </Button>
                         </div>
-
-                        {/* 实时报价条 */}
-                        <div className={`shop-image-quote-bar${insufficientCredits ? " is-insufficient" : ""}`} data-testid="shop-image-quote-bar">
-                            <div className="shop-image-quote-row">
-                                <span className="shop-image-quote-total">
-                                    <Coins className="size-4" aria-hidden />
-                                    <span>{quoteState.loading ? "正在计算报价..." : quoteState.data ? `预计 ${formatCredits(quoteState.data.totalMicrocredits, 6)} 积分` : "等待选择模型后报价"}</span>
-                                </span>
-                                {insufficientCredits ? (
-                                    <Button size="small" type="primary" danger icon={<Wallet className="size-3.5" aria-hidden />} onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
-                                        积分不足，去充值
-                                    </Button>
-                                ) : (
-                                    <Button size="small" type="text" icon={<Wallet className="size-3.5" aria-hidden />} onClick={() => openWorkspaceWallet()}>
-                                        钱包
-                                    </Button>
-                                )}
-                            </div>
-                            <div className="shop-image-quote-meta">
-                                {quoteState.data ? (
-                                    <>
-                                        <span>单价 {formatCredits(quoteState.data.unitMicrocredits, 6)}</span>
-                                        <span>·</span>
-                                        <span>任务数 {quoteState.data.taskCount}</span>
-                                        <span>·</span>
-                                        <span>预计产出 {quoteState.data.outputCount} 张</span>
-                                        <span>·</span>
-                                        <span>可用余额 {formatCredits(quoteState.data.availableMicrocredits, 6)}</span>
-                                    </>
-                                ) : quoteState.error ? (
-                                    <span style={{ color: "var(--si-danger)" }}>{quoteState.error}</span>
-                                ) : (
-                                    <span>切换模式、分辨率或张数后自动调用实时报价接口</span>
-                                )}
-                            </div>
-                        </div>
-
-                        {!readOnly && validation.errors.length > 0 ? (
-                            <div className="shop-image-error-text" role="status" data-testid="shop-image-validation-hint">
-                                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-                                <span>{validation.errors[0]}</span>
-                            </div>
-                        ) : null}
-
-                        <Button type="primary" size="large" block icon={<Sparkles className="size-4" aria-hidden />} loading={submitting} disabled={submitDisabled} data-testid="shop-image-submit-btn" onClick={() => void handleSubmit()}>
-                            {readOnly ? "只读模式（功能已关闭）" : insufficientCredits ? "余额不足，请先充值" : `开始生成（${effectiveCount} 张）`}
-                        </Button>
                     </section>
 
                     {/* 右侧：生图记录瀑布流与一键复用 */}

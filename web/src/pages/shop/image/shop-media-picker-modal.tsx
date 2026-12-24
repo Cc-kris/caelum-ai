@@ -344,7 +344,7 @@ export function ShopMediaPickerModal({ open, slotType, slotLabel, maxSelect, def
                             {uploading ? <LoaderCircle className="size-9 animate-spin" style={{ color: "var(--primary)" }} aria-hidden /> : <Upload className="size-9" style={{ color: "var(--primary)" }} aria-hidden />}
                             <div>
                                 <div style={{ fontSize: "var(--fs-body)", fontWeight: 600 }}>{uploading ? "正在上传并同步资源..." : "拖拽图片至此，或点击选择本地文件"}</div>
-                                <div style={{ marginTop: 4, fontSize: "var(--fs-label)", color: "color-mix(in srgb, var(--foreground) 58%, transparent)" }}>支持 PNG / JPG / WebP，单次最多上传 {maxSelect} 张，上传后自动填入当前槽位。</div>
+                                <div style={{ marginTop: 4, fontSize: "var(--fs-caption)", color: "color-mix(in srgb, var(--foreground) 58%, transparent)" }}>支持 PNG / JPG / WebP，单次最多上传 {maxSelect} 张，上传后自动填入当前槽位。</div>
                             </div>
                             <Button type="primary" loading={uploading}>
                                 选择图片文件

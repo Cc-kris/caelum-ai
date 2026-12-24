@@ -230,12 +230,13 @@ export function renderCoverToCanvas(ctx: CoverCanvas2DContext, options: CoverCan
         if (layer.letterSpacing !== undefined && "letterSpacing" in ctx) {
             ctx.letterSpacing = `${layer.letterSpacing * fontScale}px`;
         }
-        ctx.textAlign = "center";
+        const align = layer.textAlign === "left" || layer.textAlign === "right" ? layer.textAlign : "center";
+        ctx.textAlign = align;
         ctx.textBaseline = "top";
         ctx.fillStyle = layer.color || "#111827";
 
         const lines = wrapCoverTextLines(layer.text || "", lw, (value) => ctx.measureText(value).width);
-        const centerX = lx + lw / 2;
+        const anchorX = align === "left" ? lx : align === "right" ? lx + lw : lx + lw / 2;
 
         if (strokeWidthPx > 0 && layer.strokeColor) {
             ctx.strokeStyle = layer.strokeColor;
@@ -245,12 +246,12 @@ export function renderCoverToCanvas(ctx: CoverCanvas2DContext, options: CoverCan
             ctx.lineWidth = strokeWidthPx * 2;
             for (let i = 0; i < lines.length; i += 1) {
                 const lineY = ly + i * lineHeightPx;
-                ctx.strokeText(lines[i], centerX, lineY);
-                ctx.fillText(lines[i], centerX, lineY);
+                ctx.strokeText(lines[i], anchorX, lineY);
+                ctx.fillText(lines[i], anchorX, lineY);
             }
         } else {
             for (let i = 0; i < lines.length; i += 1) {
-                ctx.fillText(lines[i], centerX, ly + i * lineHeightPx);
+                ctx.fillText(lines[i], anchorX, ly + i * lineHeightPx);
             }
         }
         ctx.restore();

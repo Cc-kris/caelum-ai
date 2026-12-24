@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Progress, Segmented, Select, Tag } from "antd";
-import { AlertCircle, Coins, Download, FileSpreadsheet, ImagePlus, Layers, LoaderCircle, Lock, Play, RefreshCw, RotateCcw, StopCircle, Trash2, Upload, Wallet } from "lucide-react";
+import { App, Button, Dropdown, Input, Progress, Segmented, Select, Tag } from "antd";
+import { AlertCircle, ChevronDown, Coins, Download, FileSpreadsheet, ImagePlus, Layers, LoaderCircle, Lock, RefreshCw, RotateCcw, Sparkles, StopCircle, Trash2, Upload, Wallet } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { Link } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { EmptyState } from "@/components/ui/product/empty-state";
@@ -546,24 +545,24 @@ export default function ShopBatchPage() {
         <WorkspacePage>
             <div className="shop-batch-page">
                 <header className="shop-batch-header">
-                    <div>
-                        <span className="shop-batch-eyebrow">
-                            <Layers className="size-3.5" aria-hidden />
-                            <span>电商批次调度 · 单批最多 {BATCH_MAX_ROWS} 项</span>
-                        </span>
+                    <div className="shop-batch-header-copy">
                         <h1 className="shop-batch-title">批量生图工作台</h1>
-                        <p className="shop-batch-subtitle">支持拖拽最多 50 张商品图或上传 .xlsx / .csv 表格（自动剥离 UTF-8 BOM、兼容中英文表头），逐行校验标红、全局参数覆写、失败项一键重试与按 SKU 导出 ZIP。</p>
+                        <p className="shop-batch-subtitle">{`拖拽商品图或导入 .xlsx / .csv 表格，单批最多 ${BATCH_MAX_ROWS} 张，支持逐行校验、失败重试与按 SKU 导出 ZIP。`}</p>
                     </div>
                     <div className="shop-batch-header-actions">
-                        <Button icon={<Download className="size-4" aria-hidden />} onClick={() => void handleDownloadTemplate("xlsx")}>
-                            下载 .xlsx 模板
-                        </Button>
-                        <Button icon={<FileSpreadsheet className="size-4" aria-hidden />} onClick={() => void handleDownloadTemplate("csv")}>
-                            下载 .csv 模板
-                        </Button>
-                        <Link to="/shop/covers">
-                            <Button>去封面工作室</Button>
-                        </Link>
+                        <Dropdown
+                            trigger={["click"]}
+                            menu={{
+                                items: [
+                                    { key: "xlsx", label: "下载 .xlsx 模板", icon: <FileSpreadsheet className="size-3.5" aria-hidden />, onClick: () => void handleDownloadTemplate("xlsx") },
+                                    { key: "csv", label: "下载 .csv 模板", icon: <Download className="size-3.5" aria-hidden />, onClick: () => void handleDownloadTemplate("csv") },
+                                ],
+                            }}
+                        >
+                            <Button size="small" icon={<Download className="size-3.5" aria-hidden />}>
+                                下载模板 <ChevronDown className="size-3.5" aria-hidden />
+                            </Button>
+                        </Dropdown>
                     </div>
                 </header>
 
@@ -584,8 +583,8 @@ export default function ShopBatchPage() {
                                 value={sourceTab}
                                 onChange={(val) => setSourceTab(val as "images" | "sheet")}
                                 options={[
-                                    { label: `拖拽商品图 (≤${BATCH_MAX_ROWS}张)`, value: "images" },
-                                    { label: "上传 .xlsx / .csv 表格", value: "sheet" },
+                                    { label: "拖拽商品图", value: "images" },
+                                    { label: "上传表格", value: "sheet" },
                                 ]}
                             />
                             <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
@@ -635,7 +634,7 @@ export default function ShopBatchPage() {
                                     onDrop={handleDrop}
                                 >
                                     {uploadingImages ? <LoaderCircle className="size-6 animate-spin" aria-hidden /> : <ImagePlus className="size-6" aria-hidden />}
-                                    <div className="shop-batch-dropzone-title">{uploadingImages ? uploadProgressText || "正在上传图片..." : `拖拽商品图到此处，或点击选择（最多 ${BATCH_MAX_ROWS} 张）`}</div>
+                                    <div className="shop-batch-dropzone-title">{uploadingImages ? uploadProgressText || "正在上传图片..." : "拖拽商品图到此处，或点击选择"}</div>
                                     <p className="shop-batch-hint">自动按文件名生成商品名与 SKU 编号，支持单行独立覆写提示词与画幅比例。</p>
                                 </div>
                                 <div className="shop-batch-field">
@@ -684,7 +683,7 @@ export default function ShopBatchPage() {
                                 >
                                     {parsingSheet ? <LoaderCircle className="size-6 animate-spin" aria-hidden /> : <Upload className="size-6" aria-hidden />}
                                     <div className="shop-batch-dropzone-title">{parsingSheet ? "正在解析表格..." : sheetFileName ? `已选择：${sheetFileName}` : "拖拽或点击上传 .xlsx / .csv 表格"}</div>
-                                    <p className="shop-batch-hint">{`文件 ≤ ${BATCH_MAX_FILE_BYTES / (1024 * 1024)} MB、有效数据 ≤ ${BATCH_MAX_ROWS} 行；支持中英文表头（sku_id/SKU编号、product_name/商品名、prompt/提示词）。`}</p>
+                                    <p className="shop-batch-hint">{`文件 ≤ ${BATCH_MAX_FILE_BYTES / (1024 * 1024)} MB；支持中英文表头（sku_id/SKU编号、product_name/商品名、prompt/提示词）。`}</p>
                                     <div className="shop-batch-dropzone-actions" onClick={(event) => event.stopPropagation()}>
                                         <Button size="small" icon={<Download className="size-3.5" aria-hidden />} onClick={() => void handleDownloadTemplate("xlsx")}>
                                             .xlsx 模板
@@ -719,7 +718,7 @@ export default function ShopBatchPage() {
                                 size="default"
                                 icon={sourceTab === "images" ? ImagePlus : FileSpreadsheet}
                                 title={sourceTab === "images" ? "尚未添加商品图" : "尚未导入表格数据"}
-                                description={sourceTab === "images" ? "拖拽最多 50 张商品图到上方区域即可自动生成 SKU 行。" : "上传符合模板格式的 .xlsx 或 .csv 文件，系统会自动逐行校验。"}
+                                description={sourceTab === "images" ? "拖拽商品图到上方区域即可自动生成 SKU 行。" : "上传符合模板格式的 .xlsx 或 .csv 文件，系统会自动逐行校验。"}
                             />
                         ) : (
                             <div className="shop-batch-table-wrap">
@@ -889,7 +888,7 @@ export default function ShopBatchPage() {
                             ) : null}
                         </div>
 
-                        <Button type="primary" size="large" block icon={<Play className="size-4" aria-hidden />} loading={submitting} disabled={!canSubmit} onClick={() => void handleSubmitBatch()}>
+                        <Button type="primary" size="large" block icon={<Sparkles className="size-4" aria-hidden />} loading={submitting} disabled={!canSubmit} onClick={() => void handleSubmitBatch()}>
                             {currentRows.length > 0 ? `确认提交批量生图（${currentRows.length} 张）` : "请先导入商品图或表格"}
                         </Button>
                     </aside>
@@ -910,7 +909,7 @@ export default function ShopBatchPage() {
                     {batchList.length === 0 ? (
                         <EmptyState size="default" icon={Layers} title="暂无批量生图记录" description="提交首个批次后，将在这里实时追踪每张 SKU 的排队、生成进度与失败原因。" />
                     ) : (
-                        <div className="shop-batch-workspace">
+                        <div className="shop-batch-monitor-grid">
                             <div className="shop-batch-history-list">
                                 {batchList.map((job) => {
                                     const meta = BATCH_STATUS_META[job.status] || { label: job.status, color: "default" };
@@ -923,7 +922,7 @@ export default function ShopBatchPage() {
                                                     {meta.label}
                                                 </Tag>
                                             </div>
-                                            <div className="shop-batch-history-top" style={{ fontSize: 11, color: "var(--sb-ink-muted)" }}>
+                                            <div className="shop-batch-history-top" style={{ fontSize: "var(--fs-caption)", color: "var(--sb-ink-muted)" }}>
                                                 <span>{`${job.succeededCount}/${job.totalCount} 成功 · ${job.failedCount} 失败`}</span>
                                                 <span>{formatTime(job.createdAt)}</span>
                                             </div>

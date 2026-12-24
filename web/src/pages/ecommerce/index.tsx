@@ -2496,18 +2496,21 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                         <p className="ecs-paused" role="status">
                             电商创作暂未开放。历史方案和作品仍可查看与下载。
                         </p>
+                    ) : adminModels.problem && creationMode !== "direct" ? (
+                        <p className="ecs-model-notice" role="alert">
+                            {adminModels.problem}
+                        </p>
                     ) : null}
                     <div className="ecs-composer-scroll" data-canvas-wheel-scroll>
                         <ComposerBlock title="做什么">
                             <div className="ecs-scene-grid" role="group" aria-label="创作场景">
                                 {commerceScenes.map((item) => (
-                                    <button type="button" key={item.label} className="ecs-scene" aria-pressed={selectedQuickType === item.label} onClick={() => chooseQuickType(item)}>
+                                    <button type="button" key={item.label} className="ecs-scene" title={item.summary} aria-pressed={selectedQuickType === item.label} onClick={() => chooseQuickType(item)}>
                                         <strong>{item.label}</strong>
                                         <small>{item.planned ? "策划整套" : `${item.count} 张起`}</small>
                                     </button>
                                 ))}
                             </div>
-                            {scene ? <p className="ecs-note">{scene.summary}</p> : null}
                             {draft.imageType === "marketing" ? (
                                 <button type="button" className="ecs-select-row" aria-haspopup="dialog" onClick={() => setFlyPanel("material")}>
                                     <span className="ecs-select-row-text">物料配置{materialCount ? ` · 已选 ${materialCount} 张` : " · 未选择"}</span>
@@ -2714,12 +2717,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             <CreativeOptionsPanel draft={draft} onChange={updateDraft} />
                         </ComposerBlock>
                     </div>
-                    {adminModels.problem && creationMode !== "direct" ? (
-                        // 后台配置问题常驻在按钮上方，而不是每点一次弹一条报错。
-                        <p className="ecs-notice is-error ecs-footer-issue" role="alert">
-                            {adminModels.problem}
-                        </p>
-                    ) : null}
                     <footer className="ecs-footer">
                         <div className="ecs-estimate" aria-live="polite">
                             {estimate === null ? (
@@ -2735,24 +2732,30 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 {displayCount} 张 · {creationMode === "direct" ? "按设置直接出图" : "先推荐视觉方向，选定后自动出图"}
                             </span>
                         </div>
-                        {creationMode === "direct" ? null : (
-                            <AntTooltip title="不推荐视觉方向，直接写出整套图片方案，审阅后再出图">
-                                <Button className="ecommerce-plan-button" disabled={!ecommerceEnabled || adminBlocked || busy || restoring || uploading || planningPending || confirmingGeneration} onClick={() => void requestGenerationConfirmation("plan")}>
-                                    跳过选方向
-                                </Button>
-                            </AntTooltip>
-                        )}
-                        <Button
-                            type="primary"
-                            className="ecs-submit"
-                            aria-label={busyIndicator ? "正在准备" : "开始创作"}
-                            aria-busy={busyIndicator}
-                            disabled={submitDisabled || adminBlocked}
-                            icon={busyIndicator ? <LoaderCircle className="commerce-planning-spin" size={15} /> : <ArrowUp size={15} />}
-                            onClick={() => void requestGenerationConfirmation()}
-                        >
-                            开始创作
-                        </Button>
+                        <div className="ecs-footer-actions">
+                            {creationMode === "direct" ? null : (
+                                <AntTooltip title="不推荐视觉方向，直接写出整套图片方案，审阅后再出图">
+                                    <Button
+                                        className="ecommerce-plan-button"
+                                        disabled={!ecommerceEnabled || adminBlocked || busy || restoring || uploading || planningPending || confirmingGeneration}
+                                        onClick={() => void requestGenerationConfirmation("plan")}
+                                    >
+                                        跳过选方向
+                                    </Button>
+                                </AntTooltip>
+                            )}
+                            <Button
+                                type="primary"
+                                className="ecs-submit"
+                                aria-label={busyIndicator ? "正在准备" : "开始创作"}
+                                aria-busy={busyIndicator}
+                                disabled={submitDisabled || adminBlocked}
+                                icon={busyIndicator ? <LoaderCircle className="commerce-planning-spin" size={15} /> : <ArrowUp size={15} />}
+                                onClick={() => void requestGenerationConfirmation()}
+                            >
+                                开始创作
+                            </Button>
+                        </div>
                     </footer>
                 </aside>
             </div>

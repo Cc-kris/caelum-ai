@@ -16,6 +16,7 @@ export interface ShopImageModeSpec {
     mode: ShopImageMode;
     label: string;
     shortLabel: string;
+    shortDesc: string;
     description: string;
     minCount: number;
     maxCount: number;
@@ -33,6 +34,7 @@ export const SHOP_IMAGE_MODES: readonly ShopImageModeSpec[] = [
         mode: "chat",
         label: "对话生图",
         shortLabel: "对话",
+        shortDesc: "描述生成主图场景",
         description: "上传 1~5 张参考图并描述目标画面，灵活生成主图、场景图与创意变体。",
         minCount: 1,
         maxCount: 4,
@@ -47,6 +49,7 @@ export const SHOP_IMAGE_MODES: readonly ShopImageModeSpec[] = [
         mode: "three_view",
         label: "模特三视图",
         shortLabel: "三视图",
+        shortDesc: "正侧背固定 3 张",
         description: "上传 1 张主图，固定并行生成正面、侧面与背面 3 张一致性视角图。",
         minCount: 3,
         maxCount: 3,
@@ -62,6 +65,7 @@ export const SHOP_IMAGE_MODES: readonly ShopImageModeSpec[] = [
         mode: "tryon",
         label: "AI 精细换装",
         shortLabel: "换装",
+        shortDesc: "模特穿搭自然贴合",
         description: "1 张模特图（默认从姿势库选取）+ 1~3 张服装图（默认从服装库选取），保持面部与姿态自然贴合。",
         minCount: 1,
         maxCount: 4,
@@ -76,6 +80,7 @@ export const SHOP_IMAGE_MODES: readonly ShopImageModeSpec[] = [
         mode: "background",
         label: "智能换背景",
         shortLabel: "换背景",
+        shortDesc: "锁定主体智能换景",
         description: "锁定 1 张商品主体，搭配背景参考图或背景描述词，智能匹配透视与环境光影。",
         minCount: 1,
         maxCount: 4,
@@ -90,6 +95,7 @@ export const SHOP_IMAGE_MODES: readonly ShopImageModeSpec[] = [
         mode: "pattern",
         label: "印花提取",
         shortLabel: "印花",
+        shortDesc: "提取高清平铺印花",
         description: "从 1 张服装/纺织实拍图中去透视畸变与褶皱反光，提取高清平铺印花（透明 PNG 风格）。",
         minCount: 1,
         maxCount: 2,

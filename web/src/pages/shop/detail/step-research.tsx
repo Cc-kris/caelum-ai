@@ -67,71 +67,72 @@ export function StepResearch(props: StepResearchProps) {
                     <span className="shop-detail-count-badge">{`${props.productImages.length}/${DETAIL_MAX_PRODUCT_IMAGES} 张商品图`}</span>
                 </div>
 
-                {/* 商品图槽位 */}
-                <div className="shop-detail-field">
-                    <span className="shop-detail-label">商品主图 / 细节图（1~5 张）</span>
-                    <div className="shop-detail-upload-grid">
-                        {props.productImages.map((img) => (
-                            <div key={img.resourceId} className="shop-detail-thumb-card">
-                                <img src={img.previewUrl} alt={img.name} />
-                                {!props.readOnly ? (
-                                    <button type="button" className="shop-detail-thumb-remove" aria-label={`移除商品图 ${img.name}`} onClick={() => props.onRemoveProductImage(img.resourceId)}>
-                                        <Trash2 size={12} />
-                                    </button>
-                                ) : null}
-                            </div>
-                        ))}
-                        {canAddMoreProducts ? (
-                            <button type="button" className="shop-detail-upload-tile" disabled={props.uploadingProduct} onClick={() => productFileInputRef.current?.click()}>
-                                <ImagePlus size={18} />
-                                <span>{props.uploadingProduct ? "上传中..." : "上传商品图"}</span>
-                            </button>
-                        ) : null}
+                {/* 商品图与参考长图并排上传 */}
+                <div className="shop-detail-upload-pair">
+                    <div className="shop-detail-field">
+                        <span className="shop-detail-label">商品主图 / 细节图（1~5 张）</span>
+                        <div className="shop-detail-upload-grid">
+                            {props.productImages.map((img) => (
+                                <div key={img.resourceId} className="shop-detail-thumb-card">
+                                    <img src={img.previewUrl} alt={img.name} />
+                                    {!props.readOnly ? (
+                                        <button type="button" className="shop-detail-thumb-remove" aria-label={`移除商品图 ${img.name}`} onClick={() => props.onRemoveProductImage(img.resourceId)}>
+                                            <Trash2 size={12} />
+                                        </button>
+                                    ) : null}
+                                </div>
+                            ))}
+                            {canAddMoreProducts ? (
+                                <button type="button" className="shop-detail-upload-tile" disabled={props.uploadingProduct} onClick={() => productFileInputRef.current?.click()}>
+                                    <ImagePlus size={16} />
+                                    <span>{props.uploadingProduct ? "上传中..." : "上传商品图"}</span>
+                                </button>
+                            ) : null}
+                        </div>
+                        <input
+                            ref={productFileInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                                if (e.target.files?.length) props.onUploadProductImages(e.target.files);
+                                e.target.value = "";
+                            }}
+                        />
                     </div>
-                    <input
-                        ref={productFileInputRef}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        hidden
-                        onChange={(e) => {
-                            if (e.target.files?.length) props.onUploadProductImages(e.target.files);
-                            e.target.value = "";
-                        }}
-                    />
-                </div>
 
-                {/* 可选竞品参考长图 */}
-                <div className="shop-detail-field">
-                    <span className="shop-detail-label">参考竞品长图（可选 1 张）</span>
-                    <div className="shop-detail-upload-grid">
-                        {props.referenceImage ? (
-                            <div className="shop-detail-thumb-card">
-                                <img src={props.referenceImage.previewUrl} alt={props.referenceImage.name} />
-                                {!props.readOnly ? (
-                                    <button type="button" className="shop-detail-thumb-remove" aria-label="移除参考长图" onClick={props.onRemoveReferenceImage}>
-                                        <Trash2 size={12} />
-                                    </button>
-                                ) : null}
-                            </div>
-                        ) : (
-                            <button type="button" className="shop-detail-upload-tile" disabled={props.readOnly || props.uploadingReference} onClick={() => refFileInputRef.current?.click()}>
-                                <Upload size={18} />
-                                <span>{props.uploadingReference ? "上传中..." : "上传参考长图"}</span>
-                            </button>
-                        )}
+                    <div className="shop-detail-field">
+                        <span className="shop-detail-label">参考竞品长图（可选）</span>
+                        <div className="shop-detail-upload-grid">
+                            {props.referenceImage ? (
+                                <div className="shop-detail-thumb-card">
+                                    <img src={props.referenceImage.previewUrl} alt={props.referenceImage.name} />
+                                    {!props.readOnly ? (
+                                        <button type="button" className="shop-detail-thumb-remove" aria-label="移除参考长图" onClick={props.onRemoveReferenceImage}>
+                                            <Trash2 size={12} />
+                                        </button>
+                                    ) : null}
+                                </div>
+                            ) : (
+                                <button type="button" className="shop-detail-upload-tile" disabled={props.readOnly || props.uploadingReference} onClick={() => refFileInputRef.current?.click()}>
+                                    <Upload size={16} />
+                                    <span>{props.uploadingReference ? "上传中..." : "上传长图"}</span>
+                                </button>
+                            )}
+                        </div>
+                        <input
+                            ref={refFileInputRef}
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) props.onUploadReferenceImage(file);
+                                e.target.value = "";
+                            }}
+                        />
                     </div>
-                    <input
-                        ref={refFileInputRef}
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) props.onUploadReferenceImage(file);
-                            e.target.value = "";
-                        }}
-                    />
                 </div>
 
                 {/* 基础信息表单 */}
@@ -211,7 +212,7 @@ export function StepResearch(props: StepResearchProps) {
                             id="sd-selling-points"
                             value={props.sellingPoints}
                             disabled={props.readOnly}
-                            rows={3}
+                            rows={2}
                             placeholder="例如：UPF50+ 凉感面料、整衣仅重 120g、可收纳口袋设计"
                             onChange={(e) => props.onSellingPointsChange(e.target.value)}
                         />
@@ -236,7 +237,7 @@ export function StepResearch(props: StepResearchProps) {
                 <div className="shop-detail-panel-head">
                     <div>
                         <h2 className="shop-detail-panel-title">AI 联网调研卖点</h2>
-                        <p className="shop-detail-panel-hint">自动整合市场卖点、用户痛点与竞品表达角度，缺失联网 Key 时无缝降级至行业知识库。</p>
+                        <p className="shop-detail-panel-hint">自动整合市场卖点、用户痛点与竞品表达角度，未配置联网搜索时自动结合行业知识生成。</p>
                     </div>
                     {props.researchResult ? (
                         props.researchResult.searchUsed ? (
