@@ -148,7 +148,7 @@ export default function ShopHomePage() {
                                 <Sparkles className="size-4" aria-hidden />
                                 <span>3D &amp; 商业样片展厅</span>
                             </h2>
-                            <p className="shop-home-section-sub">全部使用本地高清预置样片，点击「做同款」直达对应工作台并携带 preset 参数</p>
+                            <p className="shop-home-section-sub">全部使用本地高清预置样片，点击「做同款」直达对应工作台并携带预置参数</p>
                         </div>
                         <div className="shop-home-filter-bar" role="group" aria-label="样片分类筛选">
                             {SAMPLE_CATEGORIES.map((category) => (

@@ -361,7 +361,7 @@ export function VideoModelsSection() {
                             allowClear
                             prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
                             placeholder="搜索逻辑模型名称、code 或 ID"
-                            className="w-[260px]"
+                            className="w-[300px]"
                             value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
                         />

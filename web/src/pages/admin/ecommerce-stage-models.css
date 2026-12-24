@@ -36,8 +36,9 @@
     border-radius: var(--admin-radius);
     background: var(--admin-surface-2);
 }
-/* 第三步只做流程说明，不提供选择。 */
+/* 第三步只做流程说明，不提供选择，横向铺满整行。 */
 [data-admin-root] .ecommerce-stage-models > ol > li.is-static {
+    grid-template-columns: 26px minmax(0, 1fr);
     background: transparent;
     border: 1px dashed var(--admin-border);
 }

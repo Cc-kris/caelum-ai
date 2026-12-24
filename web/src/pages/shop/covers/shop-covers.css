@@ -182,9 +182,9 @@ html.dark .shop-covers-page {
 
 @media (max-width: 900px) {
     .shop-covers-page {
-        height: auto;
-        min-height: 100%;
-        overflow: visible;
+        height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
     }
     .shop-covers-toolbar {
         flex-wrap: wrap;
@@ -192,14 +192,17 @@ html.dark .shop-covers-page {
         padding: var(--space-2) var(--space-3);
     }
     .shop-covers-workspace {
+        flex: 0 0 auto;
         grid-template-columns: 1fr;
         overflow: visible;
     }
     .shop-covers-sidebar-left {
+        overflow: visible;
         border-right: none;
         border-bottom: 1px solid var(--sc-border);
     }
     .shop-covers-inspector {
+        overflow: visible;
         border-left: none;
         border-top: 1px solid var(--sc-border);
     }

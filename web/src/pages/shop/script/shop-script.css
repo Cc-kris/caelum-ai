@@ -328,9 +328,10 @@ html.dark .shop-script-page {
     position: sticky;
     bottom: 0;
     z-index: 10;
-    background: color-mix(in srgb, var(--ss-card) 94%, transparent);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 -10px 24px -16px rgb(0 0 0 / 18%);
+    margin-bottom: -1px;
+    border-top: 1px solid var(--ss-border);
+    background: var(--ss-card);
+    box-shadow: 0 -8px 20px -12px rgb(0 0 0 / 16%);
 }
 
 /* Generate bar */

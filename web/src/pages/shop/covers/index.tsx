@@ -528,7 +528,10 @@ export default function ShopCoversPage() {
                             aria-label="平台比例"
                             value={safeAreaId}
                             disabled={readOnly}
-                            options={safeAreas.map((item) => ({ value: item.id, label: `${item.label} (${item.ratio})` }))}
+                            options={safeAreas.map((item) => ({
+                                value: item.id,
+                                label: item.label.includes(item.ratio) ? item.label : `${item.label} (${item.ratio})`,
+                            }))}
                             onChange={(val) => {
                                 if (readOnly) return;
                                 const nextSafeArea = safeAreas.find((item) => item.id === val);
