@@ -180,34 +180,6 @@ html.dark .shop-covers-page {
     }
 }
 
-@media (max-width: 900px) {
-    .shop-covers-page {
-        height: 100%;
-        overflow-x: hidden;
-        overflow-y: auto;
-    }
-    .shop-covers-toolbar {
-        flex-wrap: wrap;
-        height: auto;
-        padding: var(--space-2) var(--space-3);
-    }
-    .shop-covers-workspace {
-        flex: 0 0 auto;
-        grid-template-columns: 1fr;
-        overflow: visible;
-    }
-    .shop-covers-sidebar-left {
-        overflow: visible;
-        border-right: none;
-        border-bottom: 1px solid var(--sc-border);
-    }
-    .shop-covers-inspector {
-        overflow: visible;
-        border-left: none;
-        border-top: 1px solid var(--sc-border);
-    }
-}
-
 /* 左侧模板与草稿栏 */
 .shop-covers-sidebar-left {
     display: flex;
@@ -611,6 +583,34 @@ html.dark .shop-covers-page {
 .shop-covers-divider-h {
     height: 1px;
     background: var(--sc-border);
+}
+
+@media (max-width: 900px) {
+    .shop-covers-page {
+        height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+    .shop-covers-toolbar {
+        flex-wrap: wrap;
+        height: auto;
+        padding: var(--space-2) var(--space-3);
+    }
+    .shop-covers-workspace {
+        flex: 0 0 auto;
+        grid-template-columns: 1fr;
+        overflow: visible;
+    }
+    .shop-covers-sidebar-left {
+        overflow: visible;
+        border-right: none;
+        border-bottom: 1px solid var(--sc-border);
+    }
+    .shop-covers-inspector {
+        overflow: visible;
+        border-left: none;
+        border-top: 1px solid var(--sc-border);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

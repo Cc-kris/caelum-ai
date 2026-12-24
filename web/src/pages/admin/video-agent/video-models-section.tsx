@@ -360,8 +360,8 @@ export function VideoModelsSection() {
                         <Input
                             allowClear
                             prefix={<Search className="size-3.5 text-[var(--admin-text-muted)]" aria-hidden="true" />}
-                            placeholder="搜索逻辑模型名称、code 或 ID"
-                            className="w-[300px]"
+                            placeholder="搜索模型名称或 code"
+                            style={{ width: 280 }}
                             value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
                         />

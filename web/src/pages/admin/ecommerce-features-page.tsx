@@ -20,6 +20,7 @@ type CommerceSwitchItem = {
     link?: { to: string; label: string };
 };
 
+// 商业化与工作台 9 项开关走独立 PATCH 接口，与原有功能开关完全解耦。
 const COMMERCE_SWITCH_KEYS: CommerceFeatureKey[] = ["ecommerceEnabled", "ecommerceVideoEnabled", "videoReplicationEnabled", "shopWorkflowsEnabled", "shopClipEnabled", "douyinHotEnabled", "marketingWorkbenchEnabled"];
 
 const COMMERCE_ITEMS: CommerceSwitchItem[] = [
