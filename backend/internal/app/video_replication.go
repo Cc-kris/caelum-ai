@@ -151,11 +151,12 @@ type VideoReplicationRunQuoteRequest struct {
 
 // CreateVideoReplicationRunRequest is the body for POST /api/video-replication/projects/:id/runs.
 type CreateVideoReplicationRunRequest struct {
-	IdempotencyKey string                         `json:"idempotencyKey,omitempty"`
-	VoiceID        string                         `json:"voiceId,omitempty"`
-	VideoModelID   string                         `json:"videoModelId"`
-	Segments       []VideoReplicationSegmentInput `json:"segments"`
-	Config         map[string]any                 `json:"config,omitempty"`
+	QuotedTotalMicrocredits int64                          `json:"quotedTotalMicrocredits,omitempty"`
+	IdempotencyKey          string                         `json:"idempotencyKey,omitempty"`
+	VoiceID                 string                         `json:"voiceId,omitempty"`
+	VideoModelID            string                         `json:"videoModelId"`
+	Segments                []VideoReplicationSegmentInput `json:"segments"`
+	Config                  map[string]any                 `json:"config,omitempty"`
 }
 
 // RegenerateSegmentRequest is the body for POST /api/video-replication/runs/:runId/segments/:segIdx/regenerate.
@@ -1345,15 +1346,11 @@ func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoR
 			var ok bool
 			fullDuration, ok = referenceDurations[referenceID]
 			if !ok {
-				resource, resourceErr := s.repo.ResourceForUser(userID, referenceID)
-				if resourceErr != nil || resource == nil {
-					return nil, NotFound("参考视频资源不存在或无权访问")
+				var err error
+				fullDuration, err = s.videoReferenceSourceDuration(userID, referenceID)
+				if err != nil {
+					return nil, err
 				}
-				info, probeErr := s.probeStoredResourceMedia(context.Background(), resource)
-				if probeErr != nil || info.DurationMs <= 0 || info.Width <= 0 {
-					return nil, BadAuthRequest("无法确认参考视频真实时长")
-				}
-				fullDuration = info.DurationMs
 				referenceDurations[referenceID] = fullDuration
 			}
 			if segment.EndMs > fullDuration {
@@ -1447,6 +1444,9 @@ func (s *Service) CreateVideoReplicationRun(userID, projectID string, req Create
 	quote, err := s.quoteVideoReplicationSegments(userID, req.Segments, videoModelID, project.SourceResourceID, voiceID)
 	if err != nil {
 		return nil, err
+	}
+	if req.QuotedTotalMicrocredits > 0 && quote.TotalMicrocredits > req.QuotedTotalMicrocredits {
+		return nil, NewAppError(http.StatusConflict, "报价已变动，请重新确认报价")
 	}
 	if !quote.Sufficient {
 		return nil, insufficientCreditsAppError(*quote)

@@ -252,12 +252,25 @@ func (s *Service) eligibleLogicalRoutes(access *userGroupAccess, routes []cached
 		if match := MatchCapability(route.CapabilitySpec, intent); !match.Matched {
 			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(intent.Capability), "video") && intent.Inputs["video"] > 0 &&
-			!s.channelRouteTransportsVideoReferenceForIntent(route.ChannelModel, intent) {
-			continue
+		var tier *model.ChannelModelPriceTier
+		if requirePriceTier {
+			tier = channelModelPriceTierForIntent(route.ChannelModel, intent, route.CapabilitySpec)
+			if tier == nil {
+				continue
+			}
 		}
-		if requirePriceTier && channelModelPriceTierForIntent(route.ChannelModel, intent, route.CapabilitySpec) == nil {
-			continue
+		if strings.EqualFold(strings.TrimSpace(intent.Capability), "video") && intent.Inputs["video"] > 0 {
+			var totalMs int64
+			if !addReferenceDuration(&totalMs, intent.referenceVideoMillis, route.CapabilitySpec.maxReferenceVideoSeconds) {
+				continue
+			}
+			probe := route.ChannelModel
+			if tier != nil {
+				probe.ProviderModelKey = firstNonEmpty(tier.ProviderModelKey, probe.ProviderModelKey)
+			}
+			if !s.channelRouteTransportsVideoReferenceForIntent(probe, intent) {
+				continue
+			}
 		}
 		if route.Route.Priority > maxPriority {
 			eligible = eligible[:0]

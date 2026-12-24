@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,6 +36,39 @@ func TestVideoReferenceTransportUsesBuiltProtocolRequest(t *testing.T) {
 			})
 			if got != test.want {
 				t.Fatalf("video-reference transport = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestVideoReferenceTransportOfficialManifests(t *testing.T) {
+	for _, tc := range []struct {
+		pkg, provider string
+		want          bool
+	}{
+		{"coolhs-wan3-relay", "coolhs-wan3-relay", true},
+		{"openai-videos", "newapi", false},
+	} {
+		t.Run(tc.pkg, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", tc.pkg, "manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			adapter, err := protocol.LoadManifest(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if adapter.Metadata().ID != tc.provider {
+				t.Fatalf("unexpected provider: %s", adapter.Metadata().ID)
+			}
+			registry, err := protocol.NewRegistry(adapter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cm := model.ChannelModel{Protocol: model.ChannelInterfaceType(tc.provider), ModelKey: "wan3"}
+			intent := ModelRequestIntent{Capability: "video", Inputs: map[string]int{"image": 1, "video": 2, "audio": 1}, Options: map[string]any{"videoSeconds": 5, "vquality": "720p"}}
+			if got := protocolRegistryTransportsVideoReference(registry, cm, intent); got != tc.want {
+				t.Fatalf("video transport = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -290,6 +325,39 @@ func TestVideoReplicationTextAndImageOnlyModelSkipsVideoReference(t *testing.T) 
 }
 
 func containsReferenceID(raw []byte, id string) bool { return strings.Contains(string(raw), id) }
+
+func TestVideoReplicationReferenceDurationBeforeQuoteAndCut(t *testing.T) {
+	s, _, _, user := newVideoReplicationTestService(t)
+	const modelID = "lm-video-commerce"
+	source := videoTestResource(t, s, user.ID, 21)
+	project, err := s.CreateVideoReplicationProject(user.ID, CreateVideoReplicationProjectRequest{Title: "reference duration", SourceResourceID: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		start, end int64
+		want       bool
+	}{
+		{1000, 16000, true},
+		{1000, 16001, false},
+		{1000, 21000, false},
+		{0, 0, false},
+	} {
+		segment := VideoReplicationSegmentInput{VideoModelID: modelID, Prompt: "demo", DurationMs: 5000, StartMs: tc.start, EndMs: tc.end}
+		quote, err := s.QuoteVideoReplicationRun(user.ID, project.ID, VideoReplicationRunQuoteRequest{Segments: []VideoReplicationSegmentInput{segment}})
+		if err != nil || quote.SegmentQuotes[0].useVideoReference != tc.want {
+			t.Fatalf("window [%d,%d] want reference=%v: %+v, %v", tc.start, tc.end, tc.want, quote, err)
+		}
+	}
+	item := &repository.CommercePendingItem{
+		Kind: repository.CommercePendingVideoSegment, UserID: user.ID, LogicalModelID: modelID,
+		ReferenceResourceID: source, DurationMs: 5000, StartMs: 1000, EndMs: 21000, ParamsJSON: `{"_useVideoReference":true}`,
+	}
+	t.Setenv("CANVAS_FFMPEG_PATH", "must-not-cut")
+	if _, err := s.prepareCommerceDispatch(t.Context(), item); err == nil || !strings.Contains(err.Error(), "参考视频线路不可用") {
+		t.Fatalf("over-limit frozen reference must fail before clipping: %v", err)
+	}
+}
 
 func TestVideoReplicationReferenceFollowsUserRoutesAndFrozenQuote(t *testing.T) {
 	s, db, _, user := newVideoReplicationTestService(t)

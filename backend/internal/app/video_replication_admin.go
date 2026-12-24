@@ -138,18 +138,29 @@ func defaultVideoAgentSettings() VideoAgentSettings {
 }
 
 func (s *Service) loadVideoAgentSettings() VideoAgentSettings {
-	cfg := defaultVideoAgentSettings()
+	cfg, err := s.loadVideoAgentSettingsStrict()
+	if err != nil {
+		return defaultVideoAgentSettings()
+	}
+	return cfg
+}
+
+func (s *Service) loadVideoAgentSettingsStrict() (VideoAgentSettings, error) {
 	if s == nil || s.repo == nil {
-		return cfg
+		return VideoAgentSettings{}, errors.New("视频复刻配置服务未初始化")
 	}
-	row, err := s.repo.SystemSettingOptional(commerceVideoAgentSettingsKey)
-	if err != nil || row == nil || strings.TrimSpace(row.ValueJSON) == "" {
-		return cfg
+	row, err := s.repo.SystemSetting(commerceVideoAgentSettingsKey)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return defaultVideoAgentSettings(), nil
 	}
-	var saved VideoAgentSettings
-	if err := json.Unmarshal([]byte(row.ValueJSON), &saved); err != nil {
-		return cfg
+	if err != nil {
+		return VideoAgentSettings{}, fmt.Errorf("读取视频复刻配置失败：%w", err)
 	}
+	var saved *VideoAgentSettings
+	if err := json.Unmarshal([]byte(row.ValueJSON), &saved); err != nil || saved == nil {
+		return VideoAgentSettings{}, errors.New("视频复刻配置格式无效")
+	}
+	cfg := defaultVideoAgentSettings()
 	var presence map[string]json.RawMessage
 	_ = json.Unmarshal([]byte(row.ValueJSON), &presence)
 	if saved.AnalysisFeeMicrocredits < 0 {
@@ -193,7 +204,7 @@ func (s *Service) loadVideoAgentSettings() VideoAgentSettings {
 	}
 	cfg.UpdatedAt = saved.UpdatedAt
 	cfg.UpdatedBy = saved.UpdatedBy
-	return cfg
+	return cfg, nil
 }
 
 func (s *Service) loadVideoKnowledgeOverrides() map[string]VideoKnowledgeOverride {

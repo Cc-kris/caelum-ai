@@ -627,6 +627,10 @@ func (s *Service) dispatchCommerceUserRound(ctx context.Context, userID string, 
 			break
 		}
 		req, buildErr := s.prepareCommerceDispatch(ctx, item)
+		// Clipping may outlive a whitelist or spending limit change.
+		if buildErr == nil && item.Kind == repository.CommercePendingVideoSegment {
+			req.videoSegmentChargeLimit, buildErr = s.videoSegmentDispatchLimit(req.LogicalModelID, item.UnitMicrocredits)
+		}
 		if buildErr != nil {
 			if failErr := s.repo.FailCommercePendingItem(item, "invalid_request", buildErr.Error()); failErr != nil {
 				slog.Warn("commerce dispatch fail mark error", "itemId", item.ID, "error", failErr)
@@ -669,6 +673,20 @@ func (s *Service) dispatchCommerceUserRound(ctx context.Context, userID string, 
 		dispatched++
 	}
 	return dispatched
+}
+
+func (s *Service) videoSegmentDispatchLimit(modelID string, quoted int64) (*int64, error) {
+	settings, err := s.loadVideoAgentSettingsStrict()
+	if err != nil {
+		return nil, err
+	}
+	if !settings.allowsVideoModel(modelID) {
+		return nil, BadAuthRequest("所选视频模型未列入后台白名单")
+	}
+	if cap := settings.ModelConfigs[modelID].MaxSegmentMicrocredits; cap > 0 {
+		quoted = min(quoted, cap)
+	}
+	return &quoted, nil
 }
 
 func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePendingItem) (CreateTaskRequest, error) {
@@ -773,8 +791,20 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 		if !ok {
 			return CreateTaskRequest{}, BadAuthRequest("缺少分段参考视频策略，请重新报价")
 		}
+		var err error
+		segmentLimit, err = s.videoSegmentDispatchLimit(logicalModelID, item.UnitMicrocredits)
+		if err != nil {
+			return CreateTaskRequest{}, err
+		}
 		if useVideo {
-			applyVideoSegmentReference(input, item.ReferenceResourceID, item.DurationMs, item.StartMs, item.EndMs)
+			refDuration := item.EndMs - item.StartMs
+			if item.ReferenceResourceID != "" && item.EndMs <= item.StartMs {
+				refDuration, err = s.videoReferenceSourceDuration(item.UserID, item.ReferenceResourceID)
+				if err != nil {
+					return CreateTaskRequest{}, err
+				}
+			}
+			applyVideoSegmentReference(input, item.ReferenceResourceID, refDuration, item.StartMs, item.EndMs)
 			supported, err := s.canRouteVideoReference(item.UserID, logicalModelID, input)
 			if err != nil {
 				return CreateTaskRequest{}, err
@@ -785,15 +815,6 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 		} else {
 			clearVideoSegmentReference(input)
 		}
-		settings := s.loadVideoAgentSettings()
-		if !settings.allowsVideoModel(logicalModelID) {
-			return CreateTaskRequest{}, BadAuthRequest("所选视频模型未列入后台白名单")
-		}
-		limit := item.UnitMicrocredits
-		if cap := settings.ModelConfigs[logicalModelID].MaxSegmentMicrocredits; cap > 0 {
-			limit = min(limit, cap)
-		}
-		segmentLimit = &limit
 	}
 	if strings.TrimSpace(item.ScriptText) != "" {
 		input["scriptText"] = item.ScriptText

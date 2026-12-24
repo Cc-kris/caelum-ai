@@ -105,6 +105,36 @@ func makeVRSegments(n int) []VideoReplicationSegmentInput {
 	return segs
 }
 
+func TestVideoReplicationRunQuotedTotalCeiling(t *testing.T) {
+	s, db, _, user := newVideoReplicationTestService(t)
+	features := defaultFeatureAvailability()
+	features.VideoReplicationEnabled, features.CreditsEnabled = true, true
+	saveAdmissionFeatures(t, s, features)
+	project, err := s.CreateVideoReplicationProject(user.ID, CreateVideoReplicationProjectRequest{Title: "quote ceiling"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := CreateVideoReplicationRunRequest{VideoModelID: "lm-video-commerce", Segments: makeVRSegments(2)}
+	quote, err := s.QuoteVideoReplicationRun(user.ID, project.ID, VideoReplicationRunQuoteRequest{VideoModelID: req.VideoModelID, Segments: req.Segments})
+	if err != nil || quote.TotalMicrocredits <= 1 {
+		t.Fatalf("expected a paid quote: %+v, %v", quote, err)
+	}
+	req.QuotedTotalMicrocredits = quote.TotalMicrocredits - 1
+	_, err = s.CreateVideoReplicationRun(user.ID, project.ID, req)
+	assertAppErrorStatus(t, err, http.StatusConflict)
+	if err.Error() != "报价已变动，请重新确认报价" {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := db.Model(&model.VideoReplicationRun{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("unexpected runs: %d, %v", count, err)
+	}
+	req.QuotedTotalMicrocredits = quote.TotalMicrocredits
+	if _, err := s.CreateVideoReplicationRun(user.ID, project.ID, req); err != nil {
+		t.Fatalf("unchanged quote rejected: %v", err)
+	}
+}
+
 func TestVideoReplicationRejectsOver120sAndOver15Segments(t *testing.T) {
 	svc, _, _, user := newVideoReplicationTestService(t)
 

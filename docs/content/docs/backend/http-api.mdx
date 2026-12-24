@@ -32,6 +32,7 @@ description: 信封、错误码与 OpenAPI
 
 `handler/video_replication.go`：
 
+- 创建批次时可将预报价的 `totalMicrocredits` 作为 `quotedTotalMicrocredits` 提交。若该值大于 0 且服务端重算总价更高，返回 `409 Conflict`（报价已变动，请重新确认报价），不创建批次。省略或传 0 时不启用此上限。
 - 模型与能力：`GET /api/video-replication/models`（返回允许的 `video` 逻辑模型白名单、推荐标签 `tag` 与单段限额 `maxSegmentMicrocredits`）、`GET /api/video-replication/capabilities`（返回受 `commerce_video_agent_settings` 与环境探针共同约束的实时能力开关）。
 - 项目与解析：`POST /api/video-replication/parse-link`、`GET/POST /api/video-replication/projects`、`GET/PATCH/DELETE /api/video-replication/projects/:id`、`POST /api/video-replication/projects/:id/analyze`、`POST /api/video-replication/analyses/:id/cancel`、`POST /api/video-replication/projects/:id/ocr-package`。
 - 批次、分段、合成与音色：`POST /api/video-replication/projects/:id/runs/quote`、`POST /api/video-replication/projects/:id/runs`、`GET /api/video-replication/runs/:runId`、`POST /api/video-replication/runs/:runId/cancel`、`POST /api/video-replication/runs/:runId/segments/:segIdx/regenerate`、`PUT /api/video-replication/runs/:runId/segments/:segIdx/activate`、`POST /api/video-replication/runs/:runId/merge`、`GET /api/video-replication/runs/:runId/comparison-download`、`GET/POST /api/video-replication/voices`、`DELETE /api/video-replication/voices/:id`。

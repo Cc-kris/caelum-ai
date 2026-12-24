@@ -1,11 +1,73 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
+
+func TestVideoReplicationDispatchSettingsFailClosed(t *testing.T) {
+	s, db, _, user := newVideoReplicationTestService(t)
+	item := &repository.CommercePendingItem{UserID: user.ID, Kind: repository.CommercePendingVideoSegment, LogicalModelID: "lm-video-commerce", ParamsJSON: `{"_useVideoReference":false}`, UnitMicrocredits: 100}
+	if req, err := s.buildCommerceDispatchTaskRequest(item); err != nil || *req.videoSegmentChargeLimit != 100 {
+		t.Fatalf("missing settings must use defaults: %+v, %v", req, err)
+	}
+	for _, raw := range []string{`{`, `null`, ``, `{"enabledModels":["other"]}`} {
+		if err := s.repo.SaveSystemSetting(&model.SystemSetting{Key: commerceVideoAgentSettingsKey, ValueJSON: raw}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.buildCommerceDispatchTaskRequest(item); err == nil {
+			t.Fatalf("dispatch accepted settings %q", raw)
+		}
+	}
+	if err := db.Migrator().DropTable(&model.SystemSetting{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.buildCommerceDispatchTaskRequest(item); err == nil || !strings.Contains(err.Error(), "读取视频复刻配置失败") {
+		t.Fatalf("settings read failure did not block dispatch: %v", err)
+	}
+}
+
+func TestVideoReplicationDispatchRechecksSettingsBeforeReservation(t *testing.T) {
+	s, db, _, user := newVideoReplicationTestService(t)
+	project, err := s.CreateVideoReplicationProject(user.ID, CreateVideoReplicationProjectRequest{Title: "dispatch recheck"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.CreateVideoReplicationRun(user.ID, project.ID, CreateVideoReplicationRunRequest{VideoModelID: "lm-video-commerce", Segments: makeVRSegments(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.repo.SaveSystemSetting(&model.SystemSetting{Key: commerceVideoAgentSettingsKey, ValueJSON: `{}`}); err != nil {
+		t.Fatal(err)
+	}
+	// Change the whitelist just after the pre-clip read, before the second check.
+	reads := 0
+	if err := db.Callback().Query().After("gorm:query").Register("test:change_video_settings", func(tx *gorm.DB) {
+		row, ok := tx.Statement.Dest.(*model.SystemSetting)
+		if ok && row.Key == commerceVideoAgentSettingsKey {
+			reads++
+			if reads == 1 {
+				if err := s.repo.SaveSystemSetting(&model.SystemSetting{Key: row.Key, ValueJSON: `{"enabledModels":["other"]}`}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.dispatchCommerceUserRound(t.Context(), user.ID, 2); n != 0 || reads != 2 {
+		t.Fatalf("dispatched=%d, settings reads=%d", n, reads)
+	}
+	var seg model.VideoReplicationSegment
+	if err := db.First(&seg, "run_id = ?", run.Run.ID).Error; err != nil || seg.TaskID != "" || !strings.Contains(seg.ErrorMessage, "白名单") {
+		t.Fatalf("expected rejection before task creation: %+v, %v", seg, err)
+	}
+}
 
 func TestCommerceRuntimeRetriesCanceledVideoReplicationRefunds(t *testing.T) {
 	svc, db, _, user := newVideoReplicationTestService(t)

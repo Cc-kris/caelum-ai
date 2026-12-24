@@ -639,6 +639,7 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 			return spec, BadAuthRequest("渠道视频模型尚未配置能力参数")
 		}
 		video := config.Video
+		spec.maxReferenceVideoSeconds = video.References.MaxTotalVideoDuration
 		spec.Operations = append([]string(nil), video.Operations...)
 		addInputConstraint(spec.Inputs, "image", video.References.MinImages, video.References.MaxImages)
 		addInputConstraint(spec.Inputs, "video", 0, video.References.MaxVideos)

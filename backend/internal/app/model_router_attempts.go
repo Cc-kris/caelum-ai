@@ -174,6 +174,7 @@ func (s *Service) routedModelForTaskSelection(task *model.Task) (*RoutedModel, e
 				pinned := *channelModel
 				pinned.Protocol = model.ChannelInterfaceType(binding.ProviderID)
 				pinned.ProtocolRelease = binding.Digest
+				pinned.ProviderModelKey = binding.UpstreamModel
 				if !protocolRegistryTransportsVideoReference(release.Registry, pinned, intent) {
 					return nil, BadAuthRequest("任务原协议无法传输参考视频，不能派发或重试")
 				}

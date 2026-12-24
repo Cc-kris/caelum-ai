@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -90,6 +91,11 @@ func protocolRegistryTransportsVideoReference(registry *protocol.Registry, chann
 			return false
 		}
 	}
+	// Mirror uploadProtocolMedia without issuing any upstream requests.
+	var uploadKinds []string
+	if uploader, ok := adapter.(protocol.MediaUploadAdapter); ok {
+		uploadKinds = uploader.UploadKinds()
+	}
 	makeReferences := func(kind string, count int) []protocol.MediaReference {
 		count = max(count, 0)
 		mimeType, extension := "video/mp4", ".mp4"
@@ -101,11 +107,15 @@ func protocolRegistryTransportsVideoReference(registry *protocol.Registry, chann
 		}
 		refs := make([]protocol.MediaReference, 0, count)
 		for i := range count {
-			id := fmt.Sprintf("video-reference-transport-probe-%s-%d", kind, i)
-			refs = append(refs, protocol.MediaReference{
+			id := fmt.Sprintf("video-reference-transport-probe-%s-%02d", kind, i)
+			ref := protocol.MediaReference{
 				ID: id, URL: "https://probe.invalid/" + id + extension,
 				Kind: kind, Role: "reference_" + kind, MIMEType: mimeType, Name: "reference" + extension, Order: i,
-			})
+			}
+			if slices.Contains(uploadKinds, kind) {
+				ref.Metadata = map[string]any{protocol.MediaUploadIDKey: fmt.Sprintf("probe-upload-%s-%02d", kind, i+1)}
+			}
+			refs = append(refs, ref)
 		}
 		return refs
 	}
@@ -116,7 +126,7 @@ func protocolRegistryTransportsVideoReference(registry *protocol.Registry, chann
 	if duration <= 0 {
 		duration = 5
 	}
-	spec, err := adapter.BuildCreate(context.Background(), protocol.RequestContext{Request: protocol.GenerationRequest{
+	request := protocol.GenerationRequest{
 		Capability:    protocol.CapabilityVideo,
 		Model:         firstNonEmpty(strings.TrimSpace(channelModel.ProviderModelKey), strings.TrimSpace(channelModel.ModelKey)),
 		Prompt:        "video reference transport probe",
@@ -131,7 +141,12 @@ func protocolRegistryTransportsVideoReference(registry *protocol.Registry, chann
 		Videos:        videos,
 		Audios:        audios,
 		Inputs:        append(append(append([]protocol.MediaReference{}, images...), videos...), audios...),
-	}})
+	}
+	request.Output = protocol.OutputOptions{
+		Duration: duration, AspectRatio: request.AspectRatio, Resolution: request.Resolution,
+		Quality: request.Quality, GenerateAudio: request.GenerateAudio, Watermark: request.Watermark,
+	}
+	spec, err := adapter.BuildCreate(context.Background(), protocol.RequestContext{Request: request})
 	if err != nil {
 		return false
 	}
@@ -141,7 +156,8 @@ func protocolRegistryTransportsVideoReference(registry *protocol.Registry, chann
 	}
 	wire := string(encoded)
 	for _, ref := range videos {
-		if !strings.Contains(wire, ref.URL) && !strings.Contains(wire, ref.ID) {
+		uploadID, _ := ref.Metadata[protocol.MediaUploadIDKey].(string)
+		if !strings.Contains(wire, ref.URL) && !strings.Contains(wire, ref.ID) && (uploadID == "" || !strings.Contains(wire, uploadID)) {
 			return false
 		}
 	}
@@ -167,6 +183,18 @@ func applyVideoSegmentReference(input map[string]any, referenceID string, durati
 			input["referenceVideoEndMs"] = end
 		}
 	}
+}
+
+func (s *Service) videoReferenceSourceDuration(userID, referenceID string) (int64, error) {
+	resource, err := s.repo.ResourceForUser(userID, referenceID)
+	if err != nil || resource == nil {
+		return 0, NotFound("参考视频资源不存在或无权访问")
+	}
+	info, err := s.probeStoredResourceMedia(context.Background(), resource)
+	if err != nil || info.DurationMs <= 0 || info.Width <= 0 {
+		return 0, BadAuthRequest("无法确认参考视频真实时长")
+	}
+	return info.DurationMs, nil
 }
 
 func videoReferenceDuration(start, end, duration int64) int64 {
