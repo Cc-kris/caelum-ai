@@ -1,5 +1,5 @@
 import { Popover } from "antd";
-import { CircleUserRound, Search } from "lucide-react";
+import { CircleUserRound, Languages, Search } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
@@ -7,10 +7,13 @@ import { useLocation } from "react-router";
 import { AuthLoginLink } from "@/components/auth/auth-login-link";
 import { TopbarFeedbackButton } from "@/components/feedback/topbar-feedback-button";
 import { AppChangelogButton } from "@/components/layout/app-changelog-modal";
+import { LanguageMenu } from "@/components/layout/language-menu";
+import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { Kbd } from "@/components/ui/base/kbd";
 import { useUserFeedbackEnabled } from "@/lib/plugins/builtin/user-feedback";
 import { teamIdFromPath } from "@/lib/team-query-keys";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
+import { useThemeStore } from "@/stores/use-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { openSpaceDirectory } from "./team-space-directory";
 import { UserAvatar } from "./user-avatar";
@@ -28,6 +31,8 @@ function dispatchOpenCommandPalette() {
 export function WorkspaceAccountMenu({ showSpaceCredits = false, onOpenCommandPalette }: { showSpaceCredits?: boolean; onOpenCommandPalette?: () => void }) {
     const user = useUserStore((state) => state.user);
     const hydrated = useUserStore((state) => state.hydrated);
+    const theme = useThemeStore((state) => state.theme);
+    const setTheme = useThemeStore((state) => state.setTheme);
     const feedbackEnabled = useUserFeedbackEnabled();
     const { pathname } = useLocation();
     const teamId = teamIdFromPath(pathname);
@@ -82,6 +87,19 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false, onOpenCommandPa
                         ) : null}
 
                         <div className="workspace-topbar-account-section flex flex-col gap-1 border-t border-[var(--user-border)] pt-2">
+                            <div className="flex h-8 w-full items-center justify-between gap-2 rounded px-2 text-[var(--fs-ui)] text-foreground/72">
+                                <span>{t("shell.toggleTheme")}</span>
+                                <AnimatedThemeToggler className="app-workspace-topbar-icon-button size-7 rounded-[var(--r-md)]" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
+                            </div>
+
+                            <div className="flex h-8 w-full items-center justify-between gap-2 rounded px-2 text-[var(--fs-ui)] text-foreground/72">
+                                <span className="inline-flex items-center gap-2">
+                                    <Languages className="size-3.5 opacity-80" aria-hidden />
+                                    {t("language.label")}
+                                </span>
+                                <LanguageMenu className="size-7 rounded-[var(--r-md)]" />
+                            </div>
+
                             {!teamId ? (
                                 <button type="button" className="flex h-8 w-full items-center gap-2 rounded px-2 text-[var(--fs-ui)] text-foreground/72 hover:bg-surface-hover hover:text-foreground [&_svg]:size-3.5" onClick={handleOpenCommandPalette}>
                                     <Search aria-hidden />

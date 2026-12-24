@@ -9,7 +9,9 @@ import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
+import { useCreationSidebarCollapsed } from "@/components/layout/creation-history-sidebar";
 import { PersonalSpaceCreditOverview } from "@/components/layout/team-space-directory";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { generationErrorCode, generationErrorMessage } from "@/lib/generation-error";
 import { creationMessageMayHaveExternalVideoResult } from "@/lib/creation-message-recovery";
 import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
@@ -173,6 +175,9 @@ export default function CreatePage() {
     const addAsset = useAssetStore((state) => state.addAsset);
     const userId = useUserStore((state) => state.user?.id || null);
     const userSessionHydrated = useUserStore((state) => state.hydrated);
+    const mobileViewport = useMediaQuery("(max-width: 1023px)");
+    const creationSidebarCollapsed = useCreationSidebarCollapsed();
+    const creationSidebarExpandedDesktop = Boolean(userId) && !mobileViewport && !creationSidebarCollapsed;
     // 一次可选张数按账号同时任务数，硬上限仍为 15；每张图仍拆成独立任务提交。
     const imageBatchLimit = Math.min(15, useGenerationBatchLimit());
     const activeConversationScope = getActiveUserScope();
@@ -1867,7 +1872,7 @@ export default function CreatePage() {
                                     <CreationModeCard
                                         mode={mode}
                                         agentActive={agentMode}
-                                        headerAction={historyTrigger}
+                                        headerAction={creationSidebarExpandedDesktop ? undefined : historyTrigger}
                                         onAgentSelect={() => setAgentMode(true)}
                                         onModeChange={(next) => {
                                             setAgentMode(false);

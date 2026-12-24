@@ -70,8 +70,18 @@ setGlobal("matchMedia", (query: string) => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter } = await import("react-router");
-const { COMMERCE_NAV_GROUPS, COMMERCE_NAV_GROUPS_KEY, COMMERCE_SIDEBAR_COLLAPSED_KEY, CommerceSidebarNav, filterCommerceNavGroups, findActiveCommerceNav, matchCommerceNavPath, readCommerceNavExpandedGroups, registerShopPagePreloader } =
-    await import("./commerce-sidebar-nav");
+const {
+    COMMERCE_HOME_NAV_ITEM,
+    COMMERCE_NAV_GROUPS,
+    COMMERCE_NAV_GROUPS_KEY,
+    COMMERCE_SIDEBAR_COLLAPSED_KEY,
+    CommerceSidebarNav,
+    filterCommerceNavGroups,
+    findActiveCommerceNav,
+    matchCommerceNavPath,
+    readCommerceNavExpandedGroups,
+    registerShopPagePreloader,
+} = await import("./commerce-sidebar-nav");
 
 const ALL_COMMERCE_FEATURES: CommerceFeatureFlags = {
     ecommerceEnabled: true,
@@ -131,7 +141,10 @@ after(() => {
 });
 
 describe("CommerceSidebarNav", () => {
-    it("defines the 4 groups and all 12 secondary route mappings from CE-006 step 1", () => {
+    it("places /shop at the top level and defines the 4 groups covering all 12 secondary routes", () => {
+        assert.equal(COMMERCE_HOME_NAV_ITEM.path, "/shop");
+        assert.equal(COMMERCE_HOME_NAV_ITEM.id, "shop-home");
+
         assert.deepEqual(
             COMMERCE_NAV_GROUPS.map((group) => group.key),
             ["agent", "image", "video", "tools"],
@@ -139,14 +152,14 @@ describe("CommerceSidebarNav", () => {
 
         const pathsByGroup = Object.fromEntries(COMMERCE_NAV_GROUPS.map((group) => [group.key, group.children.map((child) => child.path)]));
         assert.deepEqual(pathsByGroup, {
-            agent: ["/shop", "/ecommerce"],
+            agent: ["/ecommerce"],
             image: ["/shop/image", "/shop/detail", "/shop/batch", "/shop/covers"],
             video: ["/shop/video", "/shop/script", "/shop/hot"],
             tools: ["/shop/canvas", "/shop/works", "/marketing"],
         });
 
         const totalChildren = COMMERCE_NAV_GROUPS.reduce((sum, group) => sum + group.children.length, 0);
-        assert.equal(totalChildren, 12);
+        assert.equal(totalChildren, 11);
     });
 
     it("hides the entire video group when all video flags are disabled", () => {
@@ -237,12 +250,32 @@ describe("CommerceSidebarNav", () => {
         assert.deepEqual(savedGroups, ["agent", "tools"]);
     });
 
-    it("falls back safely when caelum:commerce-nav-groups in localStorage is corrupted", () => {
+    it("auto-collapses to 56px rail on /shop/covers without mutating wide localStorage preference", async () => {
+        setViewportWidth(1440);
+        dom.localStorage.setItem(COMMERCE_SIDEBAR_COLLAPSED_KEY, "0");
+        await renderSidebar({ path: "/shop/covers" });
+
+        const aside = container!.querySelector("aside.commerce-sidebar-nav");
+        assert.ok(aside);
+        assert.equal(aside.getAttribute("data-commerce-sidebar-collapsed"), "true");
+        assert.equal(dom.localStorage.getItem(COMMERCE_SIDEBAR_COLLAPSED_KEY), "0");
+
+        const toggle = container!.querySelector<HTMLButtonElement>("[data-commerce-sidebar-toggle]");
+        assert.ok(toggle);
+        await act(async () => {
+            toggle.click();
+        });
+
+        assert.equal(aside.getAttribute("data-commerce-sidebar-collapsed"), "false");
+        assert.equal(dom.localStorage.getItem(COMMERCE_SIDEBAR_COLLAPSED_KEY), "0");
+    });
+
+    it("falls back safely to expanding all groups when caelum:commerce-nav-groups in localStorage is corrupted", () => {
         dom.localStorage.setItem(COMMERCE_NAV_GROUPS_KEY, "{broken-json");
-        assert.deepEqual(readCommerceNavExpandedGroups("video", dom.localStorage), ["video", "agent"]);
+        assert.deepEqual(readCommerceNavExpandedGroups("video", dom.localStorage), ["agent", "image", "video", "tools"]);
 
         dom.localStorage.setItem(COMMERCE_NAV_GROUPS_KEY, JSON.stringify({ not: "an-array" }));
-        assert.deepEqual(readCommerceNavExpandedGroups("image", dom.localStorage), ["image", "agent"]);
+        assert.deepEqual(readCommerceNavExpandedGroups("image", dom.localStorage), ["agent", "image", "video", "tools"]);
     });
 
     it("closes mobile drawer on Escape and triggers preloadShopPage on hover/focus", async () => {

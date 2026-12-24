@@ -203,7 +203,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
             tiles.push({
                 id: "projects",
                 title: "短剧制作",
-                subtitle: "精修画布与 3D 导演台",
+                subtitle: "分镜与 3D 导演台",
                 cover: "/skill-covers/continuity-board.webp",
                 to: "/projects",
             });
@@ -212,7 +212,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
             tiles.push({
                 id: "video-workbench",
                 title: "视频工作台",
-                subtitle: "首尾帧与参考片段生成",
+                subtitle: "首尾帧视频生成",
                 cover: "/skill-covers/prompt-timeline.webp",
                 to: "/toolbox/video",
             });
@@ -221,7 +221,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
             tiles.push({
                 id: "image-workbench",
                 title: "图片工作台",
-                subtitle: "预设构图与批量出图",
+                subtitle: "构图与批量出图",
                 cover: "/skill-covers/comparison-sheet.webp",
                 to: "/toolbox/image",
             });
@@ -230,7 +230,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
             tiles.push({
                 id: "ecommerce",
                 title: "电商 Agent",
-                subtitle: "商品卖点与主图套系",
+                subtitle: "卖点与主图套系",
                 cover: "/skill-covers/reference-frames.webp",
                 to: "/ecommerce",
             });
@@ -238,7 +238,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
         tiles.push({
             id: "assets",
             title: "资产库",
-            subtitle: "素材管理 · Eagle 与团队共享",
+            subtitle: "素材与团队共享",
             cover: "/skill-covers/dialogue-tracks.webp",
             to: "/assets",
         });
@@ -246,7 +246,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
             tiles.push({
                 id: "tasks",
                 title: "创作历史",
-                subtitle: "生成记录与任务队列",
+                subtitle: "记录与任务队列",
                 cover: "/skill-covers/edit-points.webp",
                 to: "/tasks",
             });

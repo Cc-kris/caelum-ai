@@ -43,8 +43,9 @@ export function CaelumAppShell({ children }: { children: ReactNode }) {
 
     const showCreationSidebar = !hideChrome && Boolean(userId) && creationWorkspace;
     const showCommerceSidebar = !hideChrome && !showCreationSidebar && isCommerceNonCanvasPath(pathname);
+    // 创作侧栏在桌面端展开时自带收起按钮，顶栏仅在侧栏已收起或移动端抽屉模式时提供展开入口，避免双折叠按钮。
     // 电商侧栏桌面端自带收起/展开按钮且内部管理宽度状态，仅在移动端由顶栏按钮控制抽屉开关。
-    const hasSidebar = showCreationSidebar || (showCommerceSidebar && mobileViewport);
+    const hasSidebar = (showCreationSidebar && (mobileViewport || creationSidebarCollapsed)) || (showCommerceSidebar && mobileViewport);
     const sidebarOpen = showCreationSidebar ? (mobileViewport ? creationMobileOpen : !creationSidebarCollapsed) : showCommerceSidebar && mobileViewport ? commerceMobileOpen : false;
 
     useEffect(() => {

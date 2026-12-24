@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Skeleton } from "antd";
-import { AlertCircle, ArrowRight, ArrowUpRight, Bot, Clapperboard, Film, Flame, FolderOpen, Image as ImageIcon, Layers, LayoutGrid, Play, RefreshCw, Send, Sparkles, Stamp, Workflow } from "lucide-react";
+import { AlertCircle, ArrowRight, Bot, Clapperboard, Film, Flame, FolderOpen, Image as ImageIcon, Layers, LayoutGrid, Play, RefreshCw, Send, Sparkles, Stamp, Workflow } from "lucide-react";
 import { useMemo, useState, type ComponentType } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceState } from "@/components/layout/workspace-state";
-import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 
 import { fetchRecentShopWorks } from "./shop-home-api";
@@ -14,7 +13,6 @@ import {
     buildSamplePresetUrl,
     filterOnboardingSteps,
     filterQuickActions,
-    resolveShopBrandName,
     SAMPLE_CATEGORIES,
     shouldRedirectShopToMarketing,
     SHOWCASE_SAMPLES,
@@ -26,7 +24,6 @@ import {
     type VideoTheaterCategory,
 } from "./shop-home-data";
 import { SamplePreviewModal, VideoTheaterModal } from "./shop-home-modals";
-import { createCardTiltHandlers } from "./shop-home-tilt";
 import "./shop-home.css";
 
 const QUICK_ACTION_ICONS: Record<ShopQuickActionIconKey, ComponentType<{ className?: string }>> = {
@@ -57,8 +54,6 @@ export default function ShopHomePage() {
     const navigate = useNavigate();
     const features = useUserStore((s) => s.features);
     const userId = useUserStore((s) => s.user?.id || "");
-    const rawBrandName = useAppearanceStore((s) => s.appearance.brandName);
-    const brandName = resolveShopBrandName(rawBrandName);
 
     const [sampleCategory, setSampleCategory] = useState<SampleCategory>("all");
     const [videoCategory, setVideoCategory] = useState<VideoTheaterCategory>("all");
@@ -72,9 +67,6 @@ export default function ShopHomePage() {
     const filteredSamples = useMemo(() => (sampleCategory === "all" ? SHOWCASE_SAMPLES : SHOWCASE_SAMPLES.filter((item) => item.category === sampleCategory)), [sampleCategory]);
 
     const filteredVideos = useMemo(() => (videoCategory === "all" ? VIDEO_THEATER_ITEMS : VIDEO_THEATER_ITEMS.filter((item) => item.category === videoCategory)), [videoCategory]);
-
-    const actionTilt = useMemo(() => createCardTiltHandlers(6), []);
-    const sampleTilt = useMemo(() => createCardTiltHandlers(5), []);
 
     const recentWorksQuery = useQuery({
         queryKey: ["shop-home-recent-works", userId],
@@ -93,47 +85,33 @@ export default function ShopHomePage() {
     return (
         <WorkspacePage>
             <div className="shop-home">
-                <header className="shop-home-hero">
-                    <div className="shop-home-hero-top">
-                        <div>
-                            <span className="shop-home-hero-eyebrow">
-                                <Sparkles className="size-3.5" aria-hidden />
-                                <span>{brandName} · 电商创作工作台</span>
-                            </span>
-                            <h1 className="shop-home-hero-title">
-                                用 <em className="shop-home-hero-brand">{brandName}</em> 高效打造高转化商业视觉
-                            </h1>
-                            <p className="shop-home-hero-desc">覆盖商拍主图、详情页成套排版、爆款视频复刻与多平台营销分发。从精选样片一键「做同款」，快速开启你的下一组爆品素材。</p>
-                        </div>
-                        <div className="shop-home-hero-actions">
-                            {features.ecommerceEnabled ? (
-                                <Button type="primary" icon={<Sparkles className="size-4" aria-hidden />} onClick={() => navigate("/shop/image")}>
-                                    开始电商生图
-                                </Button>
-                            ) : null}
-                            {features.ecommerceEnabled ? (
-                                <Button icon={<Layers className="size-4" aria-hidden />} onClick={() => navigate("/shop/detail")}>
-                                    商业详情页
-                                </Button>
-                            ) : null}
-                            {features.videoReplicationEnabled ? (
-                                <Button icon={<Clapperboard className="size-4" aria-hidden />} onClick={() => navigate("/shop/video")}>
-                                    视频复刻
-                                </Button>
-                            ) : null}
-                        </div>
+                <header className="shop-home-header">
+                    <div className="shop-home-header-copy">
+                        <h1 className="shop-home-header-title">电商工作台</h1>
+                        <p className="shop-home-header-desc">商拍、视频复刻与营销创作中心</p>
+                    </div>
+                    <div className="shop-home-header-actions">
+                        {features.ecommerceEnabled ? (
+                            <Button type="primary" icon={<Sparkles className="size-3.5" aria-hidden />} onClick={() => navigate("/shop/image")}>
+                                开始生图
+                            </Button>
+                        ) : null}
+                        {features.videoReplicationEnabled ? (
+                            <Button icon={<Clapperboard className="size-3.5" aria-hidden />} onClick={() => navigate("/shop/video")}>
+                                视频复刻
+                            </Button>
+                        ) : null}
                     </div>
                 </header>
 
-                {/* 区块 1：动态快捷入口卡（严格按功能开关过滤） */}
+                {/* 区块 1：动态快捷入口卡（严格按功能开关过滤，5×2 / 2×5 无孤卡） */}
                 <section className="shop-home-section" aria-labelledby="shop-home-actions-title">
                     <div className="shop-home-section-head">
                         <div className="shop-home-section-heading">
                             <h2 id="shop-home-actions-title" className="shop-home-section-title">
-                                <LayoutGrid className="size-4" aria-hidden />
                                 <span>场景快捷入口</span>
                             </h2>
-                            <p className="shop-home-section-sub">仅展示当前平台已为你开放的电商创作与营销模块</p>
+                            <p className="shop-home-section-sub">当前账号已开放的电商创作与营销模块</p>
                         </div>
                     </div>
 
@@ -142,18 +120,17 @@ export default function ShopHomePage() {
                             {quickActions.map((action) => {
                                 const Icon = QUICK_ACTION_ICONS[action.iconKey];
                                 return (
-                                    <Link key={action.id} to={action.to} className="shop-home-action-card" data-shop-action={action.id} {...actionTilt}>
-                                        <span className="shop-home-action-cover" aria-hidden="true">
-                                            {action.cover ? <img src={action.cover} alt="" loading="lazy" /> : <Icon className="size-6" />}
+                                    <Link key={action.id} to={action.to} className="shop-home-action-card" data-shop-action={action.id}>
+                                        <span className="shop-home-action-head">
+                                            <span className="shop-home-action-cover" aria-hidden="true">
+                                                {action.cover ? <img src={action.cover} alt="" loading="lazy" /> : <Icon className="size-5" />}
+                                            </span>
+                                            {action.badge ? <span className="shop-home-action-badge">{action.badge}</span> : null}
                                         </span>
                                         <span className="shop-home-action-body">
-                                            <span className="shop-home-action-title-row">
-                                                <span className="shop-home-action-title">{action.title}</span>
-                                                {action.badge ? <span className="shop-home-action-badge">{action.badge}</span> : null}
-                                            </span>
+                                            <span className="shop-home-action-title">{action.title}</span>
                                             <span className="shop-home-action-desc">{action.description}</span>
                                         </span>
-                                        <ArrowUpRight className="shop-home-action-arrow size-4 shrink-0" aria-hidden />
                                     </Link>
                                 );
                             })}
@@ -186,7 +163,7 @@ export default function ShopHomePage() {
                         {filteredSamples.map((sample) => {
                             const presetUrl = buildSamplePresetUrl(sample);
                             return (
-                                <article key={sample.id} className="shop-home-sample-card" {...sampleTilt}>
+                                <article key={sample.id} className="shop-home-sample-card">
                                     <button type="button" className="shop-home-sample-media" aria-label={`预览样片：${sample.title}`} onClick={() => setPreviewSample(sample)}>
                                         <img src={sample.imageUrl} alt={sample.title} loading="lazy" />
                                         <span className="shop-home-sample-pill">{sample.categoryLabel}</span>

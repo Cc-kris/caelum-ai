@@ -1,5 +1,5 @@
 import { Popover } from "antd";
-import { Bot, ChevronRight, Image as ImageIcon, LayoutGrid, PanelLeftClose, PanelLeftOpen, Video, X } from "lucide-react";
+import { Bot, ChevronRight, Clapperboard, FileText, Flame, FolderOpen, Frame, Home, Image as ImageIcon, Layers, LayoutGrid, PanelLeftClose, PanelLeftOpen, Send, Video, Wand2, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
@@ -24,6 +24,7 @@ export interface CommerceNavChild {
     defaultLabel: string;
     path: string;
     feature: keyof CommerceFeatureFlags | "anyCommerce";
+    icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 export interface CommerceNavGroup {
@@ -49,16 +50,22 @@ const WIDE_MEDIA_QUERY = "(min-width: 1280px)";
 const MOBILE_MEDIA_QUERY = "(max-width: 1023px)";
 const VALID_GROUP_KEY_SET = new Set<CommerceNavGroupKey>(COMMERCE_NAV_GROUP_KEYS);
 
+export const COMMERCE_HOME_NAV_ITEM: CommerceNavChild = {
+    id: "shop-home",
+    labelKey: "nav.commerce.home",
+    defaultLabel: "电商工作台首页",
+    path: "/shop",
+    feature: "anyCommerce",
+    icon: Home,
+};
+
 export const COMMERCE_NAV_GROUPS: readonly CommerceNavGroup[] = [
     {
         key: "agent",
         labelKey: "nav.commerce.group.agent",
         defaultLabel: "电商 Agent",
         icon: Bot,
-        children: [
-            { id: "shop-home", labelKey: "nav.commerce.home", defaultLabel: "电商工作台首页", path: "/shop", feature: "anyCommerce" },
-            { id: "ecommerce-agent", labelKey: "nav.commerce.agentHub", defaultLabel: "电商 Agent 对话中枢", path: "/ecommerce", feature: "ecommerceEnabled" },
-        ],
+        children: [{ id: "ecommerce-agent", labelKey: "nav.commerce.agentHub", defaultLabel: "电商 Agent 中枢", path: "/ecommerce", feature: "ecommerceEnabled", icon: Bot }],
     },
     {
         key: "image",
@@ -66,10 +73,10 @@ export const COMMERCE_NAV_GROUPS: readonly CommerceNavGroup[] = [
         defaultLabel: "图片生成",
         icon: ImageIcon,
         children: [
-            { id: "shop-image", labelKey: "nav.commerce.image", defaultLabel: "电商生图与精细换装", path: "/shop/image", feature: "ecommerceEnabled" },
-            { id: "shop-detail", labelKey: "nav.commerce.detail", defaultLabel: "商业主图与详情页", path: "/shop/detail", feature: "ecommerceEnabled" },
-            { id: "shop-batch", labelKey: "nav.commerce.batch", defaultLabel: "批量生图", path: "/shop/batch", feature: "ecommerceEnabled" },
-            { id: "shop-covers", labelKey: "nav.commerce.covers", defaultLabel: "封面制作工作室", path: "/shop/covers", feature: "ecommerceEnabled" },
+            { id: "shop-image", labelKey: "nav.commerce.image", defaultLabel: "电商生图与换装", path: "/shop/image", feature: "ecommerceEnabled", icon: Wand2 },
+            { id: "shop-detail", labelKey: "nav.commerce.detail", defaultLabel: "商业主图与详情页", path: "/shop/detail", feature: "ecommerceEnabled", icon: Layers },
+            { id: "shop-batch", labelKey: "nav.commerce.batch", defaultLabel: "批量生图", path: "/shop/batch", feature: "ecommerceEnabled", icon: LayoutGrid },
+            { id: "shop-covers", labelKey: "nav.commerce.covers", defaultLabel: "封面制作工作室", path: "/shop/covers", feature: "ecommerceEnabled", icon: Frame },
         ],
     },
     {
@@ -78,20 +85,20 @@ export const COMMERCE_NAV_GROUPS: readonly CommerceNavGroup[] = [
         defaultLabel: "视频生成",
         icon: Video,
         children: [
-            { id: "shop-video", labelKey: "nav.commerce.video", defaultLabel: "爆款视频 1:1 换品复刻", path: "/shop/video", feature: "videoReplicationEnabled" },
-            { id: "shop-script", labelKey: "nav.commerce.script", defaultLabel: "电商带货剧本", path: "/shop/script", feature: "ecommerceVideoEnabled" },
-            { id: "shop-hot", labelKey: "nav.commerce.hot", defaultLabel: "抖音爆款视频中心", path: "/shop/hot", feature: "douyinHotEnabled" },
+            { id: "shop-video", labelKey: "nav.commerce.video", defaultLabel: "视频 1:1 复刻", path: "/shop/video", feature: "videoReplicationEnabled", icon: Clapperboard },
+            { id: "shop-script", labelKey: "nav.commerce.script", defaultLabel: "电商带货剧本", path: "/shop/script", feature: "ecommerceVideoEnabled", icon: FileText },
+            { id: "shop-hot", labelKey: "nav.commerce.hot", defaultLabel: "抖音爆款中心", path: "/shop/hot", feature: "douyinHotEnabled", icon: Flame },
         ],
     },
     {
         key: "tools",
         labelKey: "nav.commerce.group.tools",
-        defaultLabel: "画布与营销工具",
+        defaultLabel: "画布与营销",
         icon: LayoutGrid,
         children: [
-            { id: "shop-canvas", labelKey: "nav.commerce.canvas", defaultLabel: "电商画布", path: "/shop/canvas", feature: "shopWorkflowsEnabled" },
-            { id: "shop-works", labelKey: "nav.commerce.works", defaultLabel: "电商作品库 & 抖音直发包装", path: "/shop/works", feature: "anyCommerce" },
-            { id: "marketing", labelKey: "nav.commerce.marketing", defaultLabel: "多平台营销发布工作台", path: "/marketing", feature: "marketingWorkbenchEnabled" },
+            { id: "shop-canvas", labelKey: "nav.commerce.canvas", defaultLabel: "电商画布", path: "/shop/canvas", feature: "shopWorkflowsEnabled", icon: Workflow },
+            { id: "shop-works", labelKey: "nav.commerce.works", defaultLabel: "电商作品库", path: "/shop/works", feature: "anyCommerce", icon: FolderOpen },
+            { id: "marketing", labelKey: "nav.commerce.marketing", defaultLabel: "营销发布台", path: "/marketing", feature: "marketingWorkbenchEnabled", icon: Send },
         ],
     },
 ];
@@ -131,12 +138,9 @@ function normalizePathname(pathname: string): string {
 }
 
 function fallbackExpandedGroups(activeGroup?: CommerceNavGroupKey | null): CommerceNavGroupKey[] {
-    const keys: CommerceNavGroupKey[] = [];
-    if (activeGroup && VALID_GROUP_KEY_SET.has(activeGroup)) {
-        keys.push(activeGroup);
-    }
-    if (!keys.includes("agent")) {
-        keys.push("agent");
+    const keys: CommerceNavGroupKey[] = [...COMMERCE_NAV_GROUP_KEYS];
+    if (activeGroup && VALID_GROUP_KEY_SET.has(activeGroup) && !keys.includes(activeGroup)) {
+        keys.unshift(activeGroup);
     }
     return keys;
 }
@@ -230,11 +234,19 @@ export function CommerceSidebarNav({ className, features: featuresOverride, mobi
 
     const isWide = useMediaQuery(WIDE_MEDIA_QUERY);
     const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
+    const normalizedPath = normalizePathname(pathname);
+    const isCoversRoute = normalizedPath === "/shop/covers" || normalizedPath.startsWith("/shop/covers/");
 
     const [wideCollapsed, setWideCollapsed] = useState<boolean>(() => readCommerceSidebarCollapsed());
     // Narrow desktop (1024~1279px) defaults to collapsed 56px rail and keeps toggles strictly in memory.
     const [narrowExpanded, setNarrowExpanded] = useState<boolean>(false);
+    // Cover canvas editor defaults to collapsed 56px rail on desktop without mutating saved wideCollapsed.
+    const [coversExpandedOverride, setCoversExpandedOverride] = useState<boolean>(false);
     const [internalMobileOpen, setInternalMobileOpen] = useState<boolean>(false);
+
+    useEffect(() => {
+        setCoversExpandedOverride(false);
+    }, [isCoversRoute]);
 
     const isMobileControlled = mobileOpenProp !== undefined;
     const isMobileDrawerOpen = isMobileControlled ? mobileOpenProp : internalMobileOpen;
@@ -280,11 +292,15 @@ export function CommerceSidebarNav({ className, features: featuresOverride, mobi
         return null;
     }
 
-    const isCollapsed = isMobile ? false : isWide ? wideCollapsed : !narrowExpanded;
+    const isCollapsed = isMobile ? false : isCoversRoute ? !coversExpandedOverride : isWide ? wideCollapsed : !narrowExpanded;
 
     const handleToggleCollapse = () => {
         if (isMobile) {
             setMobileDrawerOpen(false);
+            return;
+        }
+        if (isCoversRoute) {
+            setCoversExpandedOverride((prev) => !prev);
             return;
         }
         if (isWide) {
@@ -314,9 +330,10 @@ export function CommerceSidebarNav({ className, features: featuresOverride, mobi
         onNavigate?.(path);
     };
 
-    const renderChildLink = (child: CommerceNavChild, inPopover = false) => {
+    const renderChildLink = (child: CommerceNavChild, inPopover = false, isTopLevel = false) => {
         const isActive = matchCommerceNavPath(pathname, child.path);
         const label = t(child.labelKey, { defaultValue: child.defaultLabel });
+        const ChildIcon = child.icon;
         return (
             <Link
                 key={child.id}
@@ -325,15 +342,22 @@ export function CommerceSidebarNav({ className, features: featuresOverride, mobi
                 data-commerce-nav-id={child.id}
                 data-commerce-nav-path={child.path}
                 data-commerce-nav-popover-item={inPopover ? "true" : undefined}
-                className={cn("commerce-sidebar-link", isActive && "is-active")}
+                className={cn("commerce-sidebar-link", isTopLevel && "is-top-level", isActive && "is-active")}
                 onClick={() => handleChildClick(child.path)}
                 onPointerEnter={() => preloadShopPage(child.path)}
                 onFocus={() => preloadShopPage(child.path)}
+                title={label}
             >
+                {ChildIcon ? <ChildIcon className="commerce-sidebar-item-icon" strokeWidth={1.65} aria-hidden /> : null}
                 <span className="commerce-sidebar-link-label">{label}</span>
             </Link>
         );
     };
+
+    const showHomeItem = isCommerceNavChildEnabled(COMMERCE_HOME_NAV_ITEM, features);
+    const homeLabel = t(COMMERCE_HOME_NAV_ITEM.labelKey, { defaultValue: COMMERCE_HOME_NAV_ITEM.defaultLabel });
+    const isHomeActive = matchCommerceNavPath(pathname, COMMERCE_HOME_NAV_ITEM.path);
+    const HomeIcon = COMMERCE_HOME_NAV_ITEM.icon ?? Home;
 
     const toggleLabel = isMobile ? t("nav.commerce.closeSidebar", { defaultValue: "关闭导航菜单" }) : isCollapsed ? t("shell.expandSidebarMenu", { defaultValue: "展开侧栏" }) : t("shell.collapseSidebar", { defaultValue: "收起侧栏" });
 
@@ -354,6 +378,27 @@ export function CommerceSidebarNav({ className, features: featuresOverride, mobi
             </div>
 
             <nav className="commerce-sidebar-scroll" aria-label={navLabel}>
+                {showHomeItem ? (
+                    isCollapsed ? (
+                        <Link
+                            to={COMMERCE_HOME_NAV_ITEM.path}
+                            aria-current={isHomeActive ? "page" : undefined}
+                            aria-label={homeLabel}
+                            title={homeLabel}
+                            data-commerce-nav-id={COMMERCE_HOME_NAV_ITEM.id}
+                            data-commerce-nav-path={COMMERCE_HOME_NAV_ITEM.path}
+                            className={cn("commerce-sidebar-rail-btn", isHomeActive && "is-active")}
+                            onClick={() => handleChildClick(COMMERCE_HOME_NAV_ITEM.path)}
+                            onPointerEnter={() => preloadShopPage(COMMERCE_HOME_NAV_ITEM.path)}
+                            onFocus={() => preloadShopPage(COMMERCE_HOME_NAV_ITEM.path)}
+                        >
+                            <HomeIcon className="commerce-sidebar-icon" strokeWidth={1.65} aria-hidden />
+                        </Link>
+                    ) : (
+                        <div className="commerce-sidebar-home-wrap">{renderChildLink(COMMERCE_HOME_NAV_ITEM, false, true)}</div>
+                    )
+                ) : null}
+
                 {visibleGroups.map((group) => {
                     const Icon = group.icon;
                     const groupLabel = t(group.labelKey, { defaultValue: group.defaultLabel });
@@ -389,10 +434,7 @@ export function CommerceSidebarNav({ className, features: featuresOverride, mobi
                                 data-commerce-nav-group-toggle={group.key}
                                 onClick={() => handleToggleGroup(group.key)}
                             >
-                                <span className="commerce-sidebar-group-main">
-                                    <Icon className="commerce-sidebar-icon" aria-hidden />
-                                    <span className="commerce-sidebar-group-label">{groupLabel}</span>
-                                </span>
+                                <span className="commerce-sidebar-group-label">{groupLabel}</span>
                                 <ChevronRight className={cn("commerce-sidebar-chevron", isExpanded && "is-open")} aria-hidden />
                             </button>
                             <div id={panelId} className={cn("commerce-sidebar-children", isExpanded && "is-open")}>

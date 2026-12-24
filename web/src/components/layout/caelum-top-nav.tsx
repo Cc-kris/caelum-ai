@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Dropdown, Popover, type MenuProps } from "antd";
-import { Activity, AlertCircle, ArrowRight, ChevronDown, Coins, Ellipsis, FolderOpen, History as HistoryIcon, PanelLeftClose, PanelLeftOpen, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, ChevronDown, Coins, FolderOpen, History as HistoryIcon, ListChecks, PanelLeftClose, PanelLeftOpen, Puzzle, RefreshCw, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { LanguageMenu } from "@/components/layout/language-menu";
@@ -15,7 +15,6 @@ import { EmptyState } from "@/components/ui/product/empty-state";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useWalletBalance } from "@/hooks/use-wallet-balance";
 import { currentLocale } from "@/i18n";
-import { recordLastWorkspaceRoute } from "@/lib/admin-return-route";
 import { hasAnyCommerceFeature, isCommercePath, type CommerceFeatureFlags } from "@/lib/commerce-route-scope";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { cn } from "@/lib/utils";
@@ -218,7 +217,7 @@ export function ActiveJobsPanel({ generalTasks, shopJobs, generalError = false, 
                         </button>
                     </div>
                 ) : (
-                    <EmptyState size="compact" icon={Activity} title="暂无运行中任务" description="生成、复刻与成片任务会在这里汇总展示。" />
+                    <EmptyState size="compact" icon={ListChecks} title="暂无运行中任务" description="生成、复刻与成片任务会在这里汇总展示。" />
                 )
             ) : (
                 <>
@@ -327,10 +326,9 @@ function taskHref(task: GenerationTask): string {
     return `/tasks?taskId=${encodeURIComponent(task.id)}`;
 }
 
-export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenCommandPalette: _onOpenCommandPalette }: CaelumTopNavProps) {
+export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenCommandPalette }: CaelumTopNavProps) {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
-    const navigate = useNavigate();
     const appearance = useAppearanceStore((state) => state.appearance);
     const theme = useThemeStore((state) => state.theme);
     const setTheme = useThemeStore((state) => state.setTheme);
@@ -341,10 +339,7 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
     const BalanceMark = useThemePack()?.creditMark ?? Coins;
 
     const [channelMenuOpen, setChannelMenuOpen] = useState(false);
-    const [overflowOpen, setOverflowOpen] = useState(false);
     const [jobsPopoverOpen, setJobsPopoverOpen] = useState(false);
-    const overflowRef = useRef<HTMLDivElement>(null);
-    const overflowTriggerRef = useRef<HTMLButtonElement>(null);
     const channelTriggerRef = useRef<HTMLButtonElement>(null);
 
     const creditsEnabled = Boolean(user && features.creditsEnabled);
@@ -405,27 +400,8 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
 
     useEffect(() => {
         setChannelMenuOpen(false);
-        setOverflowOpen(false);
         setJobsPopoverOpen(false);
     }, [pathname, search, isMobileNav]);
-
-    useEffect(() => {
-        if (!overflowOpen) return;
-        const handlePointerDown = (event: PointerEvent) => {
-            if (!overflowRef.current?.contains(event.target as Node)) setOverflowOpen(false);
-        };
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== "Escape" || event.defaultPrevented) return;
-            setOverflowOpen(false);
-            overflowTriggerRef.current?.focus();
-        };
-        document.addEventListener("pointerdown", handlePointerDown);
-        document.addEventListener("keydown", handleKeyDown);
-        return () => {
-            document.removeEventListener("pointerdown", handlePointerDown);
-            document.removeEventListener("keydown", handleKeyDown);
-        };
-    }, [overflowOpen]);
 
     useEffect(() => {
         if (!channelMenuOpen) return;
@@ -443,11 +419,6 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
             onToggleSidebar();
         }
         setChannelMenuOpen(nextOpen);
-    };
-
-    const handleAdminClick = () => {
-        recordLastWorkspaceRoute(pathname + search);
-        navigate("/admin");
     };
 
     const resourceDropdownItems: MenuProps["items"] = resourceItems.map((item) => {
@@ -516,10 +487,12 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
         />
     );
 
+    const showSidebarToggle = hasSidebar && (isMobileNav || !sidebarOpen);
+
     return (
-        <header className="caelum-top-nav h-14 shrink-0 flex items-center justify-between px-3 border-b">
+        <header className="caelum-top-nav shrink-0 flex items-center justify-between px-3 border-b">
             <div className="caelum-top-nav-left">
-                {hasSidebar ? (
+                {showSidebarToggle ? (
                     <button type="button" className="caelum-top-nav-icon-btn" aria-expanded={sidebarOpen} aria-label={sidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")} onClick={onToggleSidebar}>
                         {sidebarOpen ? <PanelLeftClose className="size-4" aria-hidden /> : <PanelLeftOpen className="size-4" aria-hidden />}
                     </button>
@@ -570,34 +543,26 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
             <div className="caelum-top-nav-right">
                 <WorkspaceTopBarExtensionSlot />
 
-                {creditsEnabled ? (
-                    <>
-                        <div className="caelum-top-nav-wallet">
-                            <button type="button" className="caelum-top-nav-credit-pill" aria-label={t("shell.openWallet", { balance })} onClick={() => openWorkspaceWallet()}>
-                                <BalanceMark className="size-3.5 shrink-0" aria-hidden />
-                                <span className="hidden sm:inline">{t("shell.credits")}</span>
-                                <strong>{balance}</strong>
-                            </button>
-                            <button type="button" className="caelum-top-nav-topup-btn hidden xl:inline-flex" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
-                                {t("account.wallet.tabTopup")}
-                            </button>
-                        </div>
-                        <span className="caelum-top-nav-divider hidden lg:block" aria-hidden="true" />
-                    </>
-                ) : null}
-
                 {user ? (
                     <>
+                        {creditsEnabled ? (
+                            <button type="button" className="caelum-top-nav-credit-pill" aria-label={t("shell.openWallet", { balance })} title={`${t("shell.credits")} ${balance} · ${t("account.wallet.tabTopup")}`} onClick={() => openWorkspaceWallet()}>
+                                <BalanceMark className="size-3.5 shrink-0 opacity-75" aria-hidden />
+                                <strong>{balance}</strong>
+                            </button>
+                        ) : null}
+
                         <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button caelum-top-nav-icon-btn" autoOpen />
+
                         <Popover open={jobsPopoverOpen} onOpenChange={setJobsPopoverOpen} trigger="click" placement="bottomRight" arrow={false} content={jobsPopoverContent}>
                             <button
                                 type="button"
-                                className="caelum-top-nav-icon-btn"
+                                className={cn("caelum-top-nav-icon-btn", groupedJobs.total > 0 && "is-jobs-active", jobsLoadError && "is-jobs-error")}
                                 aria-label={groupedJobs.total > 0 ? `运行中任务，共 ${groupedJobs.total} 项` : jobsLoadError ? "运行中任务（加载失败）" : "运行中任务"}
                                 title={jobsLoadError ? "任务列表加载失败，点击重试" : "运行中任务"}
                                 aria-expanded={jobsPopoverOpen}
                             >
-                                <Activity className="size-4" aria-hidden />
+                                <ListChecks className="size-4" aria-hidden />
                                 {groupedJobs.total > 0 ? (
                                     <span className="caelum-top-nav-task-badge" data-testid="active-jobs-badge">
                                         {groupedJobs.total > 99 ? "99+" : groupedJobs.total}
@@ -610,46 +575,14 @@ export function CaelumTopNav({ hasSidebar, sidebarOpen, onToggleSidebar, onOpenC
                             </button>
                         </Popover>
                     </>
-                ) : null}
+                ) : (
+                    <div className="caelum-top-nav-utilities">
+                        <AnimatedThemeToggler className="app-workspace-topbar-icon-button caelum-top-nav-icon-btn" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
+                        <LanguageMenu className="caelum-top-nav-icon-btn" />
+                    </div>
+                )}
 
-                <div className="caelum-top-nav-utilities hidden lg:flex">
-                    <AnimatedThemeToggler className="app-workspace-topbar-icon-button caelum-top-nav-icon-btn" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
-                    <LanguageMenu className="caelum-top-nav-icon-btn" />
-                </div>
-
-                <div ref={overflowRef} className="caelum-top-nav-overflow-container lg:hidden">
-                    <button
-                        ref={overflowTriggerRef}
-                        type="button"
-                        className="caelum-top-nav-icon-btn"
-                        aria-label={t("shell.account.actions")}
-                        aria-expanded={overflowOpen}
-                        aria-controls="caelum-top-nav-overflow"
-                        onClick={() => setOverflowOpen((open) => !open)}
-                    >
-                        <Ellipsis className="size-4" aria-hidden />
-                    </button>
-                    {overflowOpen ? (
-                        <div id="caelum-top-nav-overflow" className="caelum-top-nav-overflow-panel">
-                            <div className="caelum-top-nav-overflow-row">
-                                <span>{t("shell.toggleTheme")}</span>
-                                <AnimatedThemeToggler className="app-workspace-topbar-icon-button caelum-top-nav-icon-btn" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
-                            </div>
-                            <div className="caelum-top-nav-overflow-row">
-                                <span>{t("language.label")}</span>
-                                <LanguageMenu className="caelum-top-nav-icon-btn" />
-                            </div>
-                        </div>
-                    ) : null}
-                </div>
-
-                {user?.role === "admin" ? (
-                    <button type="button" className="caelum-top-nav-icon-btn" aria-label={t("shell.account.adminConsole")} title={t("shell.account.adminConsole")} onClick={handleAdminClick}>
-                        <ShieldCheck className="size-4" aria-hidden />
-                    </button>
-                ) : null}
-
-                <WorkspaceAccountMenu />
+                <WorkspaceAccountMenu onOpenCommandPalette={onOpenCommandPalette} />
             </div>
         </header>
     );

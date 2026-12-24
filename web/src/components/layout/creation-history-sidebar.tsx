@@ -30,6 +30,7 @@ import { CanvasNodeType } from "@/types/canvas";
 import "./creation-history-sidebar.css";
 
 export const CREATION_SIDEBAR_COLLAPSED_KEY = "caelum:create-sidebar-collapsed";
+const CREATION_SIDEBAR_COLLAPSED_EVENT = "caelum:create-sidebar-collapsed-change";
 const PAGE_SIZE = 5;
 const SEARCH_DEBOUNCE_MS = 300;
 const conversationIcons = { video: Video, image: ImageIcon, text: FileText };
@@ -53,10 +54,28 @@ export function writeCreationSidebarCollapsed(collapsed: boolean): void {
     try {
         if (typeof window !== "undefined") {
             window.localStorage.setItem(CREATION_SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+            window.dispatchEvent(new Event(CREATION_SIDEBAR_COLLAPSED_EVENT));
         }
     } catch {
         // localStorage 不可用时保留当前内存状态，不能阻断侧栏交互。
     }
+}
+
+function subscribeCreationSidebarCollapsed(listener: () => void): () => void {
+    if (typeof window === "undefined") return () => {};
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === CREATION_SIDEBAR_COLLAPSED_KEY) listener();
+    };
+    window.addEventListener(CREATION_SIDEBAR_COLLAPSED_EVENT, listener);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+        window.removeEventListener(CREATION_SIDEBAR_COLLAPSED_EVENT, listener);
+        window.removeEventListener("storage", handleStorage);
+    };
+}
+
+export function useCreationSidebarCollapsed(): boolean {
+    return useSyncExternalStore(subscribeCreationSidebarCollapsed, readCreationSidebarCollapsed, () => false);
 }
 
 async function persistCreationSnapshot(scope: string, next: CreationConversation[], deletedId?: string): Promise<void> {

@@ -4,10 +4,10 @@
     --commerce-nav-width-mobile: 260px;
     --commerce-nav-surface: var(--user-surface, var(--background));
     --commerce-nav-hover: var(--user-surface-muted, var(--surface-hover));
-    --commerce-nav-border: var(--user-border, var(--border));
+    --commerce-nav-border: rgba(15, 23, 42, 0.08);
     --commerce-nav-ink: var(--user-ink, var(--foreground));
     --commerce-nav-ink-muted: var(--user-ink-muted, color-mix(in srgb, var(--foreground) 72%, transparent));
-    --commerce-nav-ink-soft: var(--user-ink-soft, color-mix(in srgb, var(--foreground) 52%, transparent));
+    --commerce-nav-ink-soft: var(--user-ink-soft, color-mix(in srgb, var(--foreground) 50%, transparent));
     --commerce-nav-transition: var(--user-motion, 180ms ease-out);
 
     position: relative;
@@ -20,6 +20,10 @@
     background: var(--commerce-nav-surface);
     color: var(--commerce-nav-ink);
     transition: width var(--commerce-nav-transition);
+}
+
+html.dark .commerce-sidebar-nav {
+    --commerce-nav-border: rgba(255, 255, 255, 0.07);
 }
 
 .commerce-sidebar-nav.is-collapsed {
@@ -98,67 +102,64 @@
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: var(--space-1-half);
+    gap: 2px;
     overflow-y: auto;
-    padding: var(--space-3) var(--space-2-half);
+    padding: 10px;
 }
 
 .commerce-sidebar-nav.is-collapsed .commerce-sidebar-scroll {
     align-items: center;
+    gap: 4px;
     padding-inline: var(--space-1-half);
+}
+
+.commerce-sidebar-home-wrap {
+    margin-bottom: 4px;
 }
 
 .commerce-sidebar-group {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: var(--space-half);
+    gap: 1px;
 }
 
+.commerce-sidebar-home-wrap + .commerce-sidebar-group,
 .commerce-sidebar-group + .commerce-sidebar-group {
-    margin-top: var(--space-1);
+    margin-top: 14px;
 }
 
 .commerce-sidebar-nav.is-collapsed .commerce-sidebar-group + .commerce-sidebar-group {
-    margin-top: var(--space-1);
+    margin-top: 2px;
 }
 
 .commerce-sidebar-group-toggle {
     display: flex;
     width: 100%;
-    min-height: 34px;
+    min-height: 24px;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-1-half) var(--space-2-half);
+    gap: 6px;
+    padding: 2px 10px;
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: 6px;
     background: transparent;
     color: var(--commerce-nav-ink-soft);
-    font-size: var(--fs-caption);
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
     text-align: left;
     cursor: pointer;
     user-select: none;
-    transition:
-        background-color var(--commerce-nav-transition),
-        color var(--commerce-nav-transition);
+    transition: color var(--commerce-nav-transition);
 }
 
 .commerce-sidebar-group-toggle:hover {
-    background: var(--commerce-nav-hover);
-    color: var(--commerce-nav-ink);
+    color: var(--commerce-nav-ink-muted);
 }
 
 .commerce-sidebar-group-toggle.is-active {
-    color: var(--commerce-nav-ink);
-}
-
-.commerce-sidebar-group-main {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-2);
+    color: var(--commerce-nav-ink-muted);
 }
 
 .commerce-sidebar-group-label {
@@ -174,12 +175,26 @@
     flex: 0 0 16px;
 }
 
+.commerce-sidebar-item-icon {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 15px;
+    opacity: 0.72;
+}
+
 .commerce-sidebar-chevron {
-    width: 14px;
-    height: 14px;
-    flex: 0 0 14px;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
     color: var(--commerce-nav-ink-soft);
-    transition: transform var(--commerce-nav-transition);
+    opacity: 0.6;
+    transition:
+        transform var(--commerce-nav-transition),
+        opacity var(--commerce-nav-transition);
+}
+
+.commerce-sidebar-group-toggle:hover .commerce-sidebar-chevron {
+    opacity: 1;
 }
 
 .commerce-sidebar-chevron.is-open {
@@ -204,39 +219,59 @@
     display: flex;
     min-height: 0;
     flex-direction: column;
-    gap: var(--space-half);
+    gap: 2px;
     overflow: hidden;
-    padding-top: var(--space-half);
+    padding-top: 2px;
 }
 
 .commerce-sidebar-link {
     display: flex;
     width: 100%;
     min-width: 0;
-    min-height: 34px;
+    height: 32px;
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1-half) var(--space-2-half) var(--space-1-half) 34px;
-    border-radius: var(--r-md);
+    gap: 8px;
+    padding: 0 10px;
+    border-radius: 7px;
     color: var(--commerce-nav-ink-muted);
-    font-size: var(--fs-ui);
-    font-weight: 400;
-    line-height: 1.35;
+    font-size: var(--fs-ui, 13px);
+    font-weight: 450;
+    line-height: 1.2;
     text-decoration: none;
     transition:
         background-color var(--commerce-nav-transition),
         color var(--commerce-nav-transition);
 }
 
+.commerce-sidebar-link.is-top-level {
+    font-weight: 500;
+}
+
 .commerce-sidebar-link:hover {
-    background: var(--commerce-nav-hover);
+    background: rgba(0, 0, 0, 0.04);
     color: var(--commerce-nav-ink);
 }
 
+html.dark .commerce-sidebar-link:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.commerce-sidebar-link:hover .commerce-sidebar-item-icon,
+.commerce-sidebar-link.is-active .commerce-sidebar-item-icon {
+    opacity: 1;
+}
+
 .commerce-sidebar-link.is-active {
-    background: var(--control-selected-bg);
-    color: var(--control-selected-fg);
+    background: rgba(0, 0, 0, 0.055);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+    color: var(--commerce-nav-ink);
     font-weight: 500;
+}
+
+html.dark .commerce-sidebar-link.is-active {
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    color: #f4f4f5;
 }
 
 .commerce-sidebar-link-label {
@@ -268,8 +303,13 @@
 }
 
 .commerce-sidebar-rail-btn.is-active {
-    background: var(--control-selected-bg);
-    color: var(--control-selected-fg);
+    background: rgba(0, 0, 0, 0.06);
+    color: var(--commerce-nav-ink);
+}
+
+html.dark .commerce-sidebar-rail-btn.is-active {
+    background: rgba(255, 255, 255, 0.09);
+    color: #f4f4f5;
 }
 
 .commerce-sidebar-nav :is(a, button):focus-visible,

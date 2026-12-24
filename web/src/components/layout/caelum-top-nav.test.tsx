@@ -38,6 +38,7 @@ before(async () => {
         SVGElement: dom.SVGElement,
         Element: dom.Element,
         Node: dom.Node,
+        ShadowRoot: dom.ShadowRoot,
         Event: dom.Event,
         CustomEvent: dom.CustomEvent,
         MouseEvent: dom.MouseEvent,
@@ -390,9 +391,10 @@ describe("CaelumTopNav", () => {
         assert.equal(html.includes("caelum-top-nav-credit-pill"), false);
         assert.equal(html.includes("运行中任务"), false);
         assert.equal(html.includes('data-nav-id="resources"'), true);
+        assert.equal(html.includes("caelum-top-nav-utilities"), true);
     });
 
-    it("renders commerce link when enabled and shows admin/wallet/jobs controls for admin user", async () => {
+    it("renders commerce link when enabled, consolidates wallet/jobs controls, and keeps admin/theme/language inside account menu", async () => {
         const admin: LocalUser = {
             id: "admin-1",
             username: "admin",
@@ -418,8 +420,62 @@ describe("CaelumTopNav", () => {
         assert.equal(html.includes("/toolbox/image"), false);
         assert.equal(html.includes("/toolbox/video"), false);
         assert.equal(html.includes("caelum-top-nav-credit-pill"), true);
+        assert.equal(html.includes("caelum-top-nav-topup-btn"), false);
         assert.equal(html.includes("运行中任务"), true);
-        assert.equal(html.includes("管理员后台") || html.includes("adminConsole"), true);
+        assert.equal(html.includes("caelum-top-nav-utilities"), false);
+        assert.equal(html.includes("管理员后台") || html.includes("adminConsole"), false);
         assert.equal(html.includes("团队邀请"), false);
+    });
+
+    it("exposes theme toggle, language menu, and admin console entry inside the opened account menu", async () => {
+        const admin: LocalUser = {
+            id: "admin-2",
+            username: "admin2",
+            displayName: "Admin Two",
+            role: "admin",
+            status: "active",
+        };
+        useUserStore.setState({
+            hydrated: true,
+            user: admin,
+            features: { ...defaultFeatureAvailability, creditsEnabled: true },
+        });
+        const container = dom.document.createElement("div");
+        dom.document.body.appendChild(container);
+        const root = createRoot(container as unknown as Element);
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false, enabled: false, gcTime: 0 } },
+        });
+        try {
+            const { CaelumTopNav } = topNavModule;
+            await act(async () => {
+                root.render(
+                    <QueryClientProvider client={queryClient}>
+                        <MemoryRouter initialEntries={["/shop"]}>
+                            <CaelumTopNav hasSidebar sidebarOpen={false} onToggleSidebar={() => {}} onOpenCommandPalette={() => {}} />
+                        </MemoryRouter>
+                    </QueryClientProvider>,
+                );
+            });
+            const trigger = container.querySelector(".app-workspace-account-trigger") as unknown as HTMLButtonElement | null;
+            assert.ok(trigger, "expected account menu trigger");
+            await act(async () => {
+                trigger.click();
+            });
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+            const portalHtml = dom.document.body.innerHTML;
+            assert.equal(portalHtml.includes('href="/admin"'), true);
+            assert.equal(portalHtml.includes("language-menu-trigger"), true);
+            assert.equal(portalHtml.includes("切换") || portalHtml.includes("toggleTheme") || portalHtml.includes("主题"), true);
+        } finally {
+            await queryClient.cancelQueries();
+            await act(async () => {
+                root.unmount();
+            });
+            container.remove();
+            queryClient.clear();
+        }
     });
 });

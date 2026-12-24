@@ -840,7 +840,7 @@ html:not(.dark) .creation-mode-pill-indicator {
 /* Studio Bento Grid (Spotlight + Skills 2x2 + Capabilities Matrix) */
 .creation-studio-bento {
     display: grid;
-    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1.06fr) minmax(0, 2.02fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.25fr);
     gap: 12px;
     margin-top: 22px;
     align-items: stretch;
@@ -1058,8 +1058,8 @@ html:not(.dark) .creation-bento-tile:hover {
 .creation-bento-tile {
     display: flex;
     align-items: center;
-    gap: 11px;
-    padding: 10px 12px;
+    gap: 9px;
+    padding: 10px 10px;
     border: 0;
     border-radius: 16px;
     background: color-mix(in srgb, var(--user-ink) 4.5%, transparent);
@@ -1082,10 +1082,10 @@ html:not(.dark) .creation-bento-tile:hover {
     opacity: 0.55;
 }
 .creation-bento-tile-thumb {
-    width: 48px;
-    height: 48px;
-    flex: 0 0 48px;
-    border-radius: 11px;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 10px;
     overflow: hidden;
     background: var(--library-cover-surface);
 }
@@ -1125,7 +1125,7 @@ html:not(.dark) .creation-bento-tile:hover {
     text-overflow: ellipsis;
 }
 .creation-bento-tile-copy small {
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--user-ink-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -1193,7 +1193,7 @@ html:not(.dark) .creation-bento-tile:hover {
     color: var(--user-ink-muted);
     font-variant-numeric: tabular-nums;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1220px) {
     .creation-studio-bento {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
