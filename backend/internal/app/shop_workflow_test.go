@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -118,39 +119,11 @@ func TestShopWorkflowListAndOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc struct {
-		Source            string `json:"source"`
-		SourceWorkflowKey string `json:"sourceWorkflowKey"`
-		Nodes             []struct {
-			ID string `json:"id"`
-		} `json:"nodes"`
-		Connections []struct {
-			ID         string `json:"id"`
-			FromNodeID string `json:"fromNodeId"`
-			ToNodeID   string `json:"toNodeId"`
-		} `json:"connections"`
-	}
-	if err := json.Unmarshal([]byte(project.PayloadJSON), &doc); err != nil {
+	_, index, err := loadOfficialShopWorkflowCatalog()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Source != "shop_workflow" || doc.SourceWorkflowKey != targetKey {
-		t.Fatalf("unexpected cloned canvas source metadata: %+v", doc)
-	}
-	if len(doc.Nodes) != 3 || len(doc.Connections) != 2 {
-		t.Fatalf("unexpected cloned graph counts: nodes=%d conns=%d", len(doc.Nodes), len(doc.Connections))
-	}
-	nodeIDs := make(map[string]bool, len(doc.Nodes))
-	for _, n := range doc.Nodes {
-		if n.ID == "product" || n.ID == "hero" || n.ID == "detail" {
-			t.Fatalf("cloned node ID was not regenerated: %q", n.ID)
-		}
-		nodeIDs[n.ID] = true
-	}
-	for _, edge := range doc.Connections {
-		if !nodeIDs[edge.FromNodeID] || !nodeIDs[edge.ToNodeID] {
-			t.Fatalf("cloned connection references missing node: %+v", edge)
-		}
-	}
+	checkShopWorkflowClone(t, index[targetKey], project.PayloadJSON)
 
 	// Admin overrides featured, sortOrder, and category on a second template.
 	featuredTrue := true
@@ -508,5 +481,166 @@ func TestShopWorkflowSubmitAndReview(t *testing.T) {
 	}
 	if overview.Total != 120 || len(overview.Catalog) != 120 || len(overview.Submissions) != 2 {
 		t.Fatalf("unexpected admin overview: total=%d catalog=%d submissions=%d", overview.Total, len(overview.Catalog), len(overview.Submissions))
+	}
+}
+
+func TestShopWorkflowCatalogGraphs(t *testing.T) {
+	catalog, _, err := loadOfficialShopWorkflowCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) != 120 {
+		t.Fatalf("catalog size = %d, want 120", len(catalog))
+	}
+	want := map[string]int{"主图套图": 25, "详情页策划": 20, "服饰与模特 Lookbook": 25, "短视频带货": 20, "种草图文矩阵": 15, "跨境出海套件": 15}
+	counts := make(map[string]int)
+	for _, tpl := range catalog {
+		stem := strings.TrimPrefix(tpl.Key, "image-")
+		cover := "/commerce-workflows/images/" + stem
+		if stem == tpl.Key || tpl.CoverURL != cover+".webp" || tpl.CoverThumbnailURL != cover+"-thumb.webp" {
+			t.Errorf("%s: catalog covers no longer match the original key", tpl.Key)
+		}
+		counts[tpl.Category]++
+		payload, err := instantiateClonedCanvasPayload("project", tpl.Title, tpl.Key, tpl.Nodes, tpl.Connections, time.Now())
+		if err != nil {
+			t.Fatalf("%s: %v", tpl.Key, err)
+		}
+		checkShopWorkflowClone(t, tpl, payload)
+	}
+	if !maps.Equal(counts, want) {
+		t.Errorf("category distribution = %v, want %v", counts, want)
+	}
+}
+
+func checkShopWorkflowClone(t *testing.T, tpl officialShopWorkflowTemplate, payload string) {
+	t.Helper()
+	var doc struct {
+		Source, SourceWorkflowKey string
+		Nodes                     []struct {
+			ID, Type      string
+			Position      struct{ X, Y int }
+			Width, Height int
+			Metadata      struct {
+				Role, GenerationMode, Content, Prompt, ComposerContent                  string
+				VideoReferenceMode, VideoStartFrameNodeID, VideoEndFrameNodeID, Seconds string
+				Placeholder                                                             bool
+			}
+		}
+		Connections []struct{ ID, FromNodeID, ToNodeID string }
+	}
+	if err := json.Unmarshal([]byte(payload), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Source != "shop_workflow" || doc.SourceWorkflowKey != tpl.Key {
+		t.Fatalf("%s: incorrect clone source %q/%q", tpl.Key, doc.Source, doc.SourceWorkflowKey)
+	}
+	if len(doc.Nodes) < 6 || len(doc.Nodes) > 9 || len(doc.Connections) < 5 || len(doc.Nodes) != len(tpl.Nodes) || len(doc.Connections) != len(tpl.Connections) {
+		t.Fatalf("%s: unexpected clone size: %d nodes, %d edges", tpl.Key, len(doc.Nodes), len(doc.Connections))
+	}
+	// Both arrays keep template order. Check all endpoints, not just membership in the new ID set.
+	ids := make(map[string]string)
+	seen := make(map[string]bool)
+	byID := make(map[string]int)
+	types := make(map[string]int)
+	for i, node := range doc.Nodes {
+		old, _ := tpl.Nodes[i]["id"].(string)
+		if old == "" || ids[old] != "" || node.ID == "" || node.ID == old || seen[node.ID] {
+			t.Fatalf("%s: invalid node remapping %q -> %q", tpl.Key, old, node.ID)
+		}
+		ids[old], seen[node.ID], byID[node.ID] = node.ID, true, i
+		types[node.Type]++
+		m := node.Metadata
+		if m.GenerationMode != node.Type || strings.TrimSpace(m.Prompt) == "" || m.ComposerContent != m.Prompt || (node.Type == "text" && strings.TrimSpace(m.Content) == "") {
+			t.Errorf("%s/%s: missing generation prompt, mode or text guide", tpl.Key, old)
+		}
+		p := node.Position
+		if (p.X != 80 && p.X != 440 && p.X != 820 && p.X != 1220) || p.Y < 80 || node.Width <= 0 || node.Height <= 0 {
+			t.Errorf("%s/%s: invalid geometry", tpl.Key, old)
+		}
+		for _, other := range doc.Nodes[:i] {
+			q := other.Position
+			if p.X < q.X+other.Width && q.X < p.X+node.Width && p.Y < q.Y+other.Height && q.Y < p.Y+node.Height {
+				t.Errorf("%s/%s: overlapping nodes", tpl.Key, old)
+			}
+		}
+	}
+	wantTypes := map[string]map[string]int{
+		"主图套图":           {"image": 5, "text": 1, "video": 1},
+		"详情页策划":          {"image": 6, "text": 2},
+		"服饰与模特 Lookbook": {"image": 6, "text": 1, "video": 1},
+		"短视频带货":          {"image": 4, "text": 1, "video": 2},
+		"种草图文矩阵":         {"image": 5, "text": 2},
+		"跨境出海套件":         {"image": 5, "text": 2},
+	}
+	if !maps.Equal(types, wantTypes[tpl.Category]) {
+		t.Errorf("%s: unexpected %s node types %v", tpl.Key, tpl.Category, types)
+	}
+	incoming := make(map[string]map[string]bool)
+	outgoing := make(map[string]bool)
+	for i, edge := range doc.Connections {
+		raw := tpl.Connections[i]
+		from, to := edge.FromNodeID, edge.ToNodeID
+		oldFrom, _ := raw["fromNodeId"].(string)
+		oldTo, _ := raw["toNodeId"].(string)
+		if from == "" || to == "" || from != ids[oldFrom] || to != ids[oldTo] || edge.ID == "" || seen[edge.ID] || edge.ID == raw["id"] {
+			t.Fatalf("%s: invalid remapped edge %+v", tpl.Key, edge)
+		}
+		// Strictly increasing columns also rule out cycles and self-loops.
+		if doc.Nodes[byID[from]].Position.X >= doc.Nodes[byID[to]].Position.X || incoming[to][from] {
+			t.Fatalf("%s: backward or duplicate edge %s -> %s", tpl.Key, oldFrom, oldTo)
+		}
+		if incoming[to] == nil {
+			incoming[to] = make(map[string]bool)
+		}
+		incoming[to][from], outgoing[from], seen[edge.ID] = true, true, true
+	}
+	for i, node := range doc.Nodes {
+		old := tpl.Nodes[i]["id"]
+		m, inputs := node.Metadata, incoming[node.ID]
+		if node.Position.X == 80 {
+			if node.Type != "image" || m.Role != "input" || !m.Placeholder || len(inputs) != 0 || !outgoing[node.ID] || !incoming[ids["plan"]][node.ID] {
+				t.Errorf("%s/%s: disconnected or invalid upload", tpl.Key, old)
+			}
+			continue
+		}
+		if m.Role != "output" || len(inputs) == 0 {
+			t.Errorf("%s/%s: missing output role or inputs", tpl.Key, old)
+		}
+		switch node.Type {
+		case "image":
+			creative := "plan"
+			if tpl.Category == "服饰与模特 Lookbook" {
+				if old != "hero" {
+					creative = "hero"
+				} else if !inputs[ids["reference"]] {
+					t.Errorf("%s: missing model reference", tpl.Key)
+				}
+			}
+			if !inputs[ids["product"]] || !inputs[ids[creative]] {
+				t.Errorf("%s/%s: missing direct image or creative reference", tpl.Key, old)
+			}
+		case "text":
+			hasVisual := false
+			for id := range inputs {
+				source := doc.Nodes[byID[id]]
+				if source.Type == "image" && source.Metadata.Role == "output" {
+					hasVisual = true
+				}
+			}
+			if old != "plan" && (!inputs[ids["plan"]] || !hasVisual) {
+				t.Errorf("%s/%s: copy needs plan and visuals", tpl.Key, old)
+			}
+		case "video":
+			start, end := ids["hero"], ""
+			switch old {
+			case "opening":
+				start = ids["hook"]
+			case "feature":
+				start, end = ids["demo"], ids["contrast"]
+			}
+			if m.VideoReferenceMode != "frames" || m.Seconds != "5" || m.VideoStartFrameNodeID != start || m.VideoEndFrameNodeID != end || !inputs[start] || (old == "feature" && !inputs[end]) {
+				t.Errorf("%s/%s: incorrect video frame bindings", tpl.Key, old)
+			}
+		}
 	}
 }

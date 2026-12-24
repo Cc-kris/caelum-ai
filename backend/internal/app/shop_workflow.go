@@ -872,6 +872,22 @@ func instantiateClonedCanvasPayload(projectID string, title string, sourceKey st
 		clonedNodes = append(clonedNodes, copyNode)
 	}
 
+	// Frame slots point to nodes independently of edges and may reference later nodes.
+	for _, node := range clonedNodes {
+		if node["type"] != "video" {
+			continue
+		}
+		meta, _ := node["metadata"].(map[string]any)
+		for _, field := range []string{"videoStartFrameNodeId", "videoEndFrameNodeId"} {
+			oldID, _ := meta[field].(string)
+			if newID, ok := nodeIDMap[oldID]; ok {
+				meta[field] = newID
+			} else {
+				delete(meta, field)
+			}
+		}
+	}
+
 	clonedConns := make([]map[string]any, 0, len(rawConns))
 	for _, edge := range rawConns {
 		fromOld, _ := edge["fromNodeId"].(string)
