@@ -8,7 +8,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+func videoReplicationAnalysisConfig() ecommerceProviderConfig {
+	cfg := ecommerceConfig()
+	if strings.TrimSpace(os.Getenv("TEXT_TIMEOUT_MS")) == "" {
+		cfg.TextTimeout = max(cfg.TextTimeout, 180*time.Second)
+	}
+	return cfg
+}
 
 func (s *Service) runVideoReplicationAnalysisModel(ctx context.Context, userID, requestedModel, system, prompt string, images []string, out any) error {
 	if len(images) == 0 {
@@ -22,7 +31,7 @@ func (s *Service) runVideoReplicationAnalysisModel(ctx context.Context, userID, 
 	if modelID == "" {
 		modelID = strings.TrimSpace(settings.AnalysisLogicalModelID)
 	}
-	cfg := ecommerceConfig()
+	cfg := videoReplicationAnalysisConfig()
 	if modelID != "" {
 		ref := EcommerceAgentModelRef{LogicalModelID: modelID}
 		resolved, err := s.ecommerceConfiguredTextFor(userID, cfg, ref, "视频分析")

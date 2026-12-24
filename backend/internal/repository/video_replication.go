@@ -467,6 +467,14 @@ func switchActiveRunTx(tx *gorm.DB, projectID, targetRunID string) error {
 
 // --- Segments ---
 
+func (r *Repository) FailedVideoSegmentRunID(userID, taskID string) (string, error) {
+	var runID string
+	err := r.db.Model(&model.VideoReplicationSegment{}).
+		Where("user_id = ? AND task_id = ? AND status = ?", userID, taskID, model.VideoReplicationStatusFailed).
+		Limit(1).Pluck("run_id", &runID).Error
+	return runID, err
+}
+
 func (r *Repository) ListVideoReplicationSegments(runID string) ([]model.VideoReplicationSegment, error) {
 	var segs []model.VideoReplicationSegment
 	err := r.db.Where("run_id = ?", runID).

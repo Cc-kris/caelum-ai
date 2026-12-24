@@ -23,6 +23,7 @@ type taskTerminalCoordinator struct {
 	userFacingMessage     func(error) string
 	logFailedAttempt      func(model.Task, error)
 	syncCommerceExecution func(*model.Task) error
+	syncRecoveredVideo    func(*model.Task) error
 }
 
 type taskTerminalRepository interface {
@@ -75,6 +76,7 @@ func newTaskTerminalCoordinator(s *Service) *taskTerminalCoordinator {
 		userFacingMessage:     s.UserFacingErrorMessage,
 		logFailedAttempt:      s.ensureFailedProviderAttemptLogged,
 		syncCommerceExecution: s.syncCommerceExecutionFromTask,
+		syncRecoveredVideo:    s.syncRecoveredVideoSegment,
 	}
 }
 
@@ -252,6 +254,11 @@ func (c *taskTerminalCoordinator) handleSuccessWithSettlement(task *model.Task, 
 	if completedTask != nil && c.syncCommerceExecution != nil {
 		if syncErr := c.syncCommerceExecution(completedTask); syncErr != nil {
 			_ = c.logger.log(task.UserID, task.ID, "warn", "同步电商 execution 成功态失败，继续任务收尾", syncErr.Error())
+		}
+	}
+	if completedTask != nil && completedTask.MediaRecoveryJSON != "" && completedTask.ProjectID != "" && capabilityFromTaskType(completedTask.Type) == "video" && c.syncRecoveredVideo != nil {
+		if syncErr := c.syncRecoveredVideo(completedTask); syncErr != nil {
+			_ = c.logger.log(task.UserID, task.ID, "warn", "同步视频复刻恢复结果失败，继续任务收尾", syncErr.Error())
 		}
 	}
 	settleBilling := func() error {

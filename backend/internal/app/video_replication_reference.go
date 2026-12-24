@@ -20,6 +20,60 @@ func normalizeVideoSegmentParams(input, config map[string]any, duration int64) {
 	input["config"] = config
 }
 
+// reference_to_video can also mean image-only references. Like MatchCapability,
+// require an input slot for the actual video on both the product and a route.
+func (s *Service) logicalModelSupportsVideoReference(modelID string) (bool, error) {
+	catalog, err := s.routeCatalogSnapshot()
+	if err != nil {
+		return false, err
+	}
+	logical, ok := catalog.Models[strings.TrimSpace(modelID)]
+	if !ok {
+		return false, BadAuthRequest("所选模型不可用")
+	}
+	acceptsVideo := func(spec CapabilitySpec) bool {
+		limit := spec.Inputs["video"]
+		return spec.Capability == "video" && limit.Min <= 1 && limit.Max >= 1
+	}
+	if acceptsVideo(logical.ProductSpec) {
+		for _, spec := range enabledLogicalRouteSpecs(logical.Routes) {
+			if acceptsVideo(spec) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (s *Service) applyVideoSegmentReference(input map[string]any, modelID, referenceID string, duration, start, end int64) error {
+	if referenceID == "" && input["referenceVideos"] == nil && input["referenceVideoStartMs"] == nil && input["referenceVideoEndMs"] == nil {
+		return nil
+	}
+	supported, err := s.logicalModelSupportsVideoReference(modelID)
+	if err != nil {
+		return err
+	}
+	if !supported {
+		// Params may still carry reference fields from a previously selected model.
+		delete(input, "referenceVideos")
+		delete(input, "referenceVideoStartMs")
+		delete(input, "referenceVideoEndMs")
+		return nil
+	}
+	if referenceID != "" {
+		ref := map[string]any{"storageKey": "resource:" + referenceID}
+		if duration > 0 {
+			ref["durationMs"] = videoReferenceDuration(start, end, duration)
+		}
+		input["referenceVideos"] = []any{ref}
+		if end > start {
+			input["referenceVideoStartMs"] = start
+			input["referenceVideoEndMs"] = end
+		}
+	}
+	return nil
+}
+
 func videoReferenceDuration(start, end, duration int64) int64 {
 	if end > start {
 		return end - start
@@ -30,8 +84,9 @@ func videoReferenceDuration(start, end, duration int64) int64 {
 // Reference billing probes the stored file, not the requested time window.
 // Never fall back to the complete source if a cut fails.
 func (s *Service) prepareCommerceDispatch(ctx context.Context, item *repository.CommercePendingItem) (CreateTaskRequest, error) {
-	if item.Kind != repository.CommercePendingVideoSegment || item.ReferenceResourceID == "" || item.EndMs <= item.StartMs {
-		return s.buildCommerceDispatchTaskRequest(item)
+	request, err := s.buildCommerceDispatchTaskRequest(item)
+	if err != nil || item.Kind != repository.CommercePendingVideoSegment || item.ReferenceResourceID == "" || item.EndMs <= item.StartMs || request.Input["referenceVideos"] == nil {
+		return request, err
 	}
 	start := item.StartMs
 	duration := videoReferenceDuration(start, item.EndMs, item.DurationMs)
@@ -54,7 +109,7 @@ func (s *Service) prepareCommerceDispatch(ctx context.Context, item *repository.
 		return CreateTaskRequest{}, BadAuthRequest("无法确认参考片段时长或时间窗超出源视频")
 	}
 	if start == 0 && duration == info.DurationMs {
-		return s.buildCommerceDispatchTaskRequest(item)
+		return request, nil
 	}
 	out := filepath.Join(dir, "segment.mp4")
 	bin := firstNonEmpty(strings.TrimSpace(os.Getenv("CANVAS_FFMPEG_PATH")), "ffmpeg")
@@ -70,7 +125,6 @@ func (s *Service) prepareCommerceDispatch(ctx context.Context, item *repository.
 	if err != nil {
 		return CreateTaskRequest{}, err
 	}
-	derived := *item
-	derived.ReferenceResourceID = resource.ID
-	return s.buildCommerceDispatchTaskRequest(&derived)
+	request.Input["referenceVideos"] = []any{map[string]any{"storageKey": "resource:" + resource.ID, "durationMs": duration}}
+	return request, nil
 }

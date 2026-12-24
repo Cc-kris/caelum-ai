@@ -906,7 +906,30 @@ func (s *Service) StartVideoReplicationAnalysis(ctx context.Context, userID, pro
 	return analysis, nil
 }
 
+func (s *Service) renewVideoAnalysisLease(ctx context.Context, analysisID, leaseOwner string) {
+	ticker := time.NewTicker(VideoReplicationAnalysisRenewInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			ok, err := s.repo.RenewVideoReplicationAnalysisLease(analysisID, leaseOwner, time.Now().UTC().Add(VideoReplicationAnalysisLeaseDuration))
+			if err != nil {
+				slog.Warn("analysis lease renewal failed", "analysisId", analysisID, "error", err)
+			} else if !ok {
+				return
+			}
+		}
+	}
+}
+
 func (s *Service) executeVideoReplicationAnalysis(ctx context.Context, analysisID, leaseOwner string, project *model.VideoReplicationProject, req StartVideoReplicationAnalysisRequest) error {
+	// Waiting behind a long inference can itself exceed the initial lease.
+	leaseCtx, stopRenewing := context.WithCancel(ctx)
+	defer stopRenewing()
+	go s.renewVideoAnalysisLease(leaseCtx, analysisID, leaseOwner)
+
 	release, err := s.acquireVideoAnalysisSlot(ctx)
 	if err != nil {
 		s.failAndRefundAnalysis(analysisID, "canceled", "分析已取消")
@@ -929,29 +952,6 @@ func (s *Service) executeVideoReplicationAnalysis(ctx context.Context, analysisI
 	if err != nil || !updated {
 		return err
 	}
-
-	// Lease renewal loop (every 20s extends lease by 60s).
-	renewDone := make(chan struct{})
-	defer close(renewDone)
-	go func() {
-		ticker := time.NewTicker(VideoReplicationAnalysisRenewInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-renewDone:
-				return
-			case <-ticker.C:
-				ok, err := s.repo.RenewVideoReplicationAnalysisLease(analysisID, leaseOwner, time.Now().UTC().Add(VideoReplicationAnalysisLeaseDuration))
-				if err != nil {
-					slog.Warn("analysis lease renewal failed", "analysisId", analysisID, "error", err)
-				} else if !ok {
-					return
-				}
-			}
-		}
-	}()
 
 	if ctx.Err() != nil {
 		s.failAndRefundAnalysis(analysisID, "canceled", "分析已取消")
@@ -1318,8 +1318,10 @@ func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoR
 		maps.Copy(config, nested)
 		normalizeVideoSegmentParams(params, config, duration)
 		referenceID := firstNonEmpty(strings.TrimSpace(segment.ReferenceResourceID), strings.TrimSpace(projectReferenceID))
+		var fullDuration int64
 		if referenceID != "" {
-			fullDuration, ok := referenceDurations[referenceID]
+			var ok bool
+			fullDuration, ok = referenceDurations[referenceID]
 			if !ok {
 				resource, resourceErr := s.repo.ResourceForUser(userID, referenceID)
 				if resourceErr != nil || resource == nil {
@@ -1332,14 +1334,12 @@ func (s *Service) quoteVideoReplicationSegments(userID string, segments []VideoR
 				fullDuration = info.DurationMs
 				referenceDurations[referenceID] = fullDuration
 			}
-			refDuration := fullDuration
-			if segment.EndMs > segment.StartMs {
-				if segment.EndMs > fullDuration {
-					return nil, BadAuthRequest("参考片段时间窗超出参考视频真实时长")
-				}
-				refDuration = segment.EndMs - segment.StartMs
+			if segment.EndMs > fullDuration {
+				return nil, BadAuthRequest("参考片段时间窗超出参考视频真实时长")
 			}
-			params["referenceVideos"] = []any{map[string]any{"storageKey": "resource:" + referenceID, "durationMs": refDuration}}
+		}
+		if err := s.applyVideoSegmentReference(params, modelID, referenceID, fullDuration, segment.StartMs, segment.EndMs); err != nil {
+			return nil, err
 		}
 		productID := strings.TrimSpace(segment.ProductResourceID)
 		if productID != "" {
@@ -1572,6 +1572,17 @@ func (s *Service) GetVideoReplicationRun(userID, runID string) (*VideoReplicatio
 	}, nil
 }
 
+// Failed runs are no longer polled. Wake them from the persisted task binding,
+// not from request metadata, when a worker finishes a media recovery.
+func (s *Service) syncRecoveredVideoSegment(task *model.Task) error {
+	runID, err := s.repo.FailedVideoSegmentRunID(task.UserID, task.ID)
+	if err != nil || runID == "" {
+		return err
+	}
+	_, _, err = s.syncVideoReplicationRunStatus(task.UserID, runID)
+	return err
+}
+
 func (s *Service) syncVideoReplicationRunStatus(userID, runID string) (*model.VideoReplicationRun, []model.VideoReplicationSegment, error) {
 	run, err := s.repo.VideoReplicationRunForUser(userID, runID)
 	if err != nil {
@@ -1586,7 +1597,8 @@ func (s *Service) syncVideoReplicationRunStatus(userID, runID string) (*model.Vi
 	}
 	ids := make([]string, 0, len(segs))
 	for _, seg := range segs {
-		if seg.TaskID != "" && (seg.Status == model.VideoReplicationStatusQueued || seg.Status == model.VideoReplicationStatusRunning || (seg.Status == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "")) {
+		if seg.TaskID != "" && (seg.Status == model.VideoReplicationStatusQueued || seg.Status == model.VideoReplicationStatusRunning ||
+			seg.Status == model.VideoReplicationStatusFailed || (seg.Status == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "")) {
 			ids = append(ids, seg.TaskID)
 		}
 	}
@@ -1602,7 +1614,8 @@ func (s *Service) syncVideoReplicationRunStatus(userID, runID string) (*model.Vi
 				continue
 			}
 			previous := seg.Status
-			if previous != model.VideoReplicationStatusQueued && previous != model.VideoReplicationStatusRunning && !(previous == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "" && task.Status == model.TaskStatusSucceeded) {
+			backfill := previous == model.VideoReplicationStatusFailed || (previous == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "")
+			if previous != model.VideoReplicationStatusQueued && previous != model.VideoReplicationStatusRunning && !(backfill && task.Status == model.TaskStatusSucceeded) {
 				continue
 			}
 			seg.UpdatedAt = now
@@ -1614,7 +1627,7 @@ func (s *Service) syncVideoReplicationRunStatus(userID, runID string) (*model.Vi
 				seg.Status = model.VideoReplicationStatusRunning
 			case model.TaskStatusSucceeded:
 				seg.OutputResourceID = extractTaskVideoResourceID(task.ResultJSON)
-				if previous == model.VideoReplicationStatusSucceeded && seg.OutputResourceID == "" {
+				if backfill && seg.OutputResourceID == "" {
 					continue
 				}
 				seg.Status, seg.ErrorCode, seg.ErrorMessage = model.VideoReplicationStatusSucceeded, "", ""

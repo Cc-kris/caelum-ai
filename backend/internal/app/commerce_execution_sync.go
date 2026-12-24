@@ -18,6 +18,13 @@ func commerceExecutionStateFromTask(task *model.Task) (string, string, string, s
 	case model.TaskStatusRunning:
 		return model.EcommerceExecutionStatusRunning, "", "", "", nil
 	case model.TaskStatusSucceeded:
+		if finishedAt == nil {
+			now := time.Now().UTC()
+			finishedAt = &now
+		}
+		if capabilityFromTaskType(task.Type) == "video" {
+			return model.EcommerceExecutionStatusSucceeded, extractTaskVideoResourceID(task.ResultJSON), "", "", finishedAt
+		}
 		return model.EcommerceExecutionStatusSucceeded, extractTaskImageResourceID(task.ResultJSON), "", "", finishedAt
 	case model.TaskStatusFailed:
 		message := strings.TrimSpace(task.Error)
@@ -69,7 +76,7 @@ func (s *Service) syncCommerceExecutionByTaskID(taskID string) error {
 func (s *Service) syncShopImageExecutionRows(userID string, rows []model.EcommerceExecution) error {
 	for i := range rows {
 		row := &rows[i]
-		if row.TaskID == "" || row.Status == model.EcommerceExecutionStatusFailed || row.Status == model.EcommerceExecutionStatusCanceled ||
+		if row.TaskID == "" || row.Status == model.EcommerceExecutionStatusCanceled ||
 			(row.Status == model.EcommerceExecutionStatusSucceeded && row.ResourceID != "") {
 			continue
 		}
@@ -81,6 +88,9 @@ func (s *Service) syncShopImageExecutionRows(userID string, rows []model.Ecommer
 			return err
 		}
 		status, resourceID, errorCode, errorMessage, finishedAt := commerceExecutionStateFromTask(task)
+		if row.Status == model.EcommerceExecutionStatusFailed && (status != model.EcommerceExecutionStatusSucceeded || resourceID == "") {
+			continue
+		}
 		if status == "" || (row.Status == status && resourceID == "") {
 			continue
 		}

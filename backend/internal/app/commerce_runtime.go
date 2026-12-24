@@ -711,15 +711,9 @@ func (s *Service) buildCommerceDispatchTaskRequest(item *repository.CommercePend
 	if imageID != "" {
 		input["referenceImages"] = []any{map[string]any{"storageKey": "resource:" + imageID}}
 	}
-	if item.ReferenceResourceID != "" && mode == "video" {
-		ref := map[string]any{"storageKey": "resource:" + item.ReferenceResourceID}
-		if item.DurationMs > 0 {
-			ref["durationMs"] = videoReferenceDuration(item.StartMs, item.EndMs, item.DurationMs)
-		}
-		input["referenceVideos"] = []any{ref}
-		if item.EndMs > item.StartMs {
-			input["referenceVideoStartMs"] = item.StartMs
-			input["referenceVideoEndMs"] = item.EndMs
+	if item.Kind == repository.CommercePendingVideoSegment && mode == "video" {
+		if err := s.applyVideoSegmentReference(input, logicalModelID, item.ReferenceResourceID, item.DurationMs, item.StartMs, item.EndMs); err != nil {
+			return CreateTaskRequest{}, err
 		}
 	}
 	if strings.TrimSpace(item.AudioResourceID) != "" {

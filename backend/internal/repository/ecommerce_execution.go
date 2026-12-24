@@ -176,6 +176,8 @@ func (r *Repository) SyncEcommerceExecutionFromTask(userID, taskID, status, reso
 	query := r.db.Model(&model.EcommerceExecution{}).
 		Where("user_id = ? AND task_id = ?", userID, taskID)
 	if status == model.EcommerceExecutionStatusSucceeded && resourceID != "" {
+		// A failed save can be recovered on the same task, never on a canceled execution.
+		activeStatuses = append(activeStatuses, model.EcommerceExecutionStatusFailed)
 		query = query.Where("status IN ? OR (status = ? AND resource_id = '')", activeStatuses, model.EcommerceExecutionStatusSucceeded)
 	} else {
 		query = query.Where("status IN ? AND status <> ?", activeStatuses, status)
