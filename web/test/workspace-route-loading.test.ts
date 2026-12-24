@@ -40,7 +40,7 @@ describe("workspace route loading", () => {
         const html = source("../index.html");
 
         // 功能守卫在页面 Suspense 之外，懒加载会把整个工作区换成全屏加载页。
-        expect(router).toContain('import { RequireFeature } from "@/components/auth/require-feature";');
+        expect(router).toMatch(/import \{[^}]*\bRequireFeature\b[^}]*\} from "@\/components\/auth\/require-feature";/);
         expect(router).not.toContain("const RequireFeature = lazy(");
         expect(router).not.toMatch(/const \w+Page = lazy\(load\w+Page\)/);
         expect(layout).not.toContain("preloadWorkspaceNavigationPages");

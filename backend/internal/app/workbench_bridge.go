@@ -75,7 +75,9 @@ func (s *Service) PublicWorkbenchTools(kind string) ([]WorkbenchToolView, error)
 		}
 	} else if kind == workbench.KindVideo {
 		if err := s.RequireFeature(FeatureVideoWorkbench); err != nil {
-			return nil, err
+			if err2 := s.RequireFeature(FeatureEcommerceVideo); err2 != nil {
+				return nil, err
+			}
 		}
 	} else {
 		return nil, BadAuthRequest("工作台类型无效")
