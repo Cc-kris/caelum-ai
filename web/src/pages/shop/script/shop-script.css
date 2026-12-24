@@ -337,7 +337,7 @@ html.dark .shop-script-page {
     flex-shrink: 0;
     margin-bottom: 0;
     border-top: 1px solid var(--ss-border);
-    background: var(--ss-card);
+    background: var(--workspace-surface-strong, var(--ss-surface));
     box-shadow: 0 -10px 24px -14px rgb(0 0 0 / 20%);
 }
 
