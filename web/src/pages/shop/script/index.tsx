@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { WorkspacePage } from "@/components/layout/workspace-page";
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { createShopClipProject } from "@/services/api/clip";
@@ -604,7 +604,17 @@ export default function ShopScriptPage() {
         }
     };
 
-    const exportMenuItems: MenuProps["items"] = [
+    const actionMenuItems: MenuProps["items"] = [
+        {
+            key: "new",
+            icon: <Plus className="size-4" />,
+            label: "新建空白剧本",
+            disabled: readOnly || generating,
+            onClick: handleResetNewProject,
+        },
+        {
+            type: "divider",
+        },
         {
             key: "markdown",
             icon: <FileText className="size-4" />,
@@ -758,31 +768,23 @@ export default function ShopScriptPage() {
     return (
         <WorkspacePage>
             <div className="shop-script-page">
-                <header className="ss-header">
-                    <div>
-                        <span className="ss-eyebrow">
-                            <Clapperboard className="size-3.5" />
-                            电商视频工作室
-                        </span>
-                        <h1 className="ss-title">电商带货剧本工作室</h1>
-                        <p className="ss-subtitle">组合 {totalSkillsCount || 33} 项带货技能与 16 类导演方法，流式生成结构化分镜脚本并一键流转至画布、复刻与直发包装。</p>
-                    </div>
-
-                    <div className="ss-header-actions">
-                        <Button icon={<History className="size-4" />} onClick={() => setHistoryDrawerOpen(true)}>
-                            历史剧本（{historyTotal}）
-                        </Button>
-                        <Button icon={<Plus className="size-4" />} disabled={readOnly || generating} onClick={handleResetNewProject}>
-                            新建剧本
-                        </Button>
-                        <Button icon={<Save className="size-4" />} loading={saving} disabled={readOnly || generating} onClick={() => void handleSaveProject(false)}>
-                            {activeProject ? "保存修改" : "保存草稿"}
-                        </Button>
-                        <Dropdown menu={{ items: exportMenuItems }} placement="bottomRight">
-                            <Button icon={<Download className="size-4" />}>导出剧本</Button>
-                        </Dropdown>
-                    </div>
-                </header>
+                <PageHeader
+                    title="电商带货剧本"
+                    description={`组合 ${totalSkillsCount || 33} 项带货技能与 ${directorMethods.length || 16} 类导演方法，实时生成结构化分镜脚本。`}
+                    actions={
+                        <>
+                            <Button icon={<History className="size-4" />} onClick={() => setHistoryDrawerOpen(true)}>
+                                历史 ({historyTotal})
+                            </Button>
+                            <Button icon={<Save className="size-4" />} loading={saving} disabled={readOnly || generating} onClick={() => void handleSaveProject(false)}>
+                                {activeProject ? "保存修改" : "保存草稿"}
+                            </Button>
+                            <Dropdown menu={{ items: actionMenuItems }} placement="bottomRight">
+                                <Button icon={<Download className="size-4" />}>新建 / 导出</Button>
+                            </Dropdown>
+                        </>
+                    }
+                />
 
                 {readOnly ? (
                     <div className="ss-banner" role="status">
@@ -841,9 +843,9 @@ export default function ShopScriptPage() {
                                 />
                             </label>
 
-                            <div className="ss-field-row-3">
+                            <div className="ss-field-row">
                                 <label className="ss-field">
-                                    <span className="ss-field-label">目标时长(s)</span>
+                                    <span className="ss-field-label">目标时长 (s)</span>
                                     <InputNumber
                                         min={5}
                                         max={600}
@@ -858,11 +860,12 @@ export default function ShopScriptPage() {
                                     <span className="ss-field-label">画幅比例</span>
                                     <Select value={aspectRatio} disabled={readOnly || generating} onChange={setAspectRatio} options={ASPECT_RATIO_OPTIONS} />
                                 </label>
-                                <label className="ss-field">
-                                    <span className="ss-field-label">语言</span>
-                                    <Select value={language} disabled={readOnly || generating} onChange={setLanguage} options={LANGUAGE_OPTIONS} />
-                                </label>
                             </div>
+
+                            <label className="ss-field">
+                                <span className="ss-field-label">脚本语言</span>
+                                <Select value={language} disabled={readOnly || generating} onChange={setLanguage} options={LANGUAGE_OPTIONS} />
+                            </label>
                         </section>
 
                         {/* 商品卖点录入 */}
@@ -871,23 +874,24 @@ export default function ShopScriptPage() {
                                 <h2 className="ss-section-title">商品卖点录入</h2>
                             </div>
 
+                            <label className="ss-field">
+                                <span className="ss-field-label">商品名称</span>
+                                <Input
+                                    placeholder="如：云感氨基酸洁面乳"
+                                    value={productName}
+                                    disabled={readOnly || generating}
+                                    onChange={(e) => {
+                                        setProductName(e.target.value);
+                                        setDirty(true);
+                                    }}
+                                />
+                            </label>
+
                             <div className="ss-field-row">
-                                <label className="ss-field">
-                                    <span className="ss-field-label">商品名称</span>
-                                    <Input
-                                        placeholder="如：云感氨基酸洁面乳"
-                                        value={productName}
-                                        disabled={readOnly || generating}
-                                        onChange={(e) => {
-                                            setProductName(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                    />
-                                </label>
                                 <label className="ss-field">
                                     <span className="ss-field-label">类目</span>
                                     <Input
-                                        placeholder="如：护肤 / 家居 / 服饰"
+                                        placeholder="如：护肤 / 家居"
                                         value={productCategory}
                                         disabled={readOnly || generating}
                                         onChange={(e) => {
@@ -896,9 +900,6 @@ export default function ShopScriptPage() {
                                         }}
                                     />
                                 </label>
-                            </div>
-
-                            <div className="ss-field-row">
                                 <label className="ss-field">
                                     <span className="ss-field-label">目标人群</span>
                                     <Input
@@ -911,19 +912,20 @@ export default function ShopScriptPage() {
                                         }}
                                     />
                                 </label>
-                                <label className="ss-field">
-                                    <span className="ss-field-label">价格 / 促销机制</span>
-                                    <Input
-                                        placeholder="如：到手 59 元送替换装"
-                                        value={priceOrPromo}
-                                        disabled={readOnly || generating}
-                                        onChange={(e) => {
-                                            setPriceOrPromo(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                    />
-                                </label>
                             </div>
+
+                            <label className="ss-field">
+                                <span className="ss-field-label">价格 / 促销机制</span>
+                                <Input
+                                    placeholder="如：到手 59 元送替换装"
+                                    value={priceOrPromo}
+                                    disabled={readOnly || generating}
+                                    onChange={(e) => {
+                                        setPriceOrPromo(e.target.value);
+                                        setDirty(true);
+                                    }}
+                                />
+                            </label>
 
                             <label className="ss-field">
                                 <span className="ss-field-label">核心卖点（每行或分号分隔）</span>
@@ -1019,6 +1021,14 @@ export default function ShopScriptPage() {
                                     导演方法
                                     <span className="ss-section-meta">{directorMethods.length || 16} 类可选</span>
                                 </h2>
+                                {activeDirectorMethod?.avoid ? (
+                                    <Tooltip title={`避坑提示：${activeDirectorMethod.avoid}`}>
+                                        <span className="ss-avoid-hint" role="note">
+                                            <AlertTriangle className="size-3.5" />
+                                            <span>避坑提示</span>
+                                        </span>
+                                    </Tooltip>
+                                ) : null}
                             </div>
 
                             <div className="ss-director-grid" role="radiogroup" aria-label="导演方法选择">
@@ -1085,8 +1095,8 @@ export default function ShopScriptPage() {
                             </div>
                         </section>
 
-                        {/* 流式生成操作栏 */}
-                        <section className="ss-panel-card">
+                        {/* 吸底流式生成操作栏 */}
+                        <section className="ss-panel-card ss-gen-sticky">
                             <div className="ss-gen-actions">
                                 <Button
                                     type="primary"
@@ -1095,11 +1105,11 @@ export default function ShopScriptPage() {
                                     disabled={readOnly || generating || polishingIndex !== null}
                                     onClick={() => void handleGenerateStream()}
                                 >
-                                    {generating ? "正在流式生成..." : "流式生成剧本"}
+                                    {generating ? "正在生成剧本..." : "流式生成剧本"}
                                 </Button>
                                 {generating ? (
                                     <Button danger size="large" icon={<Square className="size-4" />} onClick={handleStopGenerate}>
-                                        停止生成
+                                        停止
                                     </Button>
                                 ) : null}
                             </div>
@@ -1135,7 +1145,7 @@ export default function ShopScriptPage() {
                                 <Button icon={<LayoutGrid className="size-3.5" />} loading={handoffBusy === "canvas"} disabled={readOnly || generating || shots.length === 0} onClick={() => void handleSendToCanvas()}>
                                     发送至自由画布
                                 </Button>
-                                <Button icon={<Video className="size-3.5" />} loading={handoffBusy === "video"} disabled={readOnly || generating} onClick={() => void handleSendToVideo()}>
+                                <Button icon={<Video className="size-3.5" />} loading={handoffBusy === "video"} disabled={readOnly || generating || shots.length === 0} onClick={() => void handleSendToVideo()}>
                                     发送至视频复刻
                                     <ArrowRight className="size-3.5" />
                                 </Button>
@@ -1158,15 +1168,6 @@ export default function ShopScriptPage() {
                             onPolishShot={(idx, inst) => void handlePolishShot(idx, inst)}
                             onStopPolish={handleStopPolish}
                         />
-
-                        {activeDirectorMethod?.avoid ? (
-                            <div className="ss-banner is-info">
-                                <AlertTriangle className="size-4 ss-banner-icon" />
-                                <span>
-                                    当前导演法「{activeDirectorMethod.label}」避坑提示：{activeDirectorMethod.avoid}
-                                </span>
-                            </div>
-                        ) : null}
                     </main>
                 </div>
 

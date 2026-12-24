@@ -56,9 +56,9 @@ export interface RunMonitorPanelProps {
 
 const STREAM_STATE_LABELS: Record<VideoReplicationStreamState, { label: string; tone: "ok" | "warn" | "neutral" }> = {
     connected: { label: "实时推送已连接", tone: "ok" },
-    connecting: { label: "正在连接事件流", tone: "neutral" },
+    connecting: { label: "正在连接进度推送", tone: "neutral" },
     reconnecting: { label: "断线重连中…", tone: "warn" },
-    disconnected: { label: "事件流未连接", tone: "neutral" },
+    disconnected: { label: "进度推送未连接", tone: "neutral" },
 };
 
 export function RunMonitorPanel({
@@ -241,7 +241,7 @@ export function RunMonitorPanel({
             </div>
 
             {!selectedRun ? (
-                <WorkspaceState compact icon="film" kind="first-use" title="尚未启动复刻运行" description="点击上方「启动复刻任务」后，可在此通过实时事件流监控每段生成进度、重绘单段、切换历史版本并同步并排对比成片。" />
+                <WorkspaceState compact icon="film" kind="first-use" title="尚未启动复刻运行" description="点击上方「启动复刻任务」后，可在此实时查看每段生成进度、重绘单段、切换版本并同步对比成片。" />
             ) : (
                 <>
                     {/* Synchronized Comparison Player & Export */}
@@ -355,7 +355,7 @@ export function RunMonitorPanel({
                                             {active.outputResourceId ? (
                                                 <video className="sv-run-seg-video" src={resourceFileUrl(active.outputResourceId)} controls playsInline preload="metadata" />
                                             ) : active.paddedResourceId ? (
-                                                <img className="sv-run-seg-video" src={resourceFileUrl(active.paddedResourceId)} alt={`分段 ${segIdx + 1} 3:1 补白图`} />
+                                                <img className="sv-run-seg-video" src={resourceFileUrl(active.paddedResourceId)} alt={`分段 ${segIdx + 1} 白边保护预览图`} />
                                             ) : (
                                                 <div className="sv-run-seg-placeholder">{active.status === "failed" ? active.errorMessage || "生成失败，可点击「重绘此段」重试" : "等待生成完成…"}</div>
                                             )}

@@ -121,7 +121,7 @@ export function HistoryTab({ schedules, schedulesLoading, campaigns, platforms, 
                                         <MarketingStatusPill status={item.status} />
                                     </div>
                                     <div className="truncate text-[12px] font-medium text-foreground">{campaignTitleMap.get(item.campaignId) || item.campaignId}</div>
-                                    <div className="text-[11px] text-muted-foreground tabular-nums">计划时间：{formatMarketingDateTime(item.scheduledAt)}</div>
+                                    <div className="text-[12px] text-muted-foreground tabular-nums">计划时间：{formatMarketingDateTime(item.scheduledAt)}</div>
                                 </button>
                             );
                         })}
@@ -170,7 +170,7 @@ export function HistoryTab({ schedules, schedulesLoading, campaigns, platforms, 
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         <span className="font-mono text-[12px] font-semibold text-foreground">第 {job.attempt} 次尝试</span>
                                                         <Tag color={meta.tone === "success" ? "green" : meta.tone === "error" ? "red" : meta.tone === "warning" ? "orange" : "blue"}>{meta.label}</Tag>
-                                                        <span className="text-[11px] text-muted-foreground tabular-nums">创建：{formatMarketingDateTime(job.createdAt)}</span>
+                                                        <span className="text-[12px] text-muted-foreground tabular-nums">创建：{formatMarketingDateTime(job.createdAt)}</span>
                                                     </div>
                                                     {canRetry ? (
                                                         <Button size="small" type="primary" icon={<RotateCcw className="size-3.5" aria-hidden="true" />} loading={retryMutation.isPending} onClick={() => retryMutation.mutate(job.id)}>
@@ -181,7 +181,7 @@ export function HistoryTab({ schedules, schedulesLoading, campaigns, platforms, 
 
                                                 {job.errorMessage ? <div className="text-[12px] text-status-error">{job.errorMessage}</div> : null}
 
-                                                <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground tabular-nums">
+                                                <div className="flex flex-wrap items-center gap-4 text-[12px] text-muted-foreground tabular-nums">
                                                     <span>认领：{formatMarketingDateTime(job.claimedAt)}</span>
                                                     <span>完成：{formatMarketingDateTime(job.completedAt)}</span>
                                                     {isValidSafeExternalUrl(job.publishedUrl) ? (
@@ -207,12 +207,12 @@ export function HistoryTab({ schedules, schedulesLoading, campaigns, platforms, 
                                 <div className="mkt-log-timeline">
                                     {detail.logs.map((log) => (
                                         <div key={log.id} className="mkt-log-row">
-                                            <span className="text-[11px] text-muted-foreground tabular-nums">{formatMarketingDateTime(log.createdAt)}</span>
+                                            <span className="text-[12px] text-muted-foreground tabular-nums">{formatMarketingDateTime(log.createdAt)}</span>
                                             <Tag color={LOG_LEVEL_COLORS[log.level] || "default"} className="m-0 w-fit uppercase">
                                                 {log.level}
                                             </Tag>
                                             <div className="flex flex-col gap-0.5">
-                                                {log.step ? <span className="font-mono text-[11px] font-semibold text-foreground">{log.step}</span> : null}
+                                                {log.step ? <span className="font-mono text-[12px] font-semibold text-foreground">{log.step}</span> : null}
                                                 <span className="text-[12px] text-foreground/85">{log.message || "-"}</span>
                                             </div>
                                         </div>

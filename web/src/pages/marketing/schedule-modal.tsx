@@ -185,7 +185,7 @@ export function ScheduleCreateModal({ open, campaigns, platforms, devices, initi
                             }))}
                             onChange={setDeviceId}
                         />
-                        {hasActiveDevice && deviceId && !selectedDeviceOnline ? <span className="text-[11px] text-status-warning">当前设备暂未检测到近期心跳。到点时若仍离线，排期将进入 30 分钟宽限等待窗口，超时自动过期防止积压误发。</span> : null}
+                        {hasActiveDevice && deviceId && !selectedDeviceOnline ? <span className="text-[12px] text-status-warning">当前设备暂未检测到近期心跳。到点时若仍离线，排期将进入 30 分钟宽限等待窗口，超时自动过期防止积压误发。</span> : null}
                     </div>
 
                     <div className="flex flex-col gap-1.5">

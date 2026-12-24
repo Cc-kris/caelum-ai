@@ -214,7 +214,7 @@ export function MarketingAssetPickerModal({ open, existingAssets, onClose, onCon
                     <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
                         <span>已选：</span>
                         {selectedIds.map((rid) => (
-                            <span key={rid} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-secondary px-2 py-0.5 font-mono text-[11px] text-foreground">
+                            <span key={rid} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-secondary px-2 py-0.5 font-mono text-[12px] text-foreground">
                                 {rid.slice(0, 12)}
                                 <button
                                     type="button"
@@ -258,7 +258,7 @@ export function MarketingAssetPickerModal({ open, existingAssets, onClose, onCon
                                                 <Check className="size-3" aria-hidden="true" />
                                             </span>
                                         ) : null}
-                                        <span className="absolute right-0 bottom-0 left-0 truncate bg-black/55 px-1.5 py-0.5 text-[10px] text-white">{alreadyAdded ? "已添加" : entry.name}</span>
+                                        <span className="absolute right-0 bottom-0 left-0 truncate bg-black/55 px-1.5 py-0.5 text-[12px] text-white">{alreadyAdded ? "已添加" : entry.name}</span>
                                     </button>
                                 );
                             })}

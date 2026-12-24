@@ -442,9 +442,9 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                             <p className="mkt-panel-desc">共 {campaigns.length} 个主题包</p>
                         </div>
                         {!readOnly ? (
-                            <Button type="primary" size="small" icon={<Plus className="size-3.5" aria-hidden="true" />} onClick={() => setCreateModalOpen(true)}>
-                                新建
-                            </Button>
+                            <Tooltip title="新建营销主题包">
+                                <Button type="text" size="small" icon={<Plus className="size-4" aria-hidden="true" />} aria-label="新建主题包" onClick={() => setCreateModalOpen(true)} />
+                            </Tooltip>
                         ) : null}
                     </div>
 
@@ -453,18 +453,7 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                     {campaignsLoading ? (
                         <Skeleton active paragraph={{ rows: 4 }} />
                     ) : filteredCampaigns.length === 0 ? (
-                        <EmptyState
-                            size="compact"
-                            title="暂无营销主题包"
-                            description={readOnly ? "当前工作台处于只读模式，暂无历史主题包。" : "点击右上角「新建」或从作品库/封面工作室带入素材。"}
-                            action={
-                                !readOnly ? (
-                                    <Button type="primary" size="small" icon={<Plus className="size-3.5" aria-hidden="true" />} onClick={() => setCreateModalOpen(true)}>
-                                        新建主题包
-                                    </Button>
-                                ) : undefined
-                            }
-                        />
+                        <EmptyState size="compact" title="暂无营销主题包" description={readOnly ? "当前工作台处于只读模式，暂无历史主题包。" : "可从作品库或封面工作室一键带入素材，或在右侧创建新主题包。"} />
                     ) : (
                         <div className="mkt-campaign-list">
                             {filteredCampaigns.map((item) => {
@@ -499,7 +488,7 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                                                 />
                                             ) : null}
                                         </div>
-                                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                        <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
                                             <span>{item.assets.length} 素材</span>
                                             <span>·</span>
                                             <span>{item.drafts.length} 平台草稿</span>
@@ -518,7 +507,7 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                     {!selectedCampaign ? (
                         <EmptyState
                             title="请选择或创建营销主题包"
-                            description="选择左侧主题包后，可管理图片/视频素材、勾选目标平台并执行 AI 一键改编。"
+                            description="选中主题包后，即可管理素材、勾选平台并执行 AI 一键改编"
                             action={
                                 !readOnly ? (
                                     <Button type="primary" icon={<Plus className="size-3.5" aria-hidden="true" />} onClick={() => setCreateModalOpen(true)}>
@@ -688,7 +677,6 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                                             </Button>
                                             <Button
                                                 size="small"
-                                                type="primary"
                                                 icon={<CalendarPlus className="size-3.5" aria-hidden="true" />}
                                                 onClick={() =>
                                                     onOpenScheduleModal({
@@ -726,7 +714,7 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                                                             {meta.shortLabel}
                                                         </span>
                                                         <span>{platform.name || meta.label}</span>
-                                                        {savedDraft ? <Tag className="m-0 border-0 px-1.5 text-[10px]">v{savedDraft.version}</Tag> : null}
+                                                        {savedDraft ? <Tag className="m-0 border-0 px-1.5 text-[12px]">v{savedDraft.version}</Tag> : null}
                                                     </button>
                                                 );
                                             })}
@@ -848,7 +836,7 @@ export function CampaignsTab({ campaigns, campaignsLoading, platforms, readOnly,
                                                         </div>
                                                         {currentImageAssets.length > 0 && !readOnly ? (
                                                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                                                <span className="text-[11px] text-muted-foreground">从素材快速设封面：</span>
+                                                                <span className="text-[12px] text-muted-foreground">从素材快速设封面：</span>
                                                                 {currentImageAssets.slice(0, 6).map((asset) => (
                                                                     <button
                                                                         key={asset.resourceId}

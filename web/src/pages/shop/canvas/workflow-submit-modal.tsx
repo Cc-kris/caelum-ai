@@ -108,11 +108,11 @@ export function WorkflowSubmitModal({ open, userId, categories, onClose, onSubmi
     const busy = submitMutation.isPending;
 
     return (
-        <AppModal open={open} onCancel={() => (!busy ? onClose() : undefined)} footer={null} width={560} flush closable={!busy} mask={{ closable: !busy }} keyboard={!busy} aria-label="投稿我的工作流">
+        <AppModal open={open} onCancel={() => (!busy ? onClose() : undefined)} footer={null} width={560} flush closable={!busy} mask={{ closable: !busy }} keyboard={!busy} aria-label="公开分享模板">
             <div className="shop-canvas-modal-shell">
                 <header className="shop-canvas-modal-head">
-                    <h2>投稿我的工作流</h2>
-                    <p>从你的云端画布生成脱敏结构快照，提交审核通过后将展示在工作流广场。</p>
+                    <h2>公开分享模板</h2>
+                    <p>分享你的画布流程结构（自动去除私有素材），审核通过后将展示在广场。</p>
                 </header>
 
                 <div className="shop-canvas-modal-body">
@@ -183,7 +183,7 @@ export function WorkflowSubmitModal({ open, userId, categories, onClose, onSubmi
                                         <span className="truncate font-medium" title={coverMedia.name}>
                                             {coverMedia.name || "示例封面图"}
                                         </span>
-                                        <span className="text-[11px]" style={{ color: "color-mix(in srgb, var(--foreground) 58%, transparent)" }}>
+                                        <span className="text-[12px]" style={{ color: "color-mix(in srgb, var(--foreground) 58%, transparent)" }}>
                                             审核通过后将在工作流广场公开展示
                                         </span>
                                     </div>
@@ -192,7 +192,7 @@ export function WorkflowSubmitModal({ open, userId, categories, onClose, onSubmi
                                     </Button>
                                 </div>
                             ) : (
-                                <p className="shop-canvas-cover-field-hint">可从资产库或本地上传 1 张脱敏示例图作为广场封面；选择后需勾选下方授权确认。</p>
+                                <p className="shop-canvas-cover-field-hint">可从资产库或本地上传 1 张示例图作为广场封面；选择后需勾选下方授权确认。</p>
                             )}
                         </div>
 

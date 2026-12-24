@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Checkbox, Input, Pagination, Skeleton, Tag, Tooltip } from "antd";
-import { Archive, Clapperboard, Download, ExternalLink, FolderPlus, Film, Image as ImageIcon, Layers, Play, RefreshCw, Scissors, Search, Send, Sparkles, Trash2 } from "lucide-react";
+import { Archive, Clapperboard, Download, ExternalLink, FolderPlus, Film, Image as ImageIcon, Play, RefreshCw, Search, Send, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
-import { WorkspacePage } from "@/components/layout/workspace-page";
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState } from "@/components/layout/workspace-state";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { EmptyState } from "@/components/ui/product/empty-state";
@@ -336,86 +336,76 @@ export default function ShopWorksPage() {
     return (
         <WorkspacePage>
             <div className="shop-works-page">
-                {/* Hero Header */}
-                <section className="sw-hero">
-                    <div className="sw-hero-left">
-                        <span className="sw-eyebrow">
-                            <Layers size={13} aria-hidden />
-                            电商作品库 · 7 类来源聚合
-                        </span>
-                        <div className="sw-title-row">
-                            <h1>电商作品库 &amp; 抖音直发包装</h1>
-                            <span className="sw-total-pill">{total} 项作品</span>
-                        </div>
-                        <p className="sw-desc">统一管理商拍主图、详情页、批量生图批次、封面、复刻视频与抖音成片；支持转存资产库、引用保护删除、一键发营销台及 9:16 抖音直发包装。</p>
-                    </div>
-                    <div className="sw-hero-actions">
-                        <Button icon={<RefreshCw size={14} aria-hidden />} onClick={handleRefresh} loading={worksQuery.isFetching}>
-                            刷新
-                        </Button>
-                        <Tooltip title={clipCreateDisabledReason}>
-                            <span>
-                                <Button type="primary" icon={<Clapperboard size={14} aria-hidden />} disabled={Boolean(clipCreateDisabledReason)} onClick={handleOpenClipStudioNew}>
-                                    创建抖音直发包装
-                                </Button>
-                            </span>
-                        </Tooltip>
-                    </div>
-                </section>
-
-                {/* Toolbar: Type tabs, Search, Batch Actions */}
-                <section className="sw-toolbar">
-                    <div className="sw-toolbar-top">
-                        <div className="sw-type-tabs" role="tablist" aria-label="作品类型筛选">
-                            {TYPE_TABS.map((tab) => {
-                                const active = typeFilter === tab.value;
-                                return (
-                                    <button
-                                        key={tab.value}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={active}
-                                        className={`sw-type-tab ${active ? "is-active" : ""}`}
-                                        onClick={() => {
-                                            setTypeFilter(tab.value);
-                                            setPage(1);
-                                        }}
-                                    >
-                                        {tab.label}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <Input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} allowClear prefix={<Search size={14} aria-hidden />} placeholder="搜索标题、ID 或状态" className="sw-search-input" aria-label="搜索作品" />
-                    </div>
-
-                    <div className="sw-batch-bar">
-                        <div className="sw-batch-bar-left">
-                            <Checkbox checked={allCurrentPageSelected} indeterminate={currentPageSelectedCount > 0 && !allCurrentPageSelected} disabled={items.length === 0} onChange={(e) => handleToggleSelectAllPage(e.target.checked)}>
-                                全选本页
-                            </Checkbox>
-                            <span>已选 {selectedItems.length} 项</span>
-                            {selectedItems.length > 0 ? (
-                                <Button type="link" size="small" onClick={handleClearSelection}>
-                                    清空选择
-                                </Button>
-                            ) : null}
-                        </div>
-
-                        <div className="sw-batch-bar-actions">
-                            <Button size="small" icon={<Download size={14} aria-hidden />} disabled={selectedItems.length === 0} onClick={handleBatchDownload}>
-                                批量下载
-                            </Button>
-                            <Button size="small" icon={<FolderPlus size={14} aria-hidden />} loading={savingAssets} disabled={selectedItems.length === 0} onClick={handleSaveToAssets}>
-                                转存资产库
+                <PageHeader
+                    title="电商作品库"
+                    meta={<span className="sw-total-pill">{total} 项</span>}
+                    description="集中管理商拍主图、详情页、批量生图、封面、复刻视频与抖音成片，支持一键发营销台。"
+                    actions={
+                        <>
+                            <Button icon={<RefreshCw size={14} aria-hidden />} onClick={handleRefresh} loading={worksQuery.isFetching}>
+                                刷新
                             </Button>
                             <Tooltip title={clipCreateDisabledReason}>
                                 <span>
-                                    <Button size="small" icon={<Scissors size={14} aria-hidden />} disabled={Boolean(clipCreateDisabledReason)} onClick={handleOpenClipStudioNew}>
+                                    <Button type="primary" icon={<Clapperboard size={14} aria-hidden />} disabled={Boolean(clipCreateDisabledReason)} onClick={handleOpenClipStudioNew}>
                                         创建抖音直发包装
                                     </Button>
                                 </span>
                             </Tooltip>
+                        </>
+                    }
+                />
+
+                {/* Borderless single-line filter toolbar */}
+                <section className="sw-toolbar" aria-label="作品筛选">
+                    <div className="sw-type-tabs" role="tablist" aria-label="作品类型筛选">
+                        {TYPE_TABS.map((tab) => {
+                            const active = typeFilter === tab.value;
+                            return (
+                                <button
+                                    key={tab.value}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    className={`sw-type-tab ${active ? "is-active" : ""}`}
+                                    onClick={() => {
+                                        setTypeFilter(tab.value);
+                                        setPage(1);
+                                    }}
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="sw-toolbar-right">
+                        {items.length > 0 ? (
+                            <Checkbox checked={allCurrentPageSelected} indeterminate={currentPageSelectedCount > 0 && !allCurrentPageSelected} onChange={(e) => handleToggleSelectAllPage(e.target.checked)}>
+                                全选本页
+                            </Checkbox>
+                        ) : null}
+                        <Input size="small" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} allowClear prefix={<Search size={13} aria-hidden />} placeholder="搜索标题、ID 或状态" className="sw-search-input" aria-label="搜索作品" />
+                    </div>
+                </section>
+
+                {/* Contextual batch bar: shown only when items are selected */}
+                {selectedItems.length > 0 ? (
+                    <section className="sw-batch-bar" aria-label="批量操作">
+                        <div className="sw-batch-bar-left">
+                            <span className="sw-batch-count">已选 {selectedItems.length} 项</span>
+                            <Button type="link" size="small" onClick={handleClearSelection}>
+                                清空选择
+                            </Button>
+                        </div>
+
+                        <div className="sw-batch-bar-actions">
+                            <Button size="small" icon={<Download size={14} aria-hidden />} onClick={handleBatchDownload}>
+                                批量下载
+                            </Button>
+                            <Button size="small" icon={<FolderPlus size={14} aria-hidden />} loading={savingAssets} onClick={handleSaveToAssets}>
+                                转存资产库
+                            </Button>
                             <Tooltip title={!marketingCheck.allowed ? marketingCheck.reason : "将所选作品带入多平台营销发布工作台"}>
                                 <span>
                                     <Button size="small" type="primary" icon={<Send size={14} aria-hidden />} disabled={!marketingCheck.allowed} onClick={handleSendToMarketing}>
@@ -424,8 +414,8 @@ export default function ShopWorksPage() {
                                 </span>
                             </Tooltip>
                         </div>
-                    </div>
-                </section>
+                    </section>
+                ) : null}
 
                 {/* Content Grid */}
                 {worksQuery.isLoading ? (

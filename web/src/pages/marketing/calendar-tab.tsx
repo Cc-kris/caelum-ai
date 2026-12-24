@@ -320,7 +320,7 @@ export function CalendarTab({ schedules, schedulesLoading, campaigns, platforms,
                     {LEGEND_STATUSES.map((statusKey) => (
                         <MarketingStatusPill key={statusKey} status={statusKey} />
                     ))}
-                    <span className="ml-auto text-[11px] text-muted-foreground">{readOnly ? "只读模式下仅可查看" : "提示：未进入终态的排期卡片可拖拽至其他日期快速改期"}</span>
+                    <span className="ml-auto text-[12px] text-muted-foreground">{readOnly ? "只读模式下仅可查看" : "提示：未进入终态的排期卡片可拖拽至其他日期快速改期"}</span>
                 </div>
 
                 {/* 日历主体 */}
@@ -361,7 +361,7 @@ export function CalendarTab({ schedules, schedulesLoading, campaigns, platforms,
                                     >
                                         <div className="mkt-calendar-date">
                                             <span>{day.getDate()}</span>
-                                            {isToday ? <span className="text-[10px] font-medium text-primary">今天</span> : null}
+                                            {isToday ? <span className="text-[12px] font-medium text-primary">今天</span> : null}
                                         </div>
 
                                         <div className="flex flex-col gap-1.5">
@@ -392,10 +392,10 @@ export function CalendarTab({ schedules, schedulesLoading, campaigns, platforms,
                                                     >
                                                         <div className="flex items-center justify-between gap-1">
                                                             <span className="font-semibold text-foreground">{platformMeta.label}</span>
-                                                            <span className="text-[10px] text-muted-foreground tabular-nums">{formatMarketingShortTime(schedule.scheduledAt)}</span>
+                                                            <span className="text-[12px] text-muted-foreground tabular-nums">{formatMarketingShortTime(schedule.scheduledAt)}</span>
                                                         </div>
                                                         <span className="line-clamp-1 text-foreground/85">{title}</span>
-                                                        <span className="text-[10px] font-medium" style={{ color: statusMeta.colorHex }}>
+                                                        <span className="text-[12px] font-medium" style={{ color: statusMeta.colorHex }}>
                                                             {statusMeta.label}
                                                         </span>
                                                     </button>

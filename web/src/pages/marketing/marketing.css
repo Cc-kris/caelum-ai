@@ -12,52 +12,62 @@
 
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
     width: 100%;
     max-width: 1480px;
     margin: 0 auto;
-    padding-bottom: var(--space-12);
+    padding-bottom: var(--space-10);
     color: var(--mkt-ink);
 }
 
-.mkt-stats-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-3);
-}
-
-@media (max-width: 960px) {
-    .mkt-stats-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-.mkt-stat-card {
+.mkt-stats-strip {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-3) var(--space-4);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: 10px var(--space-4);
     border: 1px solid var(--mkt-border);
     border-radius: var(--r-xl);
     background: var(--mkt-card);
+    font-size: var(--fs-ui);
+    line-height: 1.4;
 }
 
-.mkt-stat-label {
+.mkt-stats-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.mkt-stats-label {
     font-size: var(--fs-caption);
     color: var(--mkt-ink-muted);
 }
 
-.mkt-stat-value {
-    font-size: var(--fs-h3);
-    font-weight: 700;
-    line-height: 1.2;
+.mkt-stats-value {
+    font-size: var(--fs-heading);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--mkt-ink);
 }
 
-.mkt-stat-note {
-    font-size: var(--fs-label);
+.mkt-stats-sep {
+    color: var(--mkt-ink-muted);
+    user-select: none;
+}
+
+.mkt-stats-hint {
+    margin-left: auto;
+    font-size: var(--fs-caption);
     color: var(--mkt-ink-secondary);
+}
+
+@media (max-width: 720px) {
+    .mkt-stats-hint {
+        margin-left: 0;
+        width: 100%;
+    }
 }
 
 .mkt-tab-bar {
@@ -90,7 +100,7 @@
     border-radius: var(--r-md);
     background: transparent;
     color: var(--mkt-ink-secondary);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-ui);
     font-weight: 500;
     cursor: pointer;
     transition:
@@ -150,7 +160,7 @@
     display: grid;
     grid-template-columns: 300px minmax(0, 1fr);
     gap: var(--space-4);
-    align-items: start;
+    align-items: stretch;
 }
 
 @media (max-width: 1024px) {
@@ -240,7 +250,7 @@
     border-radius: 999px;
     background: rgb(15 23 42 / 72%);
     color: #fff;
-    font-size: 10px;
+    font-size: var(--fs-caption);
 }
 
 .mkt-platform-chips {
@@ -258,7 +268,7 @@
     border-radius: 999px;
     background: var(--mkt-surface);
     color: var(--mkt-ink-secondary);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-ui);
     font-weight: 500;
     cursor: pointer;
     transition:
@@ -291,7 +301,7 @@
     height: 18px;
     border-radius: 999px;
     color: #fff;
-    font-size: 10px;
+    font-size: var(--fs-caption);
     font-weight: 700;
     flex-shrink: 0;
 }
@@ -317,7 +327,7 @@
     border-radius: 999px;
     border: 1px solid var(--mkt-border);
     background: var(--mkt-subtle);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-weight: 500;
     white-space: nowrap;
 }
@@ -411,8 +421,8 @@
     border-radius: var(--r-md);
     background: var(--mkt-card);
     color: var(--mkt-ink);
-    font-size: 11px;
-    line-height: 1.35;
+    font-size: var(--fs-caption);
+    line-height: 1.4;
     text-align: left;
     cursor: pointer;
     transition:
@@ -445,10 +455,22 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-4);
-    border: 1px solid var(--mkt-border);
+    padding: var(--space-3) var(--space-4);
+    border: 0;
     border-radius: var(--r-xl);
-    background: var(--mkt-surface);
+    background: var(--mkt-subtle);
+}
+
+.mkt-inline-code {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--mkt-border);
+    background: var(--mkt-card);
+    color: var(--mkt-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: var(--fs-caption);
+    line-height: 1.5;
 }
 
 .mkt-step-number {

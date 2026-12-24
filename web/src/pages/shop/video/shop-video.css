@@ -26,7 +26,7 @@
     max-width: 1520px;
     margin: 0 auto;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
     padding-bottom: var(--space-12);
     color: var(--sv-ink);
 }
@@ -37,46 +37,12 @@ html.dark .shop-video-page {
     --sv-ok: #4ade80;
 }
 
-/* Header */
-.sv-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-6);
-    border: 1px solid var(--sv-border);
-    border-radius: var(--r-3xl);
-    background: radial-gradient(620px 220px at 6% 0%, color-mix(in srgb, var(--primary) 11%, transparent), transparent 65%), var(--sv-surface);
-}
-
-.sv-eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 3px var(--space-3);
-    border: 1px solid var(--sv-border);
-    border-radius: 999px;
-    background: var(--sv-chip-bg);
-    color: var(--sv-ink-secondary);
-    font-size: var(--fs-label);
-    font-weight: 500;
-}
-
-.sv-title {
-    margin: var(--space-2) 0 0;
-    font-size: clamp(22px, 2.4vw, var(--fs-display));
-    font-weight: 700;
-    line-height: 1.24;
-    letter-spacing: -0.02em;
-    color: var(--sv-ink);
-}
-
-.sv-subtitle {
-    margin: var(--space-2) 0 0;
-    color: var(--sv-ink-secondary);
-    font-size: var(--fs-ui);
-    line-height: 1.5;
+.shop-video-page .ant-btn-primary:disabled,
+.shop-video-page .ant-btn-primary.ant-btn-disabled {
+    border-color: var(--sv-border) !important;
+    background: var(--sv-chip-bg) !important;
+    color: color-mix(in srgb, var(--sv-ink) 42%, transparent) !important;
+    box-shadow: none !important;
 }
 
 .sv-header-actions {
@@ -132,11 +98,11 @@ html.dark .shop-video-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-4);
-    border: 1px solid var(--sv-border);
-    border-radius: var(--r-2xl);
-    background: var(--sv-card);
-    max-height: calc(100vh - 180px);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--sv-border) 68%, transparent);
+    border-radius: var(--r-xl);
+    background: color-mix(in srgb, var(--sv-surface) 80%, transparent);
+    max-height: calc(100vh - 160px);
     position: sticky;
     top: var(--space-4);
     overflow: hidden;
@@ -217,7 +183,7 @@ html.dark .shop-video-page {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-muted);
 }
 
@@ -230,54 +196,58 @@ html.dark .shop-video-page {
 }
 
 .sv-stepper {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--sv-border);
+    scrollbar-width: none;
 }
 
-@media (max-width: 780px) {
-    .sv-stepper {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+.sv-stepper::-webkit-scrollbar {
+    display: none;
 }
 
 .sv-step-btn {
-    display: flex;
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--sv-border);
-    border-radius: var(--r-xl);
-    background: var(--sv-card);
-    color: var(--sv-ink-secondary);
+    gap: var(--space-2);
+    padding: var(--space-2-half) var(--space-3-half, 14px);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--sv-ink-muted);
     cursor: pointer;
     text-align: left;
     transition:
         border-color 150ms ease,
-        background 150ms ease,
         color 150ms ease;
 }
 
 .sv-step-btn:hover {
-    background: var(--sv-card-hover);
+    color: var(--sv-ink);
 }
 
 .sv-step-btn.is-active {
-    border-color: var(--sv-primary);
-    background: var(--sv-chip-active-bg);
-    color: var(--sv-chip-active-fg);
+    border-bottom-color: var(--sv-primary);
+    background: transparent;
+    color: var(--sv-ink);
 }
 
 .sv-step-num {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 999px;
     background: var(--sv-chip-bg);
-    font-size: var(--fs-label);
-    font-weight: 700;
+    color: var(--sv-ink-secondary);
+    font-size: var(--fs-caption);
+    font-weight: 600;
     flex-shrink: 0;
 }
 
@@ -290,8 +260,6 @@ html.dark .shop-video-page {
     font-size: var(--fs-ui);
     font-weight: 600;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 /* Cards */
@@ -299,9 +267,9 @@ html.dark .shop-video-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    padding: var(--space-5);
+    padding: var(--space-4) var(--space-5);
     border: 1px solid var(--sv-border);
-    border-radius: var(--r-2xl);
+    border-radius: var(--r-xl);
     background: var(--sv-card);
 }
 
@@ -330,21 +298,20 @@ html.dark .shop-video-page {
     display: inline-flex;
     flex-wrap: wrap;
     max-width: 100%;
-    gap: var(--space-2);
-    padding: var(--space-2);
-    border: 1px solid var(--sv-border);
-    border-radius: var(--r-xl);
-    background: var(--sv-surface);
+    gap: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: transparent;
     width: fit-content;
 }
 
 .sv-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-4);
+    gap: var(--space-1-half);
+    padding: 6px var(--space-3);
     border: 0;
-    border-radius: var(--r-lg);
+    border-radius: var(--r-md);
     background: transparent;
     color: var(--sv-ink-secondary);
     font-size: var(--fs-ui);
@@ -380,12 +347,13 @@ html.dark .shop-video-page {
     justify-content: center;
     gap: var(--space-2);
     width: 100%;
-    min-height: 150px;
-    padding: var(--space-5);
-    border: 1px dashed var(--sv-border);
+    min-height: 156px;
+    padding: var(--space-6);
+    border: 1.5px dashed color-mix(in srgb, var(--sv-ink) 20%, var(--sv-border));
     border-radius: var(--r-xl);
-    background: var(--sv-surface);
+    background: transparent;
     color: var(--sv-ink-secondary);
+    font-size: var(--fs-ui);
     cursor: pointer;
     transition:
         border-color 150ms ease,
@@ -453,7 +421,7 @@ html.dark .shop-video-page {
 }
 
 .sv-field-label {
-    font-size: var(--fs-label);
+    font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--sv-ink-secondary);
 }
@@ -461,7 +429,7 @@ html.dark .shop-video-page {
 .sv-field-error {
     margin: 0;
     color: var(--sv-danger);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
 }
 
 .sv-field-error-inline {
@@ -477,7 +445,7 @@ html.dark .shop-video-page {
     align-items: center;
     gap: 6px;
     color: var(--sv-ink-muted);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
 }
 
 .sv-pill {
@@ -486,7 +454,7 @@ html.dark .shop-video-page {
     gap: 4px;
     padding: 2px 9px;
     border-radius: 999px;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-weight: 500;
     background: var(--sv-chip-bg);
     color: var(--sv-ink-secondary);
@@ -593,7 +561,7 @@ html.dark .shop-video-page {
     border-radius: 999px;
     background: color-mix(in srgb, #000 62%, transparent);
     color: #fff;
-    font-size: 10px;
+    font-size: var(--fs-caption);
 }
 
 .sv-product-actions {
@@ -675,7 +643,7 @@ html.dark .shop-video-page {
     border-radius: 999px;
     background: var(--sv-chip-active-bg);
     color: var(--sv-chip-active-fg);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-weight: 600;
 }
 
@@ -690,7 +658,7 @@ html.dark .shop-video-page {
 }
 
 .sv-time-unit {
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-muted);
 }
 
@@ -728,7 +696,7 @@ html.dark .shop-video-page {
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-muted);
 }
 
@@ -742,7 +710,7 @@ html.dark .shop-video-page {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-secondary);
 }
 
@@ -750,6 +718,18 @@ html.dark .shop-video-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+}
+
+.sv-title-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+@media (max-width: 720px) {
+    .sv-title-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .sv-segment-subrow {
@@ -826,7 +806,7 @@ html.dark .shop-video-page {
     border-radius: 999px;
     background: var(--sv-card);
     color: var(--sv-ink-secondary);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-variant-numeric: tabular-nums;
 }
 
@@ -934,7 +914,7 @@ html.dark .shop-video-page {
     border-radius: 999px;
     background: color-mix(in srgb, #000 66%, transparent);
     color: #fff;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-weight: 600;
 }
 
@@ -985,7 +965,7 @@ html.dark .shop-video-page {
 }
 
 .sv-compare-time {
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-variant-numeric: tabular-nums;
     color: rgba(255, 255, 255, 0.85);
     white-space: nowrap;
@@ -1011,7 +991,7 @@ html.dark .shop-video-page {
     border-radius: 999px;
     background: transparent;
     color: rgba(255, 255, 255, 0.72);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     cursor: pointer;
 }
 
@@ -1080,7 +1060,7 @@ html.dark .shop-video-page {
     border: 1px dashed var(--sv-border);
     border-radius: var(--r-md);
     color: var(--sv-ink-muted);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     text-align: center;
 }
 
@@ -1093,7 +1073,7 @@ html.dark .shop-video-page {
 
 .sv-run-seg-script {
     margin: 0;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-secondary);
 }
 
@@ -1114,7 +1094,7 @@ html.dark .shop-video-page {
     border: 0;
     background: transparent;
     color: var(--sv-ink-secondary);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     font-weight: 600;
     cursor: pointer;
 }
@@ -1132,7 +1112,7 @@ html.dark .shop-video-page {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-secondary);
     font-variant-numeric: tabular-nums;
 }
@@ -1209,7 +1189,7 @@ html.dark .shop-video-page {
 
 .sv-modal-subtitle {
     margin: 2px 0 0;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     color: var(--sv-ink-muted);
 }
 
@@ -1241,7 +1221,7 @@ html.dark .shop-video-page {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    font-size: var(--fs-label);
+    font-size: var(--fs-caption);
     line-height: 1.5;
     color: var(--sv-ink);
 }
