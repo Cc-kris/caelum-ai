@@ -160,9 +160,9 @@ export type EcommerceAgentRunReceipt = {
     updatedAt: string;
 };
 
-/** 商品视频回归原版 /toolbox/video 工作台，开启商品视频或视频工作台任一即可使用。 */
+/** 原版「商品视频」工作台复用 /toolbox/video，前后端统一要求电商视频与视频工作台同时开启。 */
 export function isProductVideoAvailable(features: { ecommerceVideoEnabled?: boolean; videoWorkbenchEnabled?: boolean }): boolean {
-    return Boolean(features.ecommerceVideoEnabled || features.videoWorkbenchEnabled);
+    return Boolean(features.ecommerceVideoEnabled && features.videoWorkbenchEnabled);
 }
 
 /** 统一跳转到原版视频工作台 /toolbox/video，携带 ref 参数供页面承接首帧。 */

@@ -6,7 +6,7 @@ import { AuthDialogHost } from "@/components/auth/auth-dialog-host";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { RequireSkillAdmin } from "@/components/auth/require-skill-admin";
 // 功能开关守卫包在页面 Suspense 之外，懒加载会让整个工作区退回全屏加载页；体积很小，直接静态引入。
-import { RequireAnyFeature, RequireFeature } from "@/components/auth/require-feature";
+import { RequireFeature } from "@/components/auth/require-feature";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { StudioOpening } from "@/pages/projects/studio/studio-opening";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
@@ -180,9 +180,7 @@ const routes: RouteObject[] = [
                 path: "/toolbox/video",
                 element: (
                     <RequireAuth>
-                        <RequireAnyFeature features={["videoWorkbenchEnabled", "ecommerceVideoEnabled"]} fallbackTitle="商品视频">
-                            {deferred(<VideoWorkbenchPage />)}
-                        </RequireAnyFeature>
+                        <RequireFeature feature="videoWorkbenchEnabled">{deferred(<VideoWorkbenchPage />)}</RequireFeature>
                     </RequireAuth>
                 ),
             },

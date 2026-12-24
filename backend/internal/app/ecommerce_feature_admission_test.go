@@ -107,9 +107,7 @@ func TestEcommerceTaskAdmissionUsesOwnedProjectAndMediaKind(t *testing.T) {
 		{name: "video_as_text_type", taskType: "canvas_text", mode: "video", projectID: project.ID, ecommerce: true, video: true, want: "电商视频"},
 		{name: "new_video_disabled", taskType: "canvas_video", projectID: project.ID, ecommerce: true, video: true, want: "电商视频"},
 		{name: "ecommerce_video_decoupled_from_workbench", taskType: "canvas_video", projectID: project.ID, ecommerce: true, ecommerceVideo: true},
-		{name: "workbench_video_allowed_by_ecommerce_video", taskType: "canvas_video", workbenchKind: WorkbenchKindVideo, projectID: project.ID, ecommerce: true, ecommerceVideo: true},
-		{name: "workbench_video_standalone_allowed_by_ecommerce_video", taskType: "canvas_video", workbenchKind: WorkbenchKindVideo, ecommerceVideo: true},
-		{name: "workbench_video_both_disabled", taskType: "canvas_video", workbenchKind: WorkbenchKindVideo, want: "视频"},
+		{name: "workbench_video_disabled", taskType: "canvas_video", workbenchKind: WorkbenchKindVideo, projectID: project.ID, ecommerce: true, ecommerceVideo: true, want: "视频暂未开放"},
 		{name: "video_enabled", taskType: "canvas_video", projectID: project.ID, ecommerce: true, video: true, ecommerceVideo: true},
 		{name: "planning_without_media", taskType: "canvas_text", projectID: project.ID, ecommerce: true},
 	} {
@@ -124,22 +122,6 @@ func TestEcommerceTaskAdmissionUsesOwnedProjectAndMediaKind(t *testing.T) {
 				t.Fatalf("admission = %v, want %q", err, tc.want)
 			}
 		})
-	}
-}
-
-func TestPublicWorkbenchVideoToolsAllowedByEcommerceVideo(t *testing.T) {
-	s, _, _, _ := ecommerceCreationTestService(t)
-	features := defaultFeatureAvailability()
-	features.VideoWorkbenchEnabled = false
-	features.EcommerceVideoEnabled = false
-	saveAdmissionFeatures(t, s, features)
-	if _, err := s.PublicWorkbenchTools(WorkbenchKindVideo); err == nil {
-		t.Fatal("expected PublicWorkbenchTools(video) rejected when both switches are off")
-	}
-	features.EcommerceVideoEnabled = true
-	saveAdmissionFeatures(t, s, features)
-	if _, err := s.PublicWorkbenchTools(WorkbenchKindVideo); err != nil {
-		t.Fatalf("expected PublicWorkbenchTools(video) allowed when ecommerceVideoEnabled=true, got %v", err)
 	}
 }
 

@@ -86,6 +86,7 @@ const {
 const ALL_COMMERCE_FEATURES: CommerceFeatureFlags = {
     ecommerceEnabled: true,
     ecommerceVideoEnabled: true,
+    videoWorkbenchEnabled: true,
     videoReplicationEnabled: true,
     shopWorkflowsEnabled: true,
     shopClipEnabled: true,
@@ -165,6 +166,7 @@ describe("CommerceSidebarNav", () => {
     it("hides the entire video group when all video flags are disabled", () => {
         const filtered = filterCommerceNavGroups({
             ...ALL_COMMERCE_FEATURES,
+            videoWorkbenchEnabled: false,
             videoReplicationEnabled: false,
             ecommerceVideoEnabled: false,
             douyinHotEnabled: false,

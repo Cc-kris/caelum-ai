@@ -359,16 +359,11 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 			if err := s.RequireFeature(FeatureEcommerceVideo); err != nil {
 				return err
 			}
-			// 电商「商品视频」复用 /toolbox/video（WorkbenchKindVideo），开启电商视频开关即可执行，
-			// 不再强制要求额外开启原生视频工作台开关。
-			return nil
-		}
-		if err := s.RequireFeature(FeatureVideoWorkbench); err != nil {
-			if err2 := s.RequireFeature(FeatureEcommerceVideo); err2 != nil {
-				return err
+			if workbenchKind == "" {
+				return nil
 			}
 		}
-		return nil
+		return s.RequireFeature(FeatureVideoWorkbench)
 	}
 	if taskType == "canvas_image" || stringValue(input["mode"]) == "image" || workbenchKind == WorkbenchKindImage {
 		if ecommerce && workbenchKind == "" {

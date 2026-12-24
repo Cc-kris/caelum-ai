@@ -38,10 +38,10 @@ function createMemoryStorage(): Storage {
 }
 
 describe("CE-035 product video target regression to /toolbox/video", () => {
-    test("productVideoAvailable accepts ecommerceVideoEnabled or videoWorkbenchEnabled", () => {
+    test("productVideoAvailable requires both ecommerceVideoEnabled and videoWorkbenchEnabled", () => {
         expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoWorkbenchEnabled: false })).toBe(false);
-        expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoWorkbenchEnabled: false })).toBe(true);
-        expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoWorkbenchEnabled: true })).toBe(true);
+        expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoWorkbenchEnabled: false })).toBe(false);
+        expect(isProductVideoAvailable({ ecommerceVideoEnabled: false, videoWorkbenchEnabled: true })).toBe(false);
         expect(isProductVideoAvailable({ ecommerceVideoEnabled: true, videoWorkbenchEnabled: true })).toBe(true);
     });
 
