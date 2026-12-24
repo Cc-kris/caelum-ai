@@ -115,6 +115,7 @@ async function launchChrome(chromePath, cdpPort, profileDir) {
         "--no-first-run",
         "--no-default-browser-check",
         "--window-size=1440,1000",
+        "--lang=zh-CN",
         // 保留 WebGL：不要 --disable-gpu。SwiftShader 提供确定性软件渲染。
         "--enable-unsafe-swiftshader",
         "--use-angle=swiftshader",
@@ -239,14 +240,6 @@ async function connectCdp(cdpPort) {
         });
     };
 
-    await send("Runtime.enable");
-    await send("Page.enable");
-    await send("Log.enable");
-    await send("Network.enable");
-    // 场景 G 从 Resource Timing 里取 Vite 预构建依赖的真实 URL，才能拿到页面正在用的同一模块实例。
-    // 浏览器默认只记 250 条，开发模式下应用启动加载的源码模块就能占满，之后的 three / r3f 不会被记录。
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(10000);" });
-
     const evaluate = async (expression) => {
         const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
         if (r.exceptionDetails) {
@@ -254,6 +247,19 @@ async function connectCdp(cdpPort) {
         }
         return r.result.value;
     };
+
+    await send("Runtime.enable");
+    await send("Page.enable");
+    await send("Log.enable");
+    await send("Network.enable");
+    await send("Emulation.setLocaleOverride", { locale: "zh-CN" });
+    await send("Network.setUserAgentOverride", {
+        userAgent: await evaluate("navigator.userAgent"),
+        acceptLanguage: "zh-CN,zh;q=0.9",
+    });
+    // 场景 G 从 Resource Timing 里取 Vite 预构建依赖的真实 URL，才能拿到页面正在用的同一模块实例。
+    // 浏览器默认只记 250 条，开发模式下应用启动加载的源码模块就能占满，之后的 three / r3f 不会被记录。
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(10000);" });
 
     const poll = async (expression, label, timeout = 15000, interval = 250) => {
         const deadline = Date.now() + timeout;
@@ -396,6 +402,10 @@ async function openUnifiedWorkbench(cdp, label) {
 }
 
 /** 使用当前产品流程从预设库加入一个真实道具，不依赖旧版快捷菜单。 */
+function entityRowExpression(name) {
+    return `[...document.querySelectorAll(".pv-entity-row")].find((row) => row.querySelector(".pv-entity-row__name")?.textContent?.trim() === ${JSON.stringify(name)})`;
+}
+
 async function addProp(cdp, name, label) {
     if (!(await cdp.click('[aria-label="场景对象列表"]'))) throw new Error(`${label}: 场景对象列表 button not clickable`);
     if (!(await cdp.click('[aria-label="添加到场景"]'))) throw new Error(`${label}: 添加到场景 button not clickable`);
@@ -409,7 +419,7 @@ async function addProp(cdp, name, label) {
 
     const confirmLabel = `加入「${name}」`;
     if (!(await cdp.clickText(confirmLabel, ".previs-add-dialog__footer button"))) throw new Error(`${label}: ${confirmLabel} button not clickable`);
-    if (!(await cdp.poll(`!!document.querySelector(${JSON.stringify(`[aria-label="删除 ${name}"]`)})`, `${label} prop row`, 20000))) throw new Error(`${label}: ${name} row did not appear`);
+    if (!(await cdp.poll(`!!(${entityRowExpression(name)})`, `${label} prop row`, 20000))) throw new Error(`${label}: ${name} row did not appear`);
 }
 
 async function smokeWorkbench(cdp, baseUrl) {
@@ -424,10 +434,14 @@ async function smokeWorkbench(cdp, baseUrl) {
             injectLocal: !!document.querySelector('[data-testid="inject-local-model"]'),
             injectMissing: !!document.querySelector('[data-testid="inject-missing-model"]'),
             shellCount: document.querySelectorAll('.previs-viewport-shell').length,
+            viewport: innerWidth + "x" + innerHeight + " dpr=" + devicePixelRatio + " ready=" + document.readyState,
+            headings: headings.map((value) => value.trim()),
+            page: document.body.innerText.slice(0, 700),
+            errors: [...document.querySelectorAll('[role="alert"]')].map((item) => item.innerText).filter(Boolean),
         };
     })()`);
-    assert(initial.snapshot, "A1 环境快照 rendered");
-    assert(initial.matrix15, "A2 P0 手工复现矩阵（15）rendered");
+    assert(initial.snapshot, "A1 环境快照 rendered", JSON.stringify(initial));
+    assert(initial.matrix15, "A2 P0 手工复现矩阵（15）rendered", JSON.stringify(initial));
     assert(initial.injectLocal && initial.injectMissing, "A3 both inject buttons present");
     assert(initial.shellCount === 0, "A4 workbench closed initially", `shellCount=${initial.shellCount}`);
 
@@ -454,7 +468,10 @@ async function smokeWorkbench(cdp, baseUrl) {
             label: button.getAttribute('aria-label'),
         } : null;
     })()`);
-    if (!tooltipMode) throw new Error("A: 适配全部对象 dock button disappeared");
+    if (!tooltipMode)
+        throw new Error(
+            `A: 适配全部对象 dock button disappeared; width=${await cdp.evaluate("innerWidth")} toolbar=${await cdp.evaluate(`JSON.stringify([...document.querySelectorAll("[aria-label*=\'世界引擎视口工具\']")].map((x)=>({tag:x.tagName,role:x.getAttribute("role"),text:x.innerText.slice(0,100)})))`)}`,
+        );
     if (tooltipMode.nativeTitle) {
         // 窄屏/触控模式下产品有意使用原生 title，避免自定义浮层被可滚动 dock 裁切。
         assert(tooltipMode.title.includes("适配全部对象") && tooltipMode.label.includes("适配全部对象"), "A5b native Tooltip fallback names the actual control", JSON.stringify(tooltipMode));
@@ -496,12 +513,12 @@ async function smokeWorkbench(cdp, baseUrl) {
     assert(await cdp.poll(`document.querySelectorAll('.previs-sequencer').length === 0`, "layout hides sequencer", 10000), "A7b 回到摆场模式隐藏时间轴");
 
     await addProp(cdp, "沙发", "A");
-    const propAppeared = await cdp.poll(`!!document.querySelector('[aria-label="删除 沙发"]')`, "prop row", 20000);
+    const propAppeared = await cdp.poll(`!!(${entityRowExpression("沙发")})`, "prop row", 20000);
     assert(propAppeared, "A10 added prop appears in object list");
 
     const undone = await cdp.click('[aria-label="撤销"]');
     if (!undone) throw new Error("A: 撤销 button not clickable");
-    const propGone = await cdp.poll(`!document.querySelector('[aria-label="删除 沙发"]')`, "prop removed by undo", 20000);
+    const propGone = await cdp.poll(`!(${entityRowExpression("沙发")})`, "prop removed by undo", 20000);
     assert(propGone, "A11 Undo removes the added prop");
 
     // 场景结束前必须真实关闭：下一个场景要重新导航，不能靠忽略 beforeunload 绕过未保存态。
@@ -531,7 +548,7 @@ async function localModel(cdp, baseUrl) {
     if (!opened) throw new Error("B: toggle-workbench not clickable");
     await openUnifiedWorkbench(cdp, "B");
 
-    const rowReady = await cdp.poll(`!!document.querySelector('[aria-label="删除 本地模型 repro triangle"]')`, "model row", 30000);
+    const rowReady = await cdp.poll(`!!(${entityRowExpression("本地模型 repro triangle")})`, "model row", 30000);
     assert(rowReady, "B2 local model row present in object list");
     const hasCanvas = await cdp.poll(`(() => { const c = document.querySelector('.previs-viewport-shell canvas'); return !!c && c.clientWidth > 0; })()`, "canvas", 40000);
     assert(hasCanvas, "B3 real canvas present");
@@ -630,10 +647,10 @@ async function deleteWhileLoading(cdp, baseUrl) {
         await openUnifiedWorkbench(cdp, "D");
         if (!(await cdp.click('[aria-label="场景对象列表"]'))) throw new Error("D: 场景对象列表 button not clickable");
 
-        const rowReady = await cdp.poll(`!!document.querySelector('[aria-label="删除 本地模型 repro triangle"]')`, "model row", 30000);
+        const rowReady = await cdp.poll(`!!(${entityRowExpression("本地模型 repro triangle")})`, "model row", 30000);
         assert(rowReady, "D1 model row present while load still in flight");
 
-        const deleted = await cdp.click('[aria-label="删除 本地模型 repro triangle"]');
+        const deleted = await cdp.clickPoint(`${entityRowExpression("本地模型 repro triangle")}?.querySelector(".pv-entity-row__del")`, "D: delete local model");
         if (!deleted) throw new Error("D: delete button not clickable");
         const gone = await cdp.poll(`!(document.body.innerText || "").includes('本地模型 repro triangle')`, "name removed", 20000);
         assert(gone, "D2 object removed while its load was in flight");

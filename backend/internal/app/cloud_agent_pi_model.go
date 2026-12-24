@@ -314,8 +314,12 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 				"maxOutputTokens": cloudAgentStepOutputBudget(state.StepLimits, state.BoostStepOutputBudget),
 			},
 		}
-		if len(references) > 0 {
-			input["referenceImages"] = references
+		images, videos := splitCloudAgentMedia(references)
+		if len(images) > 0 {
+			input["referenceImages"] = images
+		}
+		if len(videos) > 0 {
+			input["referenceVideos"] = videos
 		}
 		req := CreateTaskRequest{
 			ProjectID: state.Request.CanvasID,

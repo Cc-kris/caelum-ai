@@ -48,7 +48,9 @@ type Policy struct {
 	// OffsetDefaults 列出省略时等价于 0 的分页字段，缓存键归一化使用。
 	OffsetDefaults []string
 	// Vision 表示工具把图片交给模型，读循环收敛时与只读工具一起收起。
-	Vision bool
+	Vision   bool
+	Video    bool
+	AnyMedia bool
 	// RequiresCanvas / RequiresSkills / RequiresWriteMode / RequiresDrama are visibility gates,
 	// not grants of business authorization. Execution still validates ownership.
 	RequiresCanvas    bool
@@ -78,6 +80,7 @@ type Scope struct {
 	Canvas         bool
 	Skills         bool
 	Vision         bool
+	Video          bool
 	ReadOnly       bool
 	IncludeProfile bool
 	// Drama 表示本轮画布关联了当前用户的短剧作品，由服务端建 run 时推导。
@@ -100,9 +103,16 @@ func (p Policy) Allowed(scope Scope) bool {
 		(!p.RequiresDrama || scope.Drama) &&
 		(!p.RequiresDramaPageContext || scope.DramaPageContext) &&
 		p.workspaceAllowed(scope) &&
-		(!p.Vision || scope.Vision) &&
+		p.mediaAllowed(scope) &&
 		(!p.Write() && !p.RequiresWriteMode || !scope.ReadOnly) &&
 		(p.Name != AgentProfileRead || scope.IncludeProfile)
+}
+
+func (p Policy) mediaAllowed(scope Scope) bool {
+	if p.AnyMedia {
+		return scope.Vision || scope.Video
+	}
+	return (!p.Vision || scope.Vision) && (!p.Video || scope.Video)
 }
 
 func (p Policy) workspaceAllowed(scope Scope) bool {
@@ -147,6 +157,7 @@ const (
 	SkillRecommend         = "skill_recommend"
 	TaskGet                = "task_get"
 	CanvasInspectImage     = "canvas_inspect_image"
+	CanvasInspectMedia     = "canvas_inspect_media"
 	MemoryUpdate           = "memory_update"
 	MemorySearch           = "memory_search"
 	MCPListTools           = "mcp_list_tools"
@@ -227,6 +238,7 @@ func policies() []Policy {
 		{Name: SkillRecommend, Kind: KindControl},
 		{Name: TaskGet, Kind: KindRead},
 		{Name: CanvasInspectImage, Kind: KindPrepare, Vision: true, RequiresCanvas: true},
+		{Name: CanvasInspectMedia, Kind: KindPrepare, AnyMedia: true, RequiresCanvas: true},
 		{Name: MemoryUpdate, Kind: KindControl, RequiresWriteMode: true, RequiresMemory: true, OutsideTransaction: true},
 		{Name: ImageLayerSplit, Kind: KindMedia, RequiresCanvas: true},
 		{Name: ModelList, Kind: KindRead, Cacheable: true, RequiresCanvas: true, RequiresWriteMode: true, OutsideTransaction: true},

@@ -524,6 +524,9 @@ func canonicalAgentContent(content interface{}, format string) interface{} {
 		switch format {
 		case "responses":
 			part = map[string]interface{}{"type": "input_image", "image_url": url}
+			if kind == "video_url" {
+				part = map[string]interface{}{"type": "input_video", "video_url": url}
+			}
 			if kind == "file_url" {
 				part = map[string]interface{}{"type": "input_file", "filename": file["name"]}
 				if strings.HasPrefix(url, "data:") {
@@ -533,6 +536,10 @@ func canonicalAgentContent(content interface{}, format string) interface{} {
 				}
 			}
 		case "claude":
+			if kind == "video_url" {
+				part = map[string]interface{}{"type": "text", "text": "当前 Claude 接口不支持视频输入"}
+				break
+			}
 			if inline {
 				blockType := "image"
 				if kind == "file_url" && inlineMIME == "application/pdf" {
@@ -552,6 +559,9 @@ func canonicalAgentContent(content interface{}, format string) interface{} {
 			}
 		default:
 			part = item
+			if kind == "video_url" {
+				part = map[string]interface{}{"type": "video_url", "video_url": map[string]interface{}{"url": url}}
+			}
 			if kind == "file_url" {
 				converted := map[string]interface{}{"filename": file["name"]}
 				if strings.HasPrefix(url, "data:") {
@@ -590,10 +600,13 @@ func validateCanonicalAgentContent(content interface{}) error {
 			if _, ok := part["text"].(string); !ok {
 				return errors.New("画布 Agent 文本内容无效")
 			}
-		case "image_url", "file_url":
+		case "image_url", "file_url", "video_url":
 			file, _ := part[kind].(map[string]interface{})
 			if stringField(file, "url") == "" {
 				return errors.New("画布 Agent 素材地址为空")
+			}
+			if kind == "video_url" && stringField(file, "mimeType") != "" && !strings.HasPrefix(strings.ToLower(stringField(file, "mimeType")), "video/") {
+				return errors.New("画布 Agent 视频 MIME 类型无效")
 			}
 			if kind == "file_url" && (stringField(file, "name") == "" || stringField(file, "mimeType") == "") {
 				return errors.New("画布 Agent 文件缺少名称或类型")
