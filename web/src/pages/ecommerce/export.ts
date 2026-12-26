@@ -63,19 +63,26 @@ export function startEcommerceDownload(items: EcommerceExportItem[]): boolean {
             }
         };
         document.body.append(frame);
-        const form = document.createElement("form");
+        // 站点全局 Referrer-Policy: no-referrer 会让本 iframe 表单 POST 的 Origin 变成 null，
+        // 被后端 CORS 判为「不允许的跨域来源」；在同源空白文档内用 strict-origin 恢复真实 Origin。
+        const downloadDocument = frame.contentDocument!;
+        const referrer = downloadDocument.createElement("meta");
+        referrer.name = "referrer";
+        referrer.content = "strict-origin";
+        downloadDocument.head.append(referrer);
+        const form = downloadDocument.createElement("form");
         form.method = "post";
-        form.action = `${String(apiBaseURL).replace(/\/+$/, "")}/ecommerce/download`;
+        form.action = new URL(`${String(apiBaseURL).replace(/\/+$/, "")}/ecommerce/download`, document.baseURI).href;
         form.hidden = true;
         form.target = frame.name;
         for (const item of items) {
-            const field = document.createElement("input");
+            const field = downloadDocument.createElement("input");
             field.type = "hidden";
             field.name = "resourceId";
             field.value = item.resourceId!;
             form.append(field);
         }
-        document.body.append(form);
+        downloadDocument.body.append(form);
         submitted = true;
         form.submit();
         form.remove();
