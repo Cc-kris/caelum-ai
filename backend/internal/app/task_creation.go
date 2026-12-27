@@ -197,7 +197,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if routed != nil {
 		selected = &routed.ChannelModel
 	}
-	task.ProtocolBindingJSON, err = s.captureTaskProtocolBinding(normalizedInput, selected)
+	task.ProtocolBindingJSON, selected, err = s.captureTaskProtocolBindingWithModel(normalizedInput, selected)
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +220,8 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		task.RouteRun = 1
 		task.Model = routed.LogicalModel.Code
 		task.Provider = "managed"
+	} else if selected != nil {
+		task.ChannelModelID = selected.ID
 	}
 	if err := s.ensureTaskProjectActive(userID, req.ProjectID); err != nil {
 		return nil, err

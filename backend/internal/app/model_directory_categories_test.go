@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"yingce/backend/internal/database"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -24,22 +25,7 @@ func newModelDirectoryTestService(t *testing.T) (*Service, *gorm.DB, *model.User
 		sqlDB.SetMaxOpenConns(1)
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
-	if err := db.AutoMigrate(
-		&model.IDSequence{},
-		&model.User{},
-		&model.UserGroup{},
-		&model.UserGroupChannel{},
-		&model.SystemSetting{},
-		&model.AdminAuditEvent{},
-		&model.ModelChannel{},
-		&model.ChannelModel{},
-		&model.ChannelModelPriceTier{},
-		&model.ModelDirectoryCategory{},
-		&model.LogicalModel{},
-		&model.LogicalModelRevision{},
-		&model.LogicalModelRoute{},
-		&model.Task{},
-	); err != nil {
+	if err := db.AutoMigrate(database.Models()...); err != nil {
 		t.Fatal(err)
 	}
 	admin := &model.User{ID: "admin", Username: "admin", Role: model.UserRoleAdmin, Status: model.UserStatusActive}
@@ -144,15 +130,21 @@ func TestAdminModelDirectoryCategoryCRUDAndValidation(t *testing.T) {
 		t.Fatal("non-admin must not list directory categories")
 	}
 
-	// Name & description length validation
+	// Name, icon & description length validation
 	if _, err := svc.SaveAdminModelDirectoryCategory(admin, ModelDirectoryCategoryRequest{Name: "   "}); err == nil {
 		t.Fatal("empty name should be rejected")
 	}
 	if _, err := svc.SaveAdminModelDirectoryCategory(admin, ModelDirectoryCategoryRequest{Name: strings.Repeat("字", 81)}); err == nil {
 		t.Fatal("name > 80 runes should be rejected")
 	}
+	if _, err := svc.SaveAdminModelDirectoryCategory(admin, ModelDirectoryCategoryRequest{Name: "合法目录", Icon: strings.Repeat("i", 81)}); err == nil {
+		t.Fatal("icon > 80 runes should be rejected")
+	}
 	if _, err := svc.SaveAdminModelDirectoryCategory(admin, ModelDirectoryCategoryRequest{Name: "合法目录", Description: strings.Repeat("介", 201)}); err == nil {
 		t.Fatal("description > 200 runes should be rejected")
+	}
+	if _, err := svc.UpdateAdminModelDirectoryCategory(admin, "   ", ModelDirectoryCategoryRequest{Name: "空ID更新"}); err == nil || !strings.Contains(err.Error(), "不能为空") {
+		t.Fatalf("blank PATCH id should be rejected, got %v", err)
 	}
 	if _, err := svc.SaveAdminModelDirectoryCategory(admin, ModelDirectoryCategoryRequest{Name: "孤儿", ParentID: "missing"}); err == nil {
 		t.Fatal("nonexistent parentId should be rejected")
@@ -310,6 +302,18 @@ func TestDeleteAdminModelDirectoryCategoryCascade(t *testing.T) {
 		}
 	}
 
+	// Verify PATCH after DELETE does NOT resurrect the deleted category (P0-2)
+	if _, err := svc.UpdateAdminModelDirectoryCategory(admin, child1.ID, ModelDirectoryCategoryRequest{Name: "试图复活"}); err == nil || err.Error() != "目录不存在" {
+		t.Fatalf("PATCH after DELETE must fail with 目录不存在, got %v", err)
+	}
+	var resurrectCount int64
+	if err := db.Model(&model.ModelDirectoryCategory{}).Where("id = ?", child1.ID).Count(&resurrectCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if resurrectCount != 0 {
+		t.Fatalf("deleted category %s was resurrected!", child1.ID)
+	}
+
 	// Warm route catalog cache before deleting parent to verify cache invalidation.
 	if _, err := svc.PublicLogicalModels(testGroupAccess(svc), nil); err != nil {
 		t.Fatal(err)
@@ -378,6 +382,11 @@ func TestReorderModelDirectoryCategoriesAndBatchAssignModels(t *testing.T) {
 		t.Fatal("empty reorder list should fail")
 	}
 	if _, err := svc.ReorderAdminModelDirectoryCategories(admin, ModelDirectoryCategoryOrderRequest{
+		Items: []ModelDirectoryCategoryOrderItem{{ID: cat1.ID, SortOrder: 1}, {ID: cat1.ID, SortOrder: 2}},
+	}); err == nil || !strings.Contains(err.Error(), "重复") {
+		t.Fatalf("duplicate ID in reorder should fail, got %v", err)
+	}
+	if _, err := svc.ReorderAdminModelDirectoryCategories(admin, ModelDirectoryCategoryOrderRequest{
 		Items: []ModelDirectoryCategoryOrderItem{{ID: cat1.ID, SortOrder: 99}, {ID: "missing", SortOrder: 1}},
 	}); err == nil || err.Error() != "目录不存在" {
 		t.Fatalf("missing ID in reorder should fail with 目录不存在, got %v", err)
@@ -411,23 +420,32 @@ func TestReorderModelDirectoryCategoriesAndBatchAssignModels(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{ModelIDs: []string{"  "}, DirectoryCategoryID: cat1.ID}); err == nil {
+	cat1ID := cat1.ID
+	missingDirID := "nonexistent"
+	emptyDirID := ""
+	if _, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{ModelIDs: []string{m1.ID}, DirectoryCategoryID: nil}); err == nil || err.Error() != "请提供目标目录（传空字符串表示移回未分类）" {
+		t.Fatalf("nil directoryCategoryId should fail, got %v", err)
+	}
+	if _, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{ModelIDs: []string{"  "}, DirectoryCategoryID: &cat1ID}); err == nil {
 		t.Fatal("empty modelIds should fail")
 	}
-	if _, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{ModelIDs: []string{m1.ID}, DirectoryCategoryID: "nonexistent"}); err == nil || err.Error() != "所选目录不存在" {
+	if _, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{ModelIDs: []string{m1.ID}, DirectoryCategoryID: &missingDirID}); err == nil || err.Error() != "所选目录不存在" {
 		t.Fatalf("nonexistent directory should fail with 所选目录不存在, got %v", err)
 	}
+	if _, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{ModelIDs: []string{mArchived.ID, "MISSING_LM"}, DirectoryCategoryID: &cat1ID}); err == nil || err.Error() != "未找到可更新的前台模型" {
+		t.Fatalf("all-invalid modelIds should fail with 未找到可更新的前台模型, got %v", err)
+	}
 
-	// Deduplicates IDs and ignores archived model
-	updatedCount, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{
-		ModelIDs:            []string{m1.ID, m1.ID, m2.ID, mArchived.ID},
-		DirectoryCategoryID: cat1.ID,
+	// Deduplicates IDs, ignores archived/missing models, and reports skippedIds
+	batchResult, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{
+		ModelIDs:            []string{m1.ID, m1.ID, m2.ID, mArchived.ID, "MISSING_LM"},
+		DirectoryCategoryID: &cat1ID,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updatedCount != 2 {
-		t.Fatalf("updatedCount = %d, want 2", updatedCount)
+	if batchResult.UpdatedCount != 2 || len(batchResult.SkippedIDs) != 2 || batchResult.SkippedIDs[0] != mArchived.ID || batchResult.SkippedIDs[1] != "MISSING_LM" {
+		t.Fatalf("unexpected batchResult: %#v", batchResult)
 	}
 	var archivedRow model.LogicalModel
 	if err := db.First(&archivedRow, "id = ?", mArchived.ID).Error; err != nil {
@@ -458,13 +476,13 @@ func TestReorderModelDirectoryCategoriesAndBatchAssignModels(t *testing.T) {
 		t.Fatalf("SaveAdminLogicalModel update did not persist/populate directory: %#v", updatedModel)
 	}
 
-	// Batch unassign (empty directoryCategoryId)
-	unassigned, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{
+	// Batch unassign (explicit empty string directoryCategoryId)
+	unassignedResult, err := svc.BatchUpdateAdminLogicalModelsDirectory(admin, BatchLogicalModelDirectoryRequest{
 		ModelIDs:            []string{m1.ID, m2.ID},
-		DirectoryCategoryID: "",
+		DirectoryCategoryID: &emptyDirID,
 	})
-	if err != nil || unassigned != 2 {
-		t.Fatalf("batch unassign = %d, err=%v", unassigned, err)
+	if err != nil || unassignedResult.UpdatedCount != 2 || unassignedResult.SkippedIDs == nil || len(unassignedResult.SkippedIDs) != 0 {
+		t.Fatalf("batch unassign = %#v, err=%v", unassignedResult, err)
 	}
 	afterCats, err := svc.AdminModelDirectoryCategories(admin)
 	if err != nil {
@@ -691,6 +709,47 @@ func TestAdminLogicalModelsDegradedFallbackAndDeleteSystemChannelGuard(t *testin
 		t.Fatal(err)
 	}
 
+	// Case C: BOTH model.Capability and revision.CapabilitySpecJSON are corrupted -> safe "text" fallback + non-nil spec collections
+	doubleBroken := model.LogicalModel{
+		ID:                  "LMODEL_DOUBLE_BROKEN",
+		Code:                "double-broken",
+		Name:                "双重损坏模型",
+		Capability:          "unsupported-cap",
+		DirectoryCategoryID: "DANGLING_DIR_ID",
+		Enabled:             true,
+		ActiveRevisionID:    "REV_DOUBLE_BROKEN",
+		PricePolicy:         "channel",
+		BillingMode:         "fixed_request",
+	}
+	if err := db.Create(&doubleBroken).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.LogicalModelRevision{
+		ID:                 doubleBroken.ActiveRevisionID,
+		LogicalModelID:     doubleBroken.ID,
+		Version:            1,
+		CapabilitySpecJSON: "{broken",
+		DefaultOptionsJSON: "{broken",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Case D: Missing active revision (graph.Revision == nil) -> MUST NOT be dropped silently
+	noRevision := model.LogicalModel{
+		ID:                  "LMODEL_NO_REVISION",
+		Code:                "no-revision",
+		Name:                "缺失生效版本",
+		Capability:          "video",
+		DirectoryCategoryID: sub.ID,
+		Enabled:             true,
+		ActiveRevisionID:    "REV_MISSING",
+		PricePolicy:         "channel",
+		BillingMode:         "fixed_request",
+	}
+	if err := db.Create(&noRevision).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	adminList, err := svc.AdminLogicalModels(admin)
 	if err != nil {
 		t.Fatal(err)
@@ -704,7 +763,7 @@ func TestAdminLogicalModelsDegradedFallbackAndDeleteSystemChannelGuard(t *testin
 	if gotCorrupt.Available || gotCorrupt.ConfigurationError == "" {
 		t.Fatalf("corrupt model should be unavailable with error: %#v", gotCorrupt)
 	}
-	if gotCorrupt.CapabilitySpec.Capability != "text" || gotCorrupt.CapabilitySpec.Version != 1 {
+	if gotCorrupt.CapabilitySpec.Capability != "text" || gotCorrupt.CapabilitySpec.Version != 1 || gotCorrupt.CapabilitySpec.Operations == nil || gotCorrupt.CapabilitySpec.Inputs == nil || gotCorrupt.CapabilitySpec.Options == nil {
 		t.Fatalf("corrupt fallback CapabilitySpec invalid: %#v", gotCorrupt.CapabilitySpec)
 	}
 	if gotCorrupt.DefaultOptions == nil || gotCorrupt.PriceTiers == nil || gotCorrupt.LegacyModelIDs == nil || gotCorrupt.CapabilityProfiles == nil || gotCorrupt.Routes == nil {
@@ -726,6 +785,30 @@ func TestAdminLogicalModelsDegradedFallbackAndDeleteSystemChannelGuard(t *testin
 	}
 	if gotOrphan.DirectoryCategoryName != "图像类" || gotOrphan.DirectoryParentID != "" || gotOrphan.DirectoryParentName != "" {
 		t.Fatalf("orphan route fallback directory metadata mismatch: %#v", gotOrphan)
+	}
+
+	gotDoubleBroken, ok := byID[doubleBroken.ID]
+	if !ok {
+		t.Fatalf("double broken model missing from AdminLogicalModels")
+	}
+	if gotDoubleBroken.Available || gotDoubleBroken.Capability != "text" || gotDoubleBroken.CapabilitySpec.Capability != "text" ||
+		gotDoubleBroken.CapabilitySpec.Operations == nil || gotDoubleBroken.CapabilitySpec.Inputs == nil || gotDoubleBroken.CapabilitySpec.Options == nil {
+		t.Fatalf("double broken fallback invalid: %#v", gotDoubleBroken)
+	}
+	// Dangling directoryCategoryId must be cleared to "" (P1-6)
+	if gotDoubleBroken.DirectoryCategoryID != "" || gotDoubleBroken.DirectoryCategoryName != "" || gotDoubleBroken.DirectoryParentID != "" {
+		t.Fatalf("dangling directoryCategoryId was not cleared: %#v", gotDoubleBroken)
+	}
+
+	gotNoRev, ok := byID[noRevision.ID]
+	if !ok {
+		t.Fatalf("model without active revision was silently dropped")
+	}
+	if gotNoRev.Available || gotNoRev.ConfigurationError != "前台模型缺少当前生效版本" ||
+		gotNoRev.Capability != "video" || gotNoRev.CapabilitySpec.Capability != "video" ||
+		gotNoRev.CapabilitySpec.Operations == nil || gotNoRev.CapabilitySpec.Inputs == nil || gotNoRev.CapabilitySpec.Options == nil ||
+		gotNoRev.DirectoryCategoryID != sub.ID || gotNoRev.DirectoryParentID != root.ID {
+		t.Fatalf("missing revision fallback invalid: %#v", gotNoRev)
 	}
 
 	// Issue #64: DeleteSystemChannel blocked when channel model is referenced by active logical model
@@ -773,5 +856,144 @@ func TestAdminLogicalModelsDegradedFallbackAndDeleteSystemChannelGuard(t *testin
 	deleted, err := svc.DeleteAdminChannelModels(admin, ch2.ID, []string{cm2.ID})
 	if err != nil || deleted != 1 {
 		t.Fatalf("DeleteAdminChannelModels with only archived logical model = %d, err = %v", deleted, err)
+	}
+}
+
+// TestDirectSystemChannelTaskSetsChannelModelIDAndBlocksChannelDeletion 验证 P0-1：
+// 通过真实 CreateTask / RetryTask 路径创建的系统渠道直连任务必须持久化 task.ChannelModelID，
+// 从而确保 DeleteChannelModels 与 DeleteSystemChannel 在任务排队或运行期间均返回 400 拒绝删除。
+func TestDirectSystemChannelTaskSetsChannelModelIDAndBlocksChannelDeletion(t *testing.T) {
+	t.Setenv("AI_MODE", "disabled")
+	svc, db, admin := newModelDirectoryTestService(t)
+	user := &model.User{ID: "direct-user", Username: "direct-user", Role: model.UserRoleUser, Status: model.UserStatusActive}
+	if err := db.Create(user).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.SystemSetting{Key: featureAvailabilitySettingKey, ValueJSON: `{"frontendModelsEnabled":false,"creditsEnabled":false}`}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	channel := model.ModelChannel{
+		ID:         "chan-direct-task",
+		UserID:     admin.ID,
+		Scope:      model.ChannelScopeSystem,
+		Enabled:    true,
+		Name:       "直连保护渠道",
+		BaseURL:    "https://example.invalid/v1",
+		APIKey:     "synthetic",
+		APIFormat:  "openai",
+		ModelsJSON: `["direct-chat"]`,
+	}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	profile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "direct-chat")
+	encodedCap, err := json.Marshal(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm := model.ChannelModel{
+		ID:                    "cm-direct-chat",
+		ChannelID:             channel.ID,
+		ModelKey:              "direct-chat",
+		ProviderModelKey:      "direct-chat",
+		DisplayName:           "直连对话",
+		Capability:            "text",
+		Protocol:              model.ChannelInterfaceChatCompletion,
+		CapabilityConfigJSON:  string(encodedCap),
+		BillingMode:           "fixed_request",
+		UnitPriceMicrocredits: 100,
+		PriceConfigured:       true,
+		Enabled:               true,
+		PriceVersion:          1,
+		CapabilityVersion:     1,
+	}
+	if err := db.Create(&cm).Error; err != nil {
+		t.Fatal(err)
+	}
+	tier := model.ChannelModelPriceTier{
+		ID:                    "tier-direct-chat",
+		ChannelModelID:        cm.ID,
+		SelectorKey:           "{}",
+		SelectorJSON:          "{}",
+		Resolution:            "*",
+		BillingMode:           "fixed_request",
+		UnitPriceMicrocredits: 100,
+		PriceConfigured:       true,
+		Enabled:               true,
+		PriceVersion:          1,
+	}
+	if err := db.Create(&tier).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := svc.CreateTask(user.ID, CreateTaskRequest{
+		Type:   "canvas_text",
+		Prompt: "hello direct channel",
+		Input: map[string]any{
+			"mode":   "text",
+			"prompt": "hello direct channel",
+			"config": map[string]any{
+				"channelId": channel.ID,
+				"model":     cm.ModelKey,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTask() error = %v", err)
+	}
+	// API response hides ChannelModelID, while DB row MUST persist it!
+	if created.ChannelModelID != "" {
+		t.Fatalf("public task output leaked ChannelModelID = %q", created.ChannelModelID)
+	}
+	var stored model.Task
+	if err := db.First(&stored, "id = ?", created.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.ChannelModelID != cm.ID {
+		t.Fatalf("stored direct task ChannelModelID = %q, want %q", stored.ChannelModelID, cm.ID)
+	}
+
+	// Both DeleteAdminChannelModels and DeleteSystemChannel MUST reject while task is queued/running
+	var authErr *AuthError
+	if _, err := svc.DeleteAdminChannelModels(admin, channel.ID, []string{cm.ID}); !errors.As(err, &authErr) || authErr.Status != http.StatusBadRequest {
+		t.Fatalf("DeleteAdminChannelModels while queued = %#v, want 400", err)
+	}
+	if err := svc.DeleteSystemChannel(admin, channel.ID); !errors.As(err, &authErr) || authErr.Status != http.StatusBadRequest {
+		t.Fatalf("DeleteSystemChannel while queued = %#v, want 400", err)
+	}
+
+	// Simulate legacy failed direct task with empty ChannelModelID, then RetryTask -> must restore ChannelModelID & still block deletion
+	if err := db.Model(&model.Task{}).Where("id = ?", stored.ID).Updates(map[string]any{
+		"status":           model.TaskStatusFailed,
+		"channel_model_id": "",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RetryTask(user.ID, stored.ID); err != nil {
+		t.Fatalf("RetryTask() error = %v", err)
+	}
+	if err := db.First(&stored, "id = ?", stored.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.ChannelModelID != cm.ID {
+		t.Fatalf("retried direct task ChannelModelID = %q, want %q", stored.ChannelModelID, cm.ID)
+	}
+	if err := db.Model(&model.Task{}).Where("id = ?", stored.ID).Update("status", model.TaskStatusRunning).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DeleteAdminChannelModels(admin, channel.ID, []string{cm.ID}); !errors.As(err, &authErr) || authErr.Status != http.StatusBadRequest {
+		t.Fatalf("DeleteAdminChannelModels while running after retry = %#v, want 400", err)
+	}
+	if err := svc.DeleteSystemChannel(admin, channel.ID); !errors.As(err, &authErr) || authErr.Status != http.StatusBadRequest {
+		t.Fatalf("DeleteSystemChannel while running after retry = %#v, want 400", err)
+	}
+
+	// Once task completes, channel deletion succeeds
+	if err := db.Model(&model.Task{}).Where("id = ?", stored.ID).Update("status", model.TaskStatusSucceeded).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteSystemChannel(admin, channel.ID); err != nil {
+		t.Fatalf("DeleteSystemChannel after direct task succeeded = %v", err)
 	}
 }

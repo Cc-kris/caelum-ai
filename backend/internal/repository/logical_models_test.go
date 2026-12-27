@@ -96,7 +96,13 @@ func TestArchiveLogicalModelPreservesPublishedHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}, &model.Task{}); err != nil {
+	if err := db.AutoMigrate(&model.ModelChannel{}, &model.ChannelModel{}, &model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}, &model.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ModelChannel{ID: "CH_DELETE", Scope: model.ChannelScopeSystem, Enabled: true, Name: "Delete Channel"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ChannelModel{ID: "CMODEL_DELETE", ChannelID: "CH_DELETE", ModelKey: "delete-cm", Enabled: true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	repo := New(db)
@@ -215,5 +221,46 @@ func TestSwitchTaskLogicalRouteCarriesReferenceVideoSnapshot(t *testing.T) {
 	}
 	if !saved.ReferenceVideoBilled || saved.ReferenceVideoCount != 1 || saved.ReferenceVideoMillis != 7_200 || saved.VideoFormulaTokens != 432_000 || saved.Quantity != 13 || saved.UnitPriceMicrocredits != 2_000_000 {
 		t.Fatalf("route switch dropped the reference video snapshot: %#v", saved)
+	}
+}
+
+func TestSaveLogicalModelBundleRejectsSoftDeletedChannelModelAndMissingDirectory(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(
+		&model.ModelChannel{},
+		&model.ChannelModel{},
+		&model.ModelDirectoryCategory{},
+		&model.LogicalModel{},
+		&model.LogicalModelRevision{},
+		&model.LogicalModelRoute{},
+	); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	ch := model.ModelChannel{ID: "CH_LOCK", Scope: model.ChannelScopeSystem, Enabled: true, Name: "Lock Channel"}
+	cm := model.ChannelModel{ID: "CM_LOCK", ChannelID: ch.ID, ModelKey: "lock-cm", Enabled: true}
+	if err := db.Create(&ch).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&cm).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Missing directory rejected inside locked tx
+	item := &model.LogicalModel{ID: "LM_BAD_DIR", Code: "bad-dir", Name: "Bad Dir", Capability: "text", DirectoryCategoryID: "MISSING_DIR", Enabled: true, PricePolicy: "channel", BillingMode: "fixed_request", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	rev := &model.LogicalModelRevision{ID: "REV_BAD_DIR", LogicalModelID: item.ID, CapabilitySpecJSON: `{"version":1,"capability":"text"}`, DefaultOptionsJSON: `{}`, CreatedAt: time.Now()}
+	routes := []model.LogicalModelRoute{{ID: "RT_BAD_DIR", ChannelModelID: cm.ID, Enabled: true, Weight: 100, CreatedAt: time.Now(), UpdatedAt: time.Now()}}
+	if err := repo.SaveLogicalModelBundle(item, rev, routes, true); !errors.Is(err, ErrModelDirectoryNotFound) {
+		t.Fatalf("SaveLogicalModelBundle(missing dir) = %v, want ErrModelDirectoryNotFound", err)
+	}
+	// Soft-deleted channel model rejected inside locked tx
+	if err := db.Delete(&cm).Error; err != nil {
+		t.Fatal(err)
+	}
+	item.DirectoryCategoryID = ""
+	if err := repo.SaveLogicalModelBundle(item, rev, routes, true); !errors.Is(err, ErrLogicalModelRouteChannelModelNotFound) {
+		t.Fatalf("SaveLogicalModelBundle(deleted cm) = %v, want ErrLogicalModelRouteChannelModelNotFound", err)
 	}
 }

@@ -34,8 +34,7 @@ func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("目录参数格式错误"))
 			return
 		}
-		req.ID = ""
-		item, err := svc.SaveAdminModelDirectoryCategory(actor, req)
+		item, err := svc.CreateAdminModelDirectoryCategory(actor, req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -71,8 +70,7 @@ func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("目录参数格式错误"))
 			return
 		}
-		req.ID = c.Param("id")
-		item, err := svc.SaveAdminModelDirectoryCategory(actor, req)
+		item, err := svc.UpdateAdminModelDirectoryCategory(actor, c.Param("id"), req)
 		if err != nil {
 			failService(c, err)
 			return
@@ -172,12 +170,12 @@ func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("批量归组参数格式错误"))
 			return
 		}
-		updatedCount, err := svc.BatchUpdateAdminLogicalModelsDirectory(actor, req)
+		result, err := svc.BatchUpdateAdminLogicalModelsDirectory(actor, req)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		ok(c, gin.H{"updatedCount": updatedCount})
+		ok(c, result)
 	})
 	r.PATCH("/admin/logical-models/:id", func(c *gin.Context) {
 		saveAdminLogicalModel(c, svc, c.Param("id"))

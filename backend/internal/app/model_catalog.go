@@ -139,11 +139,11 @@ func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestInte
 	// 两个集合都初始化成非 nil 空切片：空目录要发 []，不能因为“没有模型”而丢掉字段。
 	response := &ModelCatalogResponse{Models: []PublicLogicalModel{}, Channels: []PublicChannelCatalog{}}
 	if s.frontendModelsEnabled() {
-		models, err := s.PublicLogicalModels(access, intent)
+		categories, err := s.repo.ModelDirectoryCategories()
 		if err != nil {
 			return nil, err
 		}
-		categories, err := s.repo.ModelDirectoryCategories()
+		models, err := s.publicLogicalModelsWithCategories(access, intent, categories)
 		if err != nil {
 			return nil, err
 		}

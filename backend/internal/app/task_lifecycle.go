@@ -77,6 +77,9 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	if err := s.prepareLogicalTaskRetry(task, billingInput); err != nil {
 		return nil, err
 	}
+	if err := s.prepareDirectSystemTaskRetry(task, billingInput); err != nil {
+		return nil, err
+	}
 	if err := s.requireCustomChannelsForTaskInput(billingInput); err != nil {
 		return nil, err
 	}
@@ -113,6 +116,38 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	}
 	_ = s.log(userID, task.ID, "info", "任务已重新入队", "")
 	return taskForOutput(*task), nil
+}
+
+// prepareDirectSystemTaskRetry 为系统渠道直连任务补齐 channel_model_id（兼容历史空值任务），
+// 确保重新入队后的任务同样受渠道模型/渠道删除保护约束。
+func (s *Service) prepareDirectSystemTaskRetry(task *model.Task, input map[string]any) error {
+	if task == nil || task.LogicalModelID != "" || task.ChannelModelID != "" {
+		return nil
+	}
+	if taskInputUsesCustomChannel(input) || taskInputUsesWorkflowProvider(input) {
+		return nil
+	}
+	if strings.TrimSpace(task.ProtocolBindingJSON) != "" {
+		if binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON); err == nil && strings.TrimSpace(binding.ChannelModelID) != "" {
+			task.ChannelModelID = strings.TrimSpace(binding.ChannelModelID)
+			return nil
+		}
+	}
+	config, _ := input["config"].(map[string]any)
+	channelID := strings.TrimSpace(stringValue(config["channelId"]))
+	modelKey := firstNonEmpty(
+		strings.TrimSpace(stringValue(config["channelModelKey"])),
+		strings.TrimPrefix(strings.TrimSpace(stringValue(config["model"])), "models/"),
+	)
+	if channelID == "" || modelKey == "" {
+		return nil
+	}
+	channelModel, err := s.repo.ChannelModelByKey(channelID, modelKey)
+	if err != nil {
+		return InvalidModelSelection("指定的模型不存在")
+	}
+	task.ChannelModelID = channelModel.ID
+	return nil
 }
 
 // 只使用锁定的旧执行证据授权释放；缺少诊断或上游状态不明不能推断为未提交。

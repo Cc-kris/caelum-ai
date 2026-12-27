@@ -118,24 +118,35 @@ func (r *Repository) CreateCreationCanvas(canvas *model.CanvasProject) error {
 func (r *Repository) CreationPriceSignature(task *model.Task, channelID, modelKey string) (string, error) {
 	db := r.db.Clauses(clause.Locking{Strength: "SHARE"}).Session(&gorm.Session{})
 	values := map[string]any{}
+	targetChannelID := strings.TrimSpace(channelID)
+	if targetChannelID == "" && task.ChannelModelID != "" {
+		var lookup struct {
+			ChannelID string
+		}
+		if err := r.db.Model(&model.ChannelModel{}).Select("channel_id").First(&lookup, "id = ?", task.ChannelModelID).Error; err != nil {
+			return "", err
+		}
+		targetChannelID = lookup.ChannelID
+	}
+	var channel struct {
+		ID        string
+		Enabled   bool
+		UpdatedAt time.Time
+	}
+	// 先锁 model_channels 再锁 channel_models，与渠道/模型删除及路由保存的锁顺序一致，避免 PostgreSQL 反向锁死锁。
+	if err := db.Model(&model.ModelChannel{}).Select("id, enabled, updated_at").First(&channel, "id = ?", targetChannelID).Error; err != nil {
+		return "", err
+	}
 	var cm model.ChannelModel
-	query := db.Where("channel_id = ? AND model_key = ?", channelID, modelKey)
+	query := db.Where("channel_id = ? AND model_key = ?", channel.ID, modelKey)
 	if task.ChannelModelID != "" {
-		query = db.Where("id = ?", task.ChannelModelID)
+		query = db.Where("id = ? AND channel_id = ?", task.ChannelModelID, channel.ID)
 	}
 	if err := query.First(&cm).Error; err != nil {
 		return "", err
 	}
 	values["channelModel"] = cm
 	values["capabilityConfig"] = cm.CapabilityConfigJSON
-	var channel struct {
-		ID        string
-		Enabled   bool
-		UpdatedAt time.Time
-	}
-	if err := db.Model(&model.ModelChannel{}).Select("id, enabled, updated_at").First(&channel, "id = ?", cm.ChannelID).Error; err != nil {
-		return "", err
-	}
 	values["channel"] = channel
 	var tiers []model.ChannelModelPriceTier
 	if err := db.Where("channel_model_id = ?", cm.ID).Order("id").Find(&tiers).Error; err != nil {

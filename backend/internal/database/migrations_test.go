@@ -1003,8 +1003,8 @@ func TestMigrateSchemaV129AddsModelDirectoryCategoryDescription(t *testing.T) {
 	if err := MigrateSchema(db); err != nil {
 		t.Fatalf("bootstrap MigrateSchema() error = %v", err)
 	}
-	// 还原到 v128 边界：移除 v129 迁移记录并将 model_directory_categories 重建为无 description 列的旧表结构。
-	if err := db.Delete(&schemaMigration{}, "version = ?", 129).Error; err != nil {
+	// 还原到 v128 边界：移除 v129 及之后的迁移记录并将 model_directory_categories 重建为无 description 列的旧表结构。
+	if err := db.Delete(&schemaMigration{}, "version >= ?", 129).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrator().DropTable(&model.ModelDirectoryCategory{}); err != nil {
@@ -1032,8 +1032,15 @@ func TestMigrateSchemaV129AddsModelDirectoryCategoryDescription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !status.Ready || status.Current != CurrentSchemaVersion || CurrentSchemaVersion != 129 {
+	if !status.Ready || status.Current != CurrentSchemaVersion || CurrentSchemaVersion < 129 {
 		t.Fatalf("unexpected schema status: %#v", status)
+	}
+	var migrationRecord schemaMigration
+	if err := db.First(&migrationRecord, "version = ?", 129).Error; err != nil {
+		t.Fatalf("migration v129 record missing: %v", err)
+	}
+	if migrationRecord.Name != "model_directory_category_description" || migrationRecord.Checksum != "sha256:model-directory-category-description-v129" {
+		t.Fatalf("unexpected v129 migration record: %#v", migrationRecord)
 	}
 	if !db.Migrator().HasColumn(&model.ModelDirectoryCategory{}, "description") {
 		t.Fatal("v129 did not add description column")

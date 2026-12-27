@@ -20,6 +20,7 @@ type LogicalModelGraph struct {
 
 var ErrLogicalModelInUse = errors.New("该模型正在被使用，无法删除或停用")
 var ErrLogicalModelUnavailable = errors.New("所选模型已停用或不可用，请重新选择")
+var ErrLogicalModelRouteChannelModelNotFound = errors.New("供应线路引用的渠道模型不存在")
 
 func (r *Repository) LogicalModels(includeDisabled bool) ([]model.LogicalModel, error) {
 	var items []model.LogicalModel
@@ -400,7 +401,63 @@ func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *
 	if err != nil {
 		return err
 	}
+	routeChannelModelIDs := make([]string, 0, len(routes))
+	for _, route := range routes {
+		if route.ChannelModelID != "" {
+			routeChannelModelIDs = append(routeChannelModelIDs, route.ChannelModelID)
+		}
+	}
+	routeChannelModelIDs = uniqueStrings(routeChannelModelIDs)
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		// 统一锁顺序：先按排序后的 system channel ID 获取渠道配置锁，再按需获取目录写锁，
+		// 避免与 DeleteSystemChannel / DeleteChannelModels / 目录级联删除产生并发竞态或死锁。
+		if len(routeChannelModelIDs) > 0 {
+			var refs []struct {
+				ID        string
+				ChannelID string
+			}
+			if err := tx.Model(&model.ChannelModel{}).
+				Select("id, channel_id").
+				Where("id IN ?", routeChannelModelIDs).
+				Find(&refs).Error; err != nil {
+				return err
+			}
+			if len(refs) != len(routeChannelModelIDs) {
+				return ErrLogicalModelRouteChannelModelNotFound
+			}
+			channelIDs := make([]string, 0, len(refs))
+			for _, ref := range refs {
+				channelIDs = append(channelIDs, ref.ChannelID)
+			}
+			channelIDs = uniqueStrings(channelIDs)
+			if err := New(tx).LockSystemChannelConfiguration(channelIDs); err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrLogicalModelRouteChannelModelNotFound
+				}
+				return err
+			}
+			var activeCount int64
+			if err := tx.Model(&model.ChannelModel{}).
+				Where("id IN ? AND channel_id IN ?", routeChannelModelIDs, channelIDs).
+				Count(&activeCount).Error; err != nil {
+				return err
+			}
+			if activeCount != int64(len(routeChannelModelIDs)) {
+				return ErrLogicalModelRouteChannelModelNotFound
+			}
+		}
+		if item.DirectoryCategoryID != "" {
+			if err := r.lockModelDirectoryWrite(tx); err != nil {
+				return err
+			}
+			var category model.ModelDirectoryCategory
+			if err := tx.Select("id").First(&category, "id = ?", item.DirectoryCategoryID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrModelDirectoryNotFound
+				}
+				return err
+			}
+		}
 		if creating {
 			if err := tx.Create(item).Error; err != nil {
 				return err

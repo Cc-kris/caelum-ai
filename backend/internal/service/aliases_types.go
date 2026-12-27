@@ -241,6 +241,7 @@ type (
 	LinuxDOCallbackResult                  = app.LinuxDOCallbackResult
 	LinuxDOSettingRequest                  = app.LinuxDOSettingRequest
 	BatchLogicalModelDirectoryRequest      = app.BatchLogicalModelDirectoryRequest
+	BatchLogicalModelDirectoryResult       = app.BatchLogicalModelDirectoryResult
 	LogicalModelQuote                      = app.LogicalModelQuote
 	LogicalModelRequest                    = app.LogicalModelRequest
 	ModelDirectoryCategoryDeleteResult     = app.ModelDirectoryCategoryDeleteResult

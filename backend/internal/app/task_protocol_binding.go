@@ -41,35 +41,43 @@ func (s *Service) protocolConnectionRef(channel *model.ModelChannel) (string, er
 }
 
 func (s *Service) captureTaskProtocolBinding(input map[string]any, selected *model.ChannelModel) (string, error) {
+	raw, _, err := s.captureTaskProtocolBindingWithModel(input, selected)
+	return raw, err
+}
+
+func (s *Service) captureTaskProtocolBindingWithModel(input map[string]any, selected *model.ChannelModel) (string, *model.ChannelModel, error) {
 	config, _ := input["config"].(map[string]any)
-	channelID := stringValue(config["channelId"])
+	channelID := strings.TrimSpace(stringValue(config["channelId"]))
 	if channelID == "" || taskInputUsesWorkflowProvider(input) {
-		return "", nil
+		return "", selected, nil
 	}
 	var err error
 	if selected == nil {
 		selected, err = s.repo.ChannelModelByKey(channelID, stringValue(config["channelModelKey"]))
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
 	id := string(selected.Protocol)
 	priceRevision, hasPrice := config["priceRevision"].(int64)
 	profileRevision, hasProfile := config["profileRevision"].(int64)
 	if id != stringValue(config["interfaceType"]) || selected.ChannelID != channelID || selected.ProtocolRelease != stringValue(config["protocolRelease"]) || !hasPrice || !hasProfile || selected.PriceVersion != priceRevision || selected.CapabilityVersion != profileRevision {
-		return "", InvalidModelSelection("模型配置已更新，请重新选择")
+		return "", nil, InvalidModelSelection("模型配置已更新，请重新选择")
 	}
 	release, err := selectModelRelease(s.protocolRegistry(), id, selected.ProtocolRelease)
-	if err != nil || release.SHA256 == "" {
-		return "", err
+	if err != nil {
+		return "", nil, err
+	}
+	if release.SHA256 == "" {
+		return "", selected, nil
 	}
 	channel, err := s.SystemChannel(channelID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	connection, err := s.protocolConnectionRef(channel)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	binding := taskProtocolBinding{
 		PluginID: release.PluginID, Version: release.Version, Digest: release.SHA256, ProviderID: id,
@@ -79,7 +87,10 @@ func (s *Service) captureTaskProtocolBinding(input map[string]any, selected *mod
 		CapabilityVersion: selected.CapabilityVersion, PriceVersion: selected.PriceVersion,
 	}
 	raw, err := json.Marshal(binding)
-	return string(raw), err
+	if err != nil {
+		return "", nil, err
+	}
+	return string(raw), selected, nil
 }
 
 func decodeTaskProtocolBinding(raw string) (taskProtocolBinding, error) {

@@ -94,23 +94,21 @@ func (r *Repository) AdminSystemChannel(id string) (*model.ModelChannel, error) 
 func (r *Repository) DeleteSystemChannel(id string) error {
 	now := time.Now()
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		if err := r.lockSystemChannelForModelMutation(tx, id); err != nil {
+		if err := New(tx).LockSystemChannelConfiguration([]string{id}); err != nil {
 			return err
 		}
-		if tx.Migrator().HasTable(&model.ChannelModel{}) {
-			var channelModelIDs []string
-			if err := tx.Model(&model.ChannelModel{}).
-				Where("channel_id = ?", id).
-				Pluck("id", &channelModelIDs).Error; err != nil {
-				return err
-			}
-			inUse, err := hasActiveChannelModelReferences(tx, channelModelIDs)
-			if err != nil {
-				return err
-			}
-			if inUse {
-				return ErrChannelModelInUse
-			}
+		var channelModelIDs []string
+		if err := tx.Model(&model.ChannelModel{}).
+			Where("channel_id = ?", id).
+			Pluck("id", &channelModelIDs).Error; err != nil {
+			return err
+		}
+		inUse, err := hasActiveChannelModelReferences(tx, channelModelIDs)
+		if err != nil {
+			return err
+		}
+		if inUse {
+			return ErrChannelModelInUse
 		}
 		channelResult := tx.Model(&model.ModelChannel{}).
 			Where("id = ? AND scope = ?", id, model.ChannelScopeSystem).
@@ -121,13 +119,11 @@ func (r *Repository) DeleteSystemChannel(id string) error {
 		if channelResult.RowsAffected != 1 {
 			return gorm.ErrRecordNotFound
 		}
-		if tx.Migrator().HasTable(&model.ChannelModel{}) {
-			if err := tx.Model(&model.ChannelModel{}).Where("channel_id = ?", id).Updates(map[string]any{"enabled": false, "updated_at": now}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("channel_id = ?", id).Delete(&model.ChannelModel{}).Error; err != nil {
-				return err
-			}
+		if err := tx.Model(&model.ChannelModel{}).Where("channel_id = ?", id).Updates(map[string]any{"enabled": false, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("channel_id = ?", id).Delete(&model.ChannelModel{}).Error; err != nil {
+			return err
 		}
 		return tx.Where("id = ? AND scope = ?", id, model.ChannelScopeSystem).Delete(&model.ModelChannel{}).Error
 	})

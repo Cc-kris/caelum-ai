@@ -187,6 +187,7 @@ func (s *Service) AdminLogicalModels(actor *model.User) ([]AdminLogicalModel, er
 	for _, item := range items {
 		graph := graphs[item.ID]
 		if graph == nil || graph.Revision == nil {
+			result = append(result, degradedAdminLogicalModel(item, nil, errors.New("前台模型缺少当前生效版本"), categoryByID))
 			continue
 		}
 		admin, buildErr := s.buildAdminLogicalModel(item, graph, systemChannelByID)
@@ -203,13 +204,40 @@ func (s *Service) AdminLogicalModels(actor *model.User) ([]AdminLogicalModel, er
 }
 
 func degradedAdminLogicalModel(item model.LogicalModel, revision *model.LogicalModelRevision, buildErr error, categoryByID map[string]model.ModelDirectoryCategory) AdminLogicalModel {
-	capability := normalizeCapability(item.Capability)
-	spec, specErr := DecodeCapabilitySpec(revision.CapabilitySpecJSON)
-	if specErr != nil || normalizeCapability(spec.Capability) == "" {
+	var spec CapabilitySpec
+	var capability string
+	if revision != nil {
+		if decoded, specErr := DecodeCapabilitySpec(revision.CapabilitySpecJSON); specErr == nil && normalizeCapability(decoded.Capability) != "" {
+			spec = decoded
+			capability = normalizeCapability(decoded.Capability)
+		}
+	}
+	if capability == "" {
+		capability = normalizeCapability(item.Capability)
+		if capability == "" {
+			capability = "text"
+		}
 		spec = CapabilitySpec{Version: 1, Capability: capability}
 	}
-	defaults, defaultsErr := decodeLogicalDefaults(revision.DefaultOptionsJSON, spec)
-	if defaultsErr != nil || defaults == nil {
+	if spec.Version <= 0 {
+		spec.Version = 1
+	}
+	if spec.Operations == nil {
+		spec.Operations = []string{}
+	}
+	if spec.Inputs == nil {
+		spec.Inputs = map[string]InputConstraint{}
+	}
+	if spec.Options == nil {
+		spec.Options = map[string]OptionConstraint{}
+	}
+	var defaults map[string]any
+	if revision != nil {
+		if decodedDefaults, defaultsErr := decodeLogicalDefaults(revision.DefaultOptionsJSON, spec); defaultsErr == nil && decodedDefaults != nil {
+			defaults = decodedDefaults
+		}
+	}
+	if defaults == nil {
 		defaults = map[string]any{}
 	}
 	priceTiers := []PublicLogicalModelPriceTier{}
@@ -222,7 +250,7 @@ func degradedAdminLogicalModel(item model.LogicalModel, revision *model.LogicalM
 		Name:                        item.Name,
 		Icon:                        item.Icon,
 		Description:                 item.Description,
-		Capability:                  firstNonEmpty(capability, item.Capability),
+		Capability:                  capability,
 		SortOrder:                   item.SortOrder,
 		PricePolicy:                 item.PricePolicy,
 		PricingMode:                 pricingMode,
@@ -242,11 +270,17 @@ func degradedAdminLogicalModel(item model.LogicalModel, revision *model.LogicalM
 		Available:                   false,
 	}
 	applyLogicalModelDirectoryMetadata(&publicModel, categoryByID)
+	activeRevisionID := item.ActiveRevisionID
+	revisionVersion := 0
+	if revision != nil {
+		activeRevisionID = revision.ID
+		revisionVersion = revision.Version
+	}
 	return AdminLogicalModel{
 		PublicLogicalModel: publicModel,
 		Enabled:            item.Enabled,
-		ActiveRevisionID:   revision.ID,
-		RevisionVersion:    revision.Version,
+		ActiveRevisionID:   activeRevisionID,
+		RevisionVersion:    revisionVersion,
 		ConfigurationError: buildErr.Error(),
 		Routes:             []AdminLogicalRoute{},
 	}
@@ -384,6 +418,12 @@ func (s *Service) SaveAdminLogicalModel(actor *model.User, id string, req Logica
 		return nil, err
 	}
 	if err := s.repo.SaveLogicalModelBundle(item, revision, routes, creating); err != nil {
+		if errors.Is(err, repository.ErrModelDirectoryNotFound) {
+			return nil, BadAuthRequest("所选目录不存在")
+		}
+		if errors.Is(err, repository.ErrLogicalModelRouteChannelModelNotFound) {
+			return nil, BadAuthRequest("供应线路引用的渠道模型不存在")
+		}
 		return nil, err
 	}
 	s.invalidateRouteCatalog()

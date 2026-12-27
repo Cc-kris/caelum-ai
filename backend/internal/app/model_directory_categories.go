@@ -40,7 +40,12 @@ type ModelDirectoryCategoryOrderRequest struct {
 
 type BatchLogicalModelDirectoryRequest struct {
 	ModelIDs            []string `json:"modelIds"`
-	DirectoryCategoryID string   `json:"directoryCategoryId"`
+	DirectoryCategoryID *string  `json:"directoryCategoryId"`
+}
+
+type BatchLogicalModelDirectoryResult struct {
+	UpdatedCount int64    `json:"updatedCount"`
+	SkippedIDs   []string `json:"skippedIds"`
 }
 
 func (s *Service) AdminModelDirectoryCategories(actor *model.User) ([]AdminModelDirectoryCategory, error) {
@@ -69,76 +74,113 @@ func (s *Service) adminModelDirectoryCategories() ([]AdminModelDirectoryCategory
 	return result, nil
 }
 
-func (s *Service) SaveAdminModelDirectoryCategory(actor *model.User, req ModelDirectoryCategoryRequest) (*AdminModelDirectoryCategory, error) {
+func normalizeModelDirectoryCategoryFields(req ModelDirectoryCategoryRequest) (parentID, name, icon, description string, err error) {
+	name = strings.TrimSpace(req.Name)
+	if name == "" || len([]rune(name)) > 80 {
+		return "", "", "", "", BadAuthRequest("目录名称不能为空且不能超过80个字符")
+	}
+	icon = strings.TrimSpace(req.Icon)
+	if len([]rune(icon)) > 80 {
+		return "", "", "", "", BadAuthRequest("目录图标不能超过80个字符")
+	}
+	description = strings.TrimSpace(req.Description)
+	if len([]rune(description)) > 200 {
+		return "", "", "", "", BadAuthRequest("目录简介不能超过200个字符")
+	}
+	parentID = strings.TrimSpace(req.ParentID)
+	return parentID, name, icon, description, nil
+}
+
+func mapModelDirectoryMutationError(err error) error {
+	switch {
+	case errors.Is(err, repository.ErrModelDirectoryNotFound), errors.Is(err, gorm.ErrRecordNotFound):
+		return BadAuthRequest("目录不存在")
+	case errors.Is(err, repository.ErrModelDirectoryParentNotFound):
+		return BadAuthRequest("上级目录不存在")
+	case errors.Is(err, repository.ErrModelDirectorySelfParent):
+		return BadAuthRequest("目录不能设为自身的上级")
+	case errors.Is(err, repository.ErrModelDirectoryDepthExceeded):
+		return BadAuthRequest("目录最多支持两级")
+	case errors.Is(err, repository.ErrModelDirectoryHasChildrenOnMove):
+		return BadAuthRequest("包含子目录的一级目录不能移动到其他目录下")
+	default:
+		return err
+	}
+}
+
+func (s *Service) CreateAdminModelDirectoryCategory(actor *model.User, req ModelDirectoryCategoryRequest) (*AdminModelDirectoryCategory, error) {
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" || len([]rune(name)) > 80 {
-		return nil, BadAuthRequest("目录名称不能为空且不能超过80个字符")
-	}
-	description := strings.TrimSpace(req.Description)
-	if len([]rune(description)) > 200 {
-		return nil, BadAuthRequest("目录简介不能超过200个字符")
-	}
-	parentID := strings.TrimSpace(req.ParentID)
-	id := strings.TrimSpace(req.ID)
-	if parentID != "" && parentID == id {
-		return nil, BadAuthRequest("目录不能设为自身的上级")
-	}
-	if parentID != "" {
-		parent, err := s.repo.ModelDirectoryCategory(parentID)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, BadAuthRequest("上级目录不存在")
-			}
-			return nil, err
-		}
-		if parent.ParentID != "" {
-			return nil, BadAuthRequest("目录最多支持两级")
-		}
-	}
-	var item model.ModelDirectoryCategory
-	var modelCount int64
-	if id != "" {
-		var err error
-		item, err = s.repo.ModelDirectoryCategory(id)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, BadAuthRequest("目录不存在")
-			}
-			return nil, err
-		}
-		children, models, err := s.repo.ModelDirectoryCategoryUsage(id)
-		if err != nil {
-			return nil, err
-		}
-		modelCount = models
-		if item.ParentID == "" && parentID != "" && children > 0 {
-			return nil, BadAuthRequest("包含子目录的一级目录不能移动到其他目录下")
-		}
-	} else {
-		var err error
-		id, err = s.repo.NextPrefixedID("MDIR")
-		if err != nil {
-			return nil, err
-		}
-		item = model.ModelDirectoryCategory{ID: id, CreatedAt: time.Now()}
-	}
-	item.ParentID = parentID
-	item.Name = name
-	item.Icon = strings.TrimSpace(req.Icon)
-	item.Description = description
-	item.SortOrder = req.SortOrder
-	item.UpdatedAt = time.Now()
-	if err := s.repo.SaveModelDirectoryCategory(&item); err != nil {
+	parentID, name, icon, description, err := normalizeModelDirectoryCategoryFields(req)
+	if err != nil {
 		return nil, err
+	}
+	id, err := s.repo.NextPrefixedID("MDIR")
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	item := model.ModelDirectoryCategory{
+		ID:          id,
+		ParentID:    parentID,
+		Name:        name,
+		Icon:        icon,
+		Description: description,
+		SortOrder:   req.SortOrder,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := s.repo.CreateModelDirectoryCategory(&item); err != nil {
+		return nil, mapModelDirectoryMutationError(err)
 	}
 	s.invalidateRouteCatalog()
 	return &AdminModelDirectoryCategory{
 		ModelDirectoryCategory: item,
+		ModelCount:             0,
+	}, nil
+}
+
+func (s *Service) UpdateAdminModelDirectoryCategory(actor *model.User, id string, req ModelDirectoryCategoryRequest) (*AdminModelDirectoryCategory, error) {
+	if err := s.RequireAdmin(actor); err != nil {
+		return nil, err
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, BadAuthRequest("目录 ID 不能为空")
+	}
+	parentID, name, icon, description, err := normalizeModelDirectoryCategoryFields(req)
+	if err != nil {
+		return nil, err
+	}
+	if parentID != "" && parentID == id {
+		return nil, BadAuthRequest("目录不能设为自身的上级")
+	}
+	item := model.ModelDirectoryCategory{
+		ID:          id,
+		ParentID:    parentID,
+		Name:        name,
+		Icon:        icon,
+		Description: description,
+		SortOrder:   req.SortOrder,
+		UpdatedAt:   time.Now(),
+	}
+	updated, modelCount, err := s.repo.UpdateModelDirectoryCategory(&item)
+	if err != nil {
+		return nil, mapModelDirectoryMutationError(err)
+	}
+	s.invalidateRouteCatalog()
+	return &AdminModelDirectoryCategory{
+		ModelDirectoryCategory: updated,
 		ModelCount:             modelCount,
 	}, nil
+}
+
+func (s *Service) SaveAdminModelDirectoryCategory(actor *model.User, req ModelDirectoryCategoryRequest) (*AdminModelDirectoryCategory, error) {
+	if id := strings.TrimSpace(req.ID); id != "" {
+		return s.UpdateAdminModelDirectoryCategory(actor, id, req)
+	}
+	return s.CreateAdminModelDirectoryCategory(actor, req)
 }
 
 func (s *Service) DeleteAdminModelDirectoryCategory(actor *model.User, id string) (*ModelDirectoryCategoryDeleteResult, error) {
@@ -150,11 +192,8 @@ func (s *Service) DeleteAdminModelDirectoryCategory(actor *model.User, id string
 		return nil, BadAuthRequest("目录不存在")
 	}
 	deletedIDs, unassignedCount, err := s.repo.DeleteModelDirectoryCategoryCascade(id, time.Now())
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, BadAuthRequest("目录不存在")
-	}
 	if err != nil {
-		return nil, err
+		return nil, mapModelDirectoryMutationError(err)
 	}
 	if deletedIDs == nil {
 		deletedIDs = []string{}
@@ -190,18 +229,18 @@ func (s *Service) ReorderAdminModelDirectoryCategories(actor *model.User, req Mo
 		})
 	}
 	if err := s.repo.ReorderModelDirectoryCategories(updates, time.Now()); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, BadAuthRequest("目录不存在")
-		}
-		return nil, err
+		return nil, mapModelDirectoryMutationError(err)
 	}
 	s.invalidateRouteCatalog()
 	return s.adminModelDirectoryCategories()
 }
 
-func (s *Service) BatchUpdateAdminLogicalModelsDirectory(actor *model.User, req BatchLogicalModelDirectoryRequest) (int64, error) {
+func (s *Service) BatchUpdateAdminLogicalModelsDirectory(actor *model.User, req BatchLogicalModelDirectoryRequest) (*BatchLogicalModelDirectoryResult, error) {
 	if err := s.RequireAdmin(actor); err != nil {
-		return 0, err
+		return nil, err
+	}
+	if req.DirectoryCategoryID == nil {
+		return nil, BadAuthRequest("请提供目标目录（传空字符串表示移回未分类）")
 	}
 	seen := make(map[string]bool, len(req.ModelIDs))
 	modelIDs := make([]string, 0, len(req.ModelIDs))
@@ -214,26 +253,27 @@ func (s *Service) BatchUpdateAdminLogicalModelsDirectory(actor *model.User, req 
 		modelIDs = append(modelIDs, id)
 	}
 	if len(modelIDs) == 0 {
-		return 0, BadAuthRequest("请选择至少一个前台模型")
+		return nil, BadAuthRequest("请选择至少一个前台模型")
 	}
-	categoryID := strings.TrimSpace(req.DirectoryCategoryID)
-	if categoryID != "" {
-		if _, err := s.repo.ModelDirectoryCategory(categoryID); err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return 0, BadAuthRequest("所选目录不存在")
-			}
-			return 0, err
-		}
-	}
-	updatedCount, err := s.repo.BatchUpdateLogicalModelsDirectory(modelIDs, categoryID, time.Now())
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return 0, BadAuthRequest("所选目录不存在")
+	categoryID := strings.TrimSpace(*req.DirectoryCategoryID)
+	updatedCount, skippedIDs, err := s.repo.BatchUpdateLogicalModelsDirectory(modelIDs, categoryID, time.Now())
+	if errors.Is(err, repository.ErrModelDirectoryNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, BadAuthRequest("所选目录不存在")
 	}
 	if err != nil {
-		return 0, err
+		return nil, err
+	}
+	if updatedCount == 0 {
+		return nil, BadAuthRequest("未找到可更新的前台模型")
+	}
+	if skippedIDs == nil {
+		skippedIDs = []string{}
 	}
 	s.invalidateRouteCatalog()
-	return updatedCount, nil
+	return &BatchLogicalModelDirectoryResult{
+		UpdatedCount: updatedCount,
+		SkippedIDs:   skippedIDs,
+	}, nil
 }
 
 func indexModelDirectoryCategories(categories []model.ModelDirectoryCategory) map[string]model.ModelDirectoryCategory {
@@ -255,6 +295,7 @@ func applyLogicalModelDirectoryMetadata(target *PublicLogicalModel, categoryByID
 	target.DirectoryParentIcon = ""
 	category, ok := categoryByID[target.DirectoryCategoryID]
 	if !ok {
+		target.DirectoryCategoryID = ""
 		return
 	}
 	target.DirectoryCategoryID = category.ID

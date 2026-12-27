@@ -17,6 +17,17 @@ func (s *Service) PublicLogicalModels(access *userGroupAccess, intent *ModelRequ
 	if access == nil {
 		return nil, Unauthorized("请先登录")
 	}
+	categories, err := s.repo.ModelDirectoryCategories()
+	if err != nil {
+		return nil, err
+	}
+	return s.publicLogicalModelsWithCategories(access, intent, categories)
+}
+
+func (s *Service) publicLogicalModelsWithCategories(access *userGroupAccess, intent *ModelRequestIntent, categories []model.ModelDirectoryCategory) ([]PublicLogicalModel, error) {
+	if access == nil {
+		return nil, Unauthorized("请先登录")
+	}
 	policy, err := s.creditPolicy()
 	if err != nil {
 		return nil, err
@@ -26,10 +37,6 @@ func (s *Service) PublicLogicalModels(access *userGroupAccess, intent *ModelRequ
 		return nil, err
 	}
 	result := make([]PublicLogicalModel, 0, len(snapshot.Ordered))
-	categories, err := s.repo.ModelDirectoryCategories()
-	if err != nil {
-		return nil, err
-	}
 	categoryByID := indexModelDirectoryCategories(categories)
 	for _, id := range snapshot.Ordered {
 		cached, visible, groupErr := s.groupLogicalModel(policy, access, snapshot.Models[id])

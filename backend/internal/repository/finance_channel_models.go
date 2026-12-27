@@ -296,7 +296,7 @@ func (r *Repository) DeleteChannelModels(channelID string, ids []string, now tim
 	}
 	var deleted int64
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := r.lockSystemChannelForModelMutation(tx, channelID); err != nil {
+		if err := New(tx).LockSystemChannelConfiguration([]string{channelID}); err != nil {
 			return err
 		}
 		var existing int64
@@ -362,28 +362,24 @@ func hasActiveChannelModelReferences(tx *gorm.DB, ids []string) (bool, error) {
 	if len(ids) == 0 {
 		return false, nil
 	}
-	if tx.Migrator().HasTable(&model.LogicalModelRoute{}) && tx.Migrator().HasTable(&model.LogicalModel{}) {
-		var activeReferences int64
-		if err := tx.Table("logical_model_routes AS route").
-			Joins("JOIN logical_models AS logical_model ON logical_model.active_revision_id = route.logical_model_revision_id").
-			Where("route.channel_model_id IN ? AND logical_model.archived_at IS NULL", ids).
-			Count(&activeReferences).Error; err != nil {
-			return false, err
-		}
-		if activeReferences > 0 {
-			return true, nil
-		}
+	var activeReferences int64
+	if err := tx.Table("logical_model_routes AS route").
+		Joins("JOIN logical_models AS logical_model ON logical_model.active_revision_id = route.logical_model_revision_id").
+		Where("route.channel_model_id IN ? AND logical_model.archived_at IS NULL", ids).
+		Count(&activeReferences).Error; err != nil {
+		return false, err
 	}
-	if tx.Migrator().HasTable(&model.Task{}) {
-		var activeTasks int64
-		if err := tx.Model(&model.Task{}).
-			Where("channel_model_id IN ? AND status IN ?", ids, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
-			Count(&activeTasks).Error; err != nil {
-			return false, err
-		}
-		if activeTasks > 0 {
-			return true, nil
-		}
+	if activeReferences > 0 {
+		return true, nil
+	}
+	var activeTasks int64
+	if err := tx.Model(&model.Task{}).
+		Where("channel_model_id IN ? AND status IN ?", ids, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
+		Count(&activeTasks).Error; err != nil {
+		return false, err
+	}
+	if activeTasks > 0 {
+		return true, nil
 	}
 	return false, nil
 }

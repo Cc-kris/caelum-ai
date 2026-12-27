@@ -48,11 +48,14 @@ func TestModelDirectoryAndLogicalModelHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := &model.User{ID: "admin", Username: "admin", Email: "admin@example.invalid", Role: model.UserRoleAdmin, Status: model.UserStatusActive}
-	if err := db.Create(admin).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Create(&model.AuthSession{ID: "admin", UserID: "admin", TokenHash: auth.HashToken("mdir-test"), ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
-		t.Fatal(err)
+	user := &model.User{ID: "user", Username: "user", Email: "user@example.invalid", Role: model.UserRoleUser, Status: model.UserStatusActive}
+	for _, u := range []*model.User{admin, user} {
+		if err := db.Create(u).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.AuthSession{ID: u.ID, UserID: u.ID, TokenHash: auth.HashToken("mdir-test"), ExpiresAt: time.Now().Add(time.Hour)}).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.Create(&model.SystemSetting{Key: "feature_availability", ValueJSON: `{"frontendModelsEnabled":true}`}).Error; err != nil {
 		t.Fatal(err)
@@ -65,13 +68,44 @@ func TestModelDirectoryAndLogicalModelHTTPContract(t *testing.T) {
 	RegisterModelCatalogRoutes(api, svc)
 	registerAdminChannelRoutes(api, svc)
 
-	call := func(method, path, body string) *httptest.ResponseRecorder {
+	callAs := func(role, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
-		r.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "admin.mdir-test"})
+		if role != "" {
+			r.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: role + ".mdir-test"})
+		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w
+	}
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		return callAs("admin", method, path, body)
+	}
+
+	// 0. Non-admin (403) & unauthenticated (401) guard across ALL new admin endpoints
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/admin/model-directory/categories", ""},
+		{http.MethodPost, "/api/admin/model-directory/categories", `{"name":"越权目录"}`},
+		{http.MethodPut, "/api/admin/model-directory/categories/order", `{"items":[{"id":"x","sortOrder":1}]}`},
+		{http.MethodPatch, "/api/admin/model-directory/categories/x", `{"name":"越权编辑"}`},
+		{http.MethodDelete, "/api/admin/model-directory/categories/x", ""},
+		{http.MethodPatch, "/api/admin/logical-models/directory", `{"modelIds":["m"],"directoryCategoryId":""}`},
+	} {
+		if w := callAs("", tc.method, tc.path, tc.body); w.Code != http.StatusUnauthorized {
+			t.Fatalf("unauth %s %s status=%d body=%s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+		if w := callAs("user", tc.method, tc.path, tc.body); w.Code != http.StatusForbidden {
+			t.Fatalf("non-admin %s %s status=%d body=%s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
+
+	// Whitespace PATCH id must return 400 and never create a category
+	if w := call(http.MethodPatch, "/api/admin/model-directory/categories/%20", `{"name":"空格ID"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("whitespace PATCH id status=%d body=%s", w.Code, w.Body.String())
 	}
 
 	// 1. Create root & child categories
@@ -107,7 +141,10 @@ func TestModelDirectoryAndLogicalModelHTTPContract(t *testing.T) {
 	}
 	child := createChildResp.Data.Category
 
-	// 2. PUT /api/admin/model-directory/categories/order (verifies route precedence before /:id)
+	// 2. PUT /api/admin/model-directory/categories/order (verifies route precedence before /:id + duplicate rejection)
+	if w := call(http.MethodPut, "/api/admin/model-directory/categories/order", `{"items":[{"id":"`+root.ID+`","sortOrder":1},{"id":"`+root.ID+`","sortOrder":2}]}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate reorder id expected 400, got status=%d body=%s", w.Code, w.Body.String())
+	}
 	w = call(http.MethodPut, "/api/admin/model-directory/categories/order", `{"items":[{"id":"`+root.ID+`","sortOrder":1},{"id":"`+child.ID+`","sortOrder":2}]}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("reorder status=%d body=%s", w.Code, w.Body.String())
@@ -158,21 +195,33 @@ func TestModelDirectoryAndLogicalModelHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 4. PATCH /api/admin/logical-models/directory (verifies route precedence before /:id)
-	w = call(http.MethodPatch, "/api/admin/logical-models/directory", `{"modelIds":["`+lm.ID+`"],"directoryCategoryId":"`+child.ID+`"}`)
+	// 4. PATCH /api/admin/logical-models/directory (verifies route precedence + P1-5 tightened contract)
+	for _, badBody := range []string{
+		`{"modelIds":["` + lm.ID + `"]}`,
+		`{"modelIds":["` + lm.ID + `"],"directoryCategoryId":null}`,
+		`{"modelIds":["MISSING_MODEL"],"directoryCategoryId":"` + child.ID + `"}`,
+	} {
+		if w := call(http.MethodPatch, "/api/admin/logical-models/directory", badBody); w.Code != http.StatusBadRequest {
+			t.Fatalf("bad batch directory body=%s expected 400, got status=%d body=%s", badBody, w.Code, w.Body.String())
+		}
+	}
+	w = call(http.MethodPatch, "/api/admin/logical-models/directory", `{"modelIds":["`+lm.ID+`","MISSING_MODEL"],"directoryCategoryId":"`+child.ID+`"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("batch directory status=%d body=%s", w.Code, w.Body.String())
 	}
 	var batchResp struct {
-		Data struct {
-			UpdatedCount int64 `json:"updatedCount"`
-		} `json:"data"`
+		Data service.BatchLogicalModelDirectoryResult `json:"data"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &batchResp); err != nil {
 		t.Fatal(err)
 	}
-	if batchResp.Data.UpdatedCount != 1 {
-		t.Fatalf("updatedCount = %d, want 1", batchResp.Data.UpdatedCount)
+	if batchResp.Data.UpdatedCount != 1 || len(batchResp.Data.SkippedIDs) != 1 || batchResp.Data.SkippedIDs[0] != "MISSING_MODEL" {
+		t.Fatalf("unexpected batchResp: %#v", batchResp.Data)
+	}
+	// Verify zero-skip case serializes skippedIds as [] (not null)
+	w = call(http.MethodPatch, "/api/admin/logical-models/directory", `{"modelIds":["`+lm.ID+`"],"directoryCategoryId":"`+child.ID+`"}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"skippedIds":[]`) {
+		t.Fatalf("zero-skip batch directory expected skippedIds:[], got status=%d body=%s", w.Code, w.Body.String())
 	}
 
 	// 5. GET /api/model-catalog returns displayGroups, displayGroupOrder, and directoryParentId
@@ -216,5 +265,9 @@ func TestModelDirectoryAndLogicalModelHTTPContract(t *testing.T) {
 	}
 	if !delResp.Data.OK || len(delResp.Data.DeletedCategoryIDs) != 2 || delResp.Data.UnassignedModelCount != 1 {
 		t.Fatalf("unexpected delete response: %#v", delResp.Data)
+	}
+	// 8. PATCH deleted category returns 400 and does NOT resurrect it
+	if w := call(http.MethodPatch, "/api/admin/model-directory/categories/"+root.ID, `{"name":"复活失败"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("PATCH deleted category expected 400, got status=%d body=%s", w.Code, w.Body.String())
 	}
 }
