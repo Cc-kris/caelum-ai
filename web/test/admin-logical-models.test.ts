@@ -74,11 +74,17 @@ describe("后台前台模型响应归一化", () => {
         });
     });
 
-    test("CapabilitySummary 面对空或非法 capability 不抛异常", () => {
+    test("CapabilitySummary 面对空、非法或原型链键名 capability 不抛异常", () => {
         const htmlEmpty = renderToStaticMarkup(createElement(CapabilitySummary, { spec: { version: 0, capability: "" } as unknown as AdminLogicalModel["capabilitySpec"] }));
         expect(htmlEmpty).toContain("基础能力");
 
         const htmlMissing = renderToStaticMarkup(createElement(CapabilitySummary, { spec: undefined }));
         expect(htmlMissing).toContain("基础能力");
+
+        const htmlProto = renderToStaticMarkup(createElement(CapabilitySummary, { spec: { version: 1, capability: "constructor" } as unknown as AdminLogicalModel["capabilitySpec"] }));
+        expect(htmlProto).toContain("基础能力");
+
+        const htmlToString = renderToStaticMarkup(createElement(CapabilitySummary, { spec: { version: 1, capability: "toString" } as unknown as AdminLogicalModel["capabilitySpec"] }));
+        expect(htmlToString).toContain("基础能力");
     });
 });

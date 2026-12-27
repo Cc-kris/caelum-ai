@@ -158,6 +158,19 @@ export function ModelPicker({
     }, [pickerId]);
 
     useEffect(() => {
+        if (!open || activeGroupKey === null) return;
+        const groups = getOptionGroups();
+        if (!groups.some((group) => group.key === activeGroupKey)) {
+            setActiveGroupKey(groups.find((group) => group.models.some((item) => item.models.includes(current)))?.key ?? null);
+            return;
+        }
+        window.requestAnimationFrame(() => {
+            const activeButton = menuRef.current?.querySelector<HTMLButtonElement>('.canvas-model-picker-brand-rail .canvas-model-picker-brand[aria-pressed="true"]');
+            activeButton?.scrollIntoView?.({ block: "nearest" });
+        });
+    }, [open, activeGroupKey, getOptionGroups, current]);
+
+    useEffect(() => {
         if (!open) return;
         // 画布拖拽从 pointerdown 开始，须在捕获阶段关闭 Portal 菜单，避免菜单与触发器分离。
         const closeOnOutsidePointer = (event: PointerEvent) => {

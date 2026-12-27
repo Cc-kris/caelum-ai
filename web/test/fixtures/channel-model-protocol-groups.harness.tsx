@@ -341,6 +341,7 @@ for (const mode of ["single", "all"] as const) {
                 });
                 get.mockImplementation(async (path) => {
                     if (path === "/admin/references") return { users: [], channels: [] };
+                    if (path === "/admin/model-group-order") return { order: [] };
                     if (path === "/plugins/catalog") return { providers: protocols.map((item) => ({ id: item.value, name: item.label, version: "1", vendor: "test", categories: [item.capability], scopes: ["admin.system-channel"], enabled: true })) };
                     if (String(path).endsWith("/catalog-status")) return { models: [], stale: false };
                     if (path === "/admin/channel-models" || path === "/admin/channels/channel-1/models") {

@@ -16,6 +16,7 @@ import { AdminDataTable, AdminBatchBar, AdminFilterChip, AdminRowActions, AdminS
 import { AdminFieldTag, AdminRecordCell } from "@/pages/admin/ui/record";
 import { listAdminChannels } from "@/services/api/auth";
 import { listAdminChannelModels, type ChannelModel } from "@/services/api/wallet";
+import { refreshSystemChannels } from "@/lib/user-session";
 import { Select } from "@/components/ui/base/select";
 import {
     batchUpdateAdminLogicalModelsDirectory,
@@ -85,9 +86,10 @@ export default function LogicalModelsPage() {
     const [capabilityFilter, setCapabilityFilter] = useState<CapabilityKind | undefined>();
     const [directoryFilter, setDirectoryFilter] = useState<string | undefined>();
     const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
-    const [batchDirectoryId, setBatchDirectoryId] = useState<string>("");
+    const [batchDirectoryId, setBatchDirectoryId] = useState<string | undefined>(undefined);
     const [batchAssigning, setBatchAssigning] = useState(false);
-    const [updatingModelDirectoryId, setUpdatingModelDirectoryId] = useState<string>();
+    const [updatingModelDirectoryIds, setUpdatingModelDirectoryIds] = useState<Set<string>>(() => new Set());
+    const reloadSeqRef = useRef(0);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const deferredKeyword = useDeferredValue(keyword.trim().toLowerCase());
@@ -111,22 +113,30 @@ export default function LogicalModelsPage() {
     const modelRoutes = Form.useWatch("routes", modelForm) || [];
     const modelCapabilitySpec = Form.useWatch("capabilitySpec", modelForm);
 
+    const applyModelsAndCategories = (nextModels: AdminLogicalModel[], nextCategories: ModelDirectoryCategory[]) => {
+        setModels(nextModels);
+        setDirectoryCategories(nextCategories);
+        const validIds = new Set(nextModels.map((item) => item.id));
+        setSelectedModelIds((current) => current.filter((id) => validIds.has(id)));
+    };
+
     const reload = async () => {
+        const seq = ++reloadSeqRef.current;
         setLoading(true);
         try {
             const [modelResult, firstChannelPage, categories] = await Promise.all([listAdminLogicalModels(), listAdminChannels({ page: 1, pageSize: 100 }), listAdminModelDirectoryCategories()]);
             const remainingChannelPages = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(firstChannelPage.total / firstChannelPage.pageSize) - 1) }, (_, index) => listAdminChannels({ page: index + 2, pageSize: firstChannelPage.pageSize })));
             const channels = [firstChannelPage, ...remainingChannelPages].flatMap((result) => result.channels);
             const channelModelResults = await Promise.all(channels.map((channel) => listAdminChannelModels(channel.id)));
-            setModels(modelResult.models);
-            setDirectoryCategories(categories);
+            if (seq !== reloadSeqRef.current) return;
+            applyModelsAndCategories(modelResult.models, categories);
             setChannelModels(channelModelResults.flatMap((result) => result.models));
             setChannelNames(Object.fromEntries(channels.map((channel) => [channel.id, channel.name])));
             setChannelEnabled(Object.fromEntries(channels.map((channel) => [channel.id, channel.enabled !== false])));
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "读取前台模型配置失败");
+            if (seq === reloadSeqRef.current) message.error(error instanceof Error ? error.message : "读取前台模型配置失败");
         } finally {
-            setLoading(false);
+            if (seq === reloadSeqRef.current) setLoading(false);
         }
     };
 
@@ -153,6 +163,11 @@ export default function LogicalModelsPage() {
     }, [models, deferredKeyword, capabilityFilter, directoryFilter, directoryIdSet]);
     const hasActiveFilters = Boolean(keyword || capabilityFilter || directoryFilter);
     const paginatedModels = useMemo(() => filteredModels.slice((page - 1) * pageSize, page * pageSize), [filteredModels, page, pageSize]);
+
+    useEffect(() => {
+        const maxPage = Math.max(1, Math.ceil(filteredModels.length / pageSize));
+        if (page > maxPage) setPage(maxPage);
+    }, [filteredModels.length, page, pageSize]);
     const modelChannelModels = useMemo(() => channelModels.filter((item) => item.capability === modelCapability), [channelModels, modelCapability]);
     const modelSourceSpecs = useMemo(
         () =>
@@ -194,23 +209,37 @@ export default function LogicalModelsPage() {
         setEditingModel(item || null);
     };
 
-    const refreshDirectoryAndModels = async (deletedIds?: string[]) => {
+    const refreshDirectoryAndModels = async (deletedIds?: string[]): Promise<ModelDirectoryCategory[] | undefined> => {
         if (deletedIds?.length) {
             const deletedSet = new Set(deletedIds);
-            setDirectoryFilter((current) => (current && deletedSet.has(current) ? undefined : current));
-            setBatchDirectoryId((current) => (current && deletedSet.has(current) ? "" : current));
+            setDirectoryFilter((current) => {
+                if (current && deletedSet.has(current)) {
+                    setSelectedModelIds([]);
+                    return undefined;
+                }
+                return current;
+            });
+            setBatchDirectoryId((current) => (current && deletedSet.has(current) ? undefined : current));
         }
+        const seq = ++reloadSeqRef.current;
         try {
             const [modelResult, categories] = await Promise.all([listAdminLogicalModels(), listAdminModelDirectoryCategories()]);
-            setModels(modelResult.models);
-            setDirectoryCategories(categories);
+            if (seq !== reloadSeqRef.current) return undefined;
+            applyModelsAndCategories(modelResult.models, categories);
+            void refreshSystemChannels().catch(() => {});
+            return categories;
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "刷新模型与目录失败");
+            if (seq === reloadSeqRef.current) message.error(error instanceof Error ? error.message : "刷新模型与目录失败");
+            return undefined;
         }
     };
 
     const assignSingleModelDirectory = async (modelItem: AdminLogicalModel, nextDirectoryId: string) => {
-        setUpdatingModelDirectoryId(modelItem.id);
+        setUpdatingModelDirectoryIds((current) => {
+            const next = new Set(current);
+            next.add(modelItem.id);
+            return next;
+        });
         try {
             await batchUpdateAdminLogicalModelsDirectory([modelItem.id], nextDirectoryId);
             await refreshDirectoryAndModels();
@@ -219,19 +248,31 @@ export default function LogicalModelsPage() {
         } catch (error) {
             message.error(error instanceof Error ? error.message : "更新模型目录失败");
         } finally {
-            setUpdatingModelDirectoryId(undefined);
+            setUpdatingModelDirectoryIds((current) => {
+                if (!current.has(modelItem.id)) return current;
+                const next = new Set(current);
+                next.delete(modelItem.id);
+                return next;
+            });
         }
     };
 
     const batchAssignDirectory = async () => {
-        if (!selectedModelIds.length) return;
+        if (!selectedModelIds.length || batchDirectoryId === undefined) return;
         setBatchAssigning(true);
         try {
             const result = await batchUpdateAdminLogicalModelsDirectory(selectedModelIds, batchDirectoryId);
+            const targetId = batchDirectoryId;
             setSelectedModelIds([]);
+            setBatchDirectoryId(undefined);
             await refreshDirectoryAndModels();
-            const label = batchDirectoryId ? directoryLabelById.get(batchDirectoryId) || "目标目录" : "未分类";
-            message.success(`已将 ${result.updatedCount} 个模型归入${label}`);
+            const label = targetId ? directoryLabelById.get(targetId) || "目标目录" : "未分类";
+            const skippedCount = Array.isArray(result.skippedIds) ? result.skippedIds.length : 0;
+            if (skippedCount > 0) {
+                message.warning(`已将 ${result.updatedCount} 个模型归入${label}，跳过 ${skippedCount} 个已归档或不存在的模型`);
+            } else {
+                message.success(`已将 ${result.updatedCount} 个模型归入${label}`);
+            }
         } catch (error) {
             message.error(error instanceof Error ? error.message : "批量归组失败");
         } finally {
@@ -270,6 +311,7 @@ export default function LogicalModelsPage() {
             await (editingModel ? updateAdminLogicalModel(editingModel.id, payload) : createAdminLogicalModel(payload));
             setEditingModel(undefined);
             await reload();
+            void refreshSystemChannels().catch(() => {});
             message.success(editingModel ? "前台模型已更新" : "前台模型已创建");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "保存前台模型失败");
@@ -282,6 +324,7 @@ export default function LogicalModelsPage() {
         try {
             await updateAdminLogicalModel(item.id, logicalModelPayload({ ...logicalModelToForm(item), enabled: !item.enabled }));
             await reload();
+            void refreshSystemChannels().catch(() => {});
             message.success(item.enabled ? "前台模型已停用" : "前台模型已启用");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "更新模型状态失败");
@@ -293,6 +336,8 @@ export default function LogicalModelsPage() {
         try {
             await deleteAdminLogicalModel(item.id);
             setModels((current) => current.filter((model) => model.id !== item.id));
+            setSelectedModelIds((current) => current.filter((id) => id !== item.id));
+            void refreshSystemChannels().catch(() => {});
             if (paginatedModels.length === 1 && page > 1) setPage(page - 1);
             message.success("前台模型已归档");
         } catch (error) {
@@ -358,14 +403,15 @@ export default function LogicalModelsPage() {
             render: (_, item) => {
                 const rawCatId = item.directoryCategoryId?.trim() || "";
                 const currentValue = rawCatId && directoryIdSet.has(rawCatId) ? rawCatId : "";
+                const isRowUpdating = updatingModelDirectoryIds.has(item.id);
                 return (
                     <AntSelect
                         size="small"
                         className="w-full"
                         aria-label={`${item.name} 所属目录`}
                         value={currentValue}
-                        loading={updatingModelDirectoryId === item.id}
-                        disabled={updatingModelDirectoryId === item.id || batchAssigning}
+                        loading={isRowUpdating}
+                        disabled={isRowUpdating || batchAssigning}
                         options={[{ value: "", label: "未分类" }, ...directoryOptions]}
                         onChange={(nextValue) => void assignSingleModelDirectory(item, String(nextValue ?? ""))}
                     />
@@ -385,29 +431,32 @@ export default function LogicalModelsPage() {
             width: 198,
             align: "right",
             fixed: screens.md ? "right" : undefined,
-            render: (_, item) => (
-                <AdminRowActions
-                    primary={{ label: "编辑", icon: <Pencil className="size-3.5" />, onClick: () => openModel(item) }}
-                    visibleActionCount={1}
-                    actions={[
-                        { key: "simulate", label: "模拟线路", icon: <FlaskConical className="size-3.5" />, onClick: () => openSimulation(item) },
-                        { key: "toggle", label: item.enabled ? "停用" : "启用", onClick: () => void toggleModel(item) },
-                        {
-                            key: "archive",
-                            label: "归档",
-                            icon: <Archive className="size-3.5" />,
-                            danger: true,
-                            disabled: deletingModelId === item.id,
-                            confirm: {
-                                title: `归档前台模型“${item.name}”？`,
-                                description: "归档后模型将从公开目录中移除，不能在页面恢复；历史任务和版本记录会保留。排队中或进行中的任务仍在使用时无法归档。",
-                                okText: "确认归档",
+            render: (_, item) => {
+                const rowBusy = batchAssigning || updatingModelDirectoryIds.has(item.id);
+                return (
+                    <AdminRowActions
+                        primary={{ label: "编辑", icon: <Pencil className="size-3.5" />, disabled: rowBusy, onClick: () => openModel(item) }}
+                        visibleActionCount={1}
+                        actions={[
+                            { key: "simulate", label: "模拟线路", icon: <FlaskConical className="size-3.5" />, onClick: () => openSimulation(item) },
+                            { key: "toggle", label: item.enabled ? "停用" : "启用", disabled: rowBusy, onClick: () => void toggleModel(item) },
+                            {
+                                key: "archive",
+                                label: "归档",
+                                icon: <Archive className="size-3.5" />,
+                                danger: true,
+                                disabled: deletingModelId === item.id || rowBusy,
+                                confirm: {
+                                    title: `归档前台模型“${item.name}”？`,
+                                    description: "归档后模型将从公开目录中移除，不能在页面恢复；历史任务和版本记录会保留。排队中或进行中的任务仍在使用时无法归档。",
+                                    okText: "确认归档",
+                                },
+                                onClick: () => removeModel(item),
                             },
-                            onClick: () => removeModel(item),
-                        },
-                    ]}
-                />
-            ),
+                        ]}
+                    />
+                );
+            },
         },
     ];
 
@@ -456,6 +505,7 @@ export default function LogicalModelsPage() {
                         value={keyword}
                         onChange={(event) => {
                             setKeyword(event.target.value);
+                            setSelectedModelIds([]);
                             setPage(1);
                         }}
                         placeholder="搜索模型名称、代码或能力"
@@ -479,6 +529,7 @@ export default function LogicalModelsPage() {
                             ]}
                             onChange={(value) => {
                                 setCapabilityFilter(value);
+                                setSelectedModelIds([]);
                                 setPage(1);
                             }}
                         />
@@ -493,6 +544,7 @@ export default function LogicalModelsPage() {
                             options={[{ value: "__uncategorized__", label: "未分类" }, ...directoryOptions]}
                             onChange={(value) => {
                                 setDirectoryFilter(value);
+                                setSelectedModelIds([]);
                                 setPage(1);
                             }}
                         />
@@ -505,6 +557,7 @@ export default function LogicalModelsPage() {
                                 label={`搜索：${keyword}`}
                                 onRemove={() => {
                                     setKeyword("");
+                                    setSelectedModelIds([]);
                                     setPage(1);
                                 }}
                             />
@@ -514,6 +567,7 @@ export default function LogicalModelsPage() {
                                 label={`能力：${capabilityLabel(capabilityFilter)}`}
                                 onRemove={() => {
                                     setCapabilityFilter(undefined);
+                                    setSelectedModelIds([]);
                                     setPage(1);
                                 }}
                             />
@@ -523,6 +577,7 @@ export default function LogicalModelsPage() {
                                 label={`目录：${directoryFilter === "__uncategorized__" ? "未分类" : directoryLabelById.get(directoryFilter) || directoryFilter}`}
                                 onRemove={() => {
                                     setDirectoryFilter(undefined);
+                                    setSelectedModelIds([]);
                                     setPage(1);
                                 }}
                             />
@@ -534,20 +589,23 @@ export default function LogicalModelsPage() {
                     setKeyword("");
                     setCapabilityFilter(undefined);
                     setDirectoryFilter(undefined);
+                    setSelectedModelIds([]);
                     setPage(1);
                 }}
                 batchActions={
                     <AdminBatchBar count={selectedModelIds.length} onClear={() => setSelectedModelIds([])}>
                         <AntSelect
                             showSearch
+                            allowClear
                             optionFilterProp="label"
                             value={batchDirectoryId}
+                            placeholder="选择目标目录"
                             aria-label="选择批量归组目标目录"
                             className="min-w-48"
                             options={[{ value: "", label: "未分类（移回）" }, ...directoryOptions]}
-                            onChange={(value) => setBatchDirectoryId(String(value ?? ""))}
+                            onChange={(value) => setBatchDirectoryId(value === undefined ? undefined : String(value))}
                         />
-                        <Button type="primary" size="small" loading={batchAssigning} onClick={() => void batchAssignDirectory()}>
+                        <Button type="primary" size="small" loading={batchAssigning} disabled={batchDirectoryId === undefined || batchAssigning} onClick={() => void batchAssignDirectory()}>
                             批量归组
                         </Button>
                     </AdminBatchBar>

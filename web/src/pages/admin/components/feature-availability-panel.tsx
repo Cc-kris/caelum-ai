@@ -31,6 +31,7 @@ import {
 import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
+import { refreshSystemChannels } from "@/lib/user-session";
 import { getAdminFeatureAvailability, updateAdminFeatureAvailability } from "@/services/api/auth";
 import { useUserStore, type FeatureAvailability, type HomeHallMode } from "@/stores/use-user-store";
 import { AdminStatusBadge } from "./admin-ui";
@@ -370,6 +371,7 @@ export default function FeatureAvailabilityPanel() {
             setSavedFeatures(value);
             setDraftFeatures(value);
             setGlobalFeatures(value);
+            void refreshSystemChannels().catch(() => {});
             const title = key === "frontendModelsEnabled" ? "模型来源" : featureByKey.get(key)?.title || "功能";
             message.success(key === "frontendModelsEnabled" ? `${title}已切换为${enabled ? "前台模型目录" : "系统渠道"}` : `${title}已${enabled ? "开启" : "关闭"}，前台立即生效`);
         } catch (error) {

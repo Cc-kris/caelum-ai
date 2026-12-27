@@ -85,7 +85,7 @@ type ModelDirectoryDrawerProps = {
     categories: ModelDirectoryCategory[];
     loading?: boolean;
     onClose: () => void;
-    onChanged: (deletedIds?: string[]) => Promise<void> | void;
+    onChanged: (deletedIds?: string[]) => Promise<ModelDirectoryCategory[] | undefined> | void;
 };
 
 export function ModelDirectoryDrawer({ open, categories, loading = false, onClose, onChanged }: ModelDirectoryDrawerProps) {
@@ -109,7 +109,7 @@ export function ModelDirectoryDrawer({ open, categories, loading = false, onClos
     const selectedParentId = Form.useWatch("parentId", form);
     const selectedParent = selectedParentId ? byId.get(selectedParentId) : undefined;
 
-    const resetToCreate = (parentId?: string) => {
+    const resetToCreate = (parentId?: string, sourceCategories: readonly ModelDirectoryCategory[] = categories) => {
         setEditingCategory(null);
         setIcon("");
         form.resetFields();
@@ -117,7 +117,7 @@ export function ModelDirectoryDrawer({ open, categories, loading = false, onClos
             name: "",
             parentId: parentId || undefined,
             description: "",
-            sortOrder: nextSiblingSortOrder(categories, parentId),
+            sortOrder: nextSiblingSortOrder(sourceCategories, parentId),
         });
     };
 
@@ -146,7 +146,12 @@ export function ModelDirectoryDrawer({ open, categories, loading = false, onClos
     };
 
     const handleSubmit = async () => {
-        const values = await form.validateFields();
+        let values: DirectoryFormValues;
+        try {
+            values = await form.validateFields();
+        } catch {
+            return;
+        }
         setSaving(true);
         try {
             await saveAdminModelDirectoryCategory({
@@ -158,8 +163,8 @@ export function ModelDirectoryDrawer({ open, categories, loading = false, onClos
                 sortOrder: Number.isFinite(values.sortOrder) ? values.sortOrder : 0,
             });
             message.success(editingCategory ? "目录已更新" : "目录已创建");
-            await onChanged();
-            resetToCreate(editingCategory ? undefined : values.parentId || undefined);
+            const latestCategories = (await onChanged()) ?? categories;
+            resetToCreate(editingCategory ? undefined : values.parentId || undefined, latestCategories);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "保存目录失败");
         } finally {
@@ -177,7 +182,14 @@ export function ModelDirectoryDrawer({ open, categories, loading = false, onClos
         setReordering(true);
         try {
             await reorderAdminModelDirectoryCategories(items);
-            await onChanged();
+            const latestCategories = (await onChanged()) ?? categories;
+            if (editingCategory) {
+                const updatedEditing = latestCategories.find((item) => item.id === editingCategory.id);
+                if (updatedEditing) {
+                    setEditingCategory(updatedEditing);
+                    form.setFieldValue("sortOrder", updatedEditing.sortOrder ?? 0);
+                }
+            }
             message.success("目录顺序已更新");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "调整目录顺序失败");
@@ -209,10 +221,16 @@ export function ModelDirectoryDrawer({ open, categories, loading = false, onClos
                 try {
                     const result = await deleteAdminModelDirectoryCategory(item.id);
                     const deletedIds = Array.isArray(result?.deletedCategoryIds) && result.deletedCategoryIds.length ? result.deletedCategoryIds : [item.id];
+                    const latestCategories = (await onChanged(deletedIds)) ?? categories.filter((category) => !deletedIds.includes(category.id));
+                    const currentParentId = form.getFieldValue("parentId");
                     if (editingCategory && deletedIds.includes(editingCategory.id)) {
-                        resetToCreate();
+                        resetToCreate(undefined, latestCategories);
+                    } else if (currentParentId && deletedIds.includes(currentParentId)) {
+                        form.setFieldsValue({
+                            parentId: undefined,
+                            sortOrder: nextSiblingSortOrder(latestCategories, undefined),
+                        });
                     }
-                    await onChanged(deletedIds);
                     const unassigned = result?.unassignedModelCount ?? 0;
                     message.success(unassigned > 0 ? `已删除 ${deletedIds.length} 个目录，并将 ${unassigned} 个模型移回未分类` : `已删除 ${deletedIds.length} 个目录`);
                 } catch (error) {

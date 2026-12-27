@@ -65,18 +65,26 @@ const optionDefinitions: Record<CapabilityKind, Array<{ name: string; label: str
 };
 
 function inputDefinitionsFor(capability?: CapabilityKind): Array<{ name: string; label: string; unit: string }> {
-    return (capability && inputDefinitions[capability]) || [];
+    if (!capability || !Object.prototype.hasOwnProperty.call(inputDefinitions, capability)) return [];
+    return inputDefinitions[capability];
+}
+
+function optionDefinitionsFor(capability?: CapabilityKind): Array<{ name: string; label: string; unit?: string }> {
+    if (!capability || !Object.prototype.hasOwnProperty.call(optionDefinitions, capability)) return [];
+    return optionDefinitions[capability];
 }
 
 function definitionsFor(capability?: CapabilityKind, specs: CapabilitySpec[] = []): Array<{ name: string; label: string; unit?: string }> {
     if (!capability) return [];
-    if (capability !== "image" || !specs.some((spec) => spec.imageParameters)) return optionDefinitions[capability] || [];
+    if (capability !== "image" || !specs.some((spec) => spec.imageParameters)) return optionDefinitionsFor(capability);
     return [...new Map(specs.flatMap((spec) => spec.imageParameters || []).map((p) => [p.name, { name: p.name, label: p.label }])).values()];
 }
 
+const capabilityLabels: Record<CapabilityKind, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
+
 export function capabilityLabel(value?: CapabilityKind) {
     if (!value) return "未知";
-    return { text: "文本", image: "图片", video: "视频", audio: "音频" }[value] || value;
+    return Object.prototype.hasOwnProperty.call(capabilityLabels, value) ? capabilityLabels[value] : value;
 }
 
 export function emptyCapabilitySpec(capability: CapabilityKind): CapabilitySpec {
@@ -749,7 +757,7 @@ function inputLabel(capability: CapabilityKind, name: string) {
 }
 
 function optionLabel(capability: CapabilityKind, name: string) {
-    return (optionDefinitions[capability] || []).find((item) => item.name === name)?.label || name;
+    return optionDefinitionsFor(capability).find((item) => item.name === name)?.label || name;
 }
 
 function constraintSummary(constraint: OptionConstraint, unit = "") {

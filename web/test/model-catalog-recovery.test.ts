@@ -120,7 +120,14 @@ test("首次目录仍在加载时修改设置，结果到达不覆盖用户编�
     expect(get).toHaveBeenCalledTimes(1);
 });
 
-test("从 logical 切回无排序的 system 模式时清空残留的 displayGroupOrder 与 directoryGroups", async () => {
+test("logical 模式只更新 directoryGroups 并清空 displayGroupOrder，避免污染系统渠道排序", async () => {
+    useConfigStore.setState({
+        config: {
+            ...defaultConfig,
+            displayGroupOrder: ["系统旧分组"],
+            directoryGroups: [],
+        },
+    });
     get.mockResolvedValueOnce({
         source: "logical",
         models: [],
@@ -128,9 +135,20 @@ test("从 logical 切回无排序的 system 模式时清空残留的 displayGrou
         displayGroupOrder: ["视频模型"],
     });
     await refreshSystemChannels();
-    expect(useConfigStore.getState().config.displayGroupOrder).toEqual(["视频模型"]);
+    expect(useConfigStore.getState().config.displayGroupOrder).toEqual([]);
     expect(useConfigStore.getState().config.directoryGroups).toEqual([{ id: "root-1", name: "视频模型", sortOrder: 1 }]);
 
+    // 切回带排序的 system 模式后应写入 system 的排序并清空 directoryGroups
+    get.mockResolvedValueOnce({
+        source: "system",
+        channels: [{ id: "sys-1", name: "sys", displayName: "sys", models: [] }],
+        displayGroupOrder: ["Seedance 2.0"],
+    });
+    await refreshSystemChannels();
+    expect(useConfigStore.getState().config.displayGroupOrder).toEqual(["Seedance 2.0"]);
+    expect(useConfigStore.getState().config.directoryGroups).toEqual([]);
+
+    // 再切回无排序的 system 模式时清空旧排序
     get.mockResolvedValueOnce({
         source: "system",
         channels: [{ id: "sys-1", name: "sys", displayName: "sys", models: [] }],

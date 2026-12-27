@@ -184,7 +184,9 @@ export function refreshSystemChannels(): Promise<void> {
             const catalog = await getModelCatalog();
             if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
             const channels = modelCatalogChannels(catalog);
-            const nextDisplayGroupOrder = Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
+            // 隔离两种来源的排序状态：logical 模式只写 directoryGroups 并清空 displayGroupOrder，
+            // 避免把逻辑目录名混入系统渠道排序配置；system 模式只写 displayGroupOrder 并清空 directoryGroups。
+            const nextDisplayGroupOrder = catalog.source === "system" && Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
             const nextDirectoryGroups = catalog.source === "logical" && Array.isArray(catalog.displayGroups) ? catalog.displayGroups : [];
             if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
                 // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
@@ -268,6 +270,7 @@ export function logicalModelCatalogChannels(models: PublicLogicalModel[]): Model
                     capabilityConfig: projectLogicalCapability(model.capabilitySpec, model.defaultOptions || {}),
                     defaultOptions: model.defaultOptions || {},
                     logicalModelId: model.id,
+                    sortOrder: model.sortOrder ?? 0,
                     directoryCategoryId: model.directoryCategoryId,
                     directoryCategoryName: model.directoryCategoryName,
                     directoryCategoryIcon: model.directoryCategoryIcon,

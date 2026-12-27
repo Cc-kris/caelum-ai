@@ -24,7 +24,7 @@ import { ChannelModelBatchEditDialog } from "../components/channel-model-batch-e
 import { ModelGroupOrderDialog } from "./model-group-order-dialog";
 import { GroupModelOrderDialog } from "./group-model-order-dialog";
 import { useConfigStore } from "@/stores/use-config-store";
-import { saveModelGroupOrder } from "@/services/api/model-group-order";
+import { getModelGroupOrder, saveModelGroupOrder } from "@/services/api/model-group-order";
 
 type StatusFilter = "all" | "enabled" | "disabled" | "unhealthy";
 
@@ -81,11 +81,12 @@ export function AllChannelModelsPanel({
     const [movingGroup, setMovingGroup] = useState("");
     const [orderOpen, setOrderOpen] = useState(false);
     const [sortingGroup, setSortingGroup] = useState("");
-    const groupOrder = useConfigStore((state) => state.config.displayGroupOrder);
+    // 独立拉取系统渠道排序真源，避免前台逻辑模型模式清空或污染系统渠道分组顺序。
+    const [groupOrder, setGroupOrder] = useState<string[]>([]);
     const { references } = useAdminContext();
     const groupNames = useMemo(() => {
-        const names = Array.from(new Set([...(groupOrder ?? []), "未分类", ...items.map((item) => item.displayName?.trim() || "未分类"), ...references.channels.flatMap((channel) => channel.modelDisplayNames ?? [])]));
-        const ranks = new Map((groupOrder ?? []).map((name, index) => [name, index]));
+        const names = Array.from(new Set([...groupOrder, "未分类", ...items.map((item) => item.displayName?.trim() || "未分类"), ...references.channels.flatMap((channel) => channel.modelDisplayNames ?? [])]));
+        const ranks = new Map(groupOrder.map((name, index) => [name, index]));
         return names.sort((left, right) => (ranks.get(left) ?? Infinity) - (ranks.get(right) ?? Infinity) || left.localeCompare(right, "zh-CN"));
     }, [groupOrder, items, references.channels]);
 
@@ -113,7 +114,10 @@ export function AllChannelModelsPanel({
                     throw new Error("分组名称无效");
                 }
                 const result = await saveModelGroupOrder([...groupNames, group]);
-                useConfigStore.getState().updateConfig("displayGroupOrder", result.order);
+                setGroupOrder(result.order);
+                if (!useConfigStore.getState().config.directoryGroups?.length) {
+                    useConfigStore.getState().updateConfig("displayGroupOrder", result.order);
+                }
                 setSelectedIds([]);
                 updateFilter({ displayGroup: group });
                 message.success("分组已创建");
@@ -196,6 +200,20 @@ export function AllChannelModelsPanel({
             .then((result) => active && setItems(result.models))
             .catch((error) => active && setLoadError(error instanceof Error ? error.message : "读取模型列表失败"))
             .finally(() => active && setLoading(false));
+        return () => {
+            active = false;
+        };
+    }, [retry]);
+
+    useEffect(() => {
+        let active = true;
+        void getModelGroupOrder()
+            .then((result) => {
+                if (active) setGroupOrder(Array.isArray(result?.order) ? result.order : []);
+            })
+            .catch(() => {
+                // 排序读取失败不影响模型列表本身，保留当前顺序。
+            });
         return () => {
             active = false;
         };
@@ -515,10 +533,13 @@ export function AllChannelModelsPanel({
             <ModelGroupOrderDialog
                 open={orderOpen}
                 groups={groupNames}
-                initialOrder={groupOrder ?? []}
+                initialOrder={groupOrder}
                 onClose={() => setOrderOpen(false)}
                 onSaved={(order) => {
-                    useConfigStore.getState().updateConfig("displayGroupOrder", order);
+                    setGroupOrder(order);
+                    if (!useConfigStore.getState().config.directoryGroups?.length) {
+                        useConfigStore.getState().updateConfig("displayGroupOrder", order);
+                    }
                 }}
             />
             {batchEditItems.length > 0 && (

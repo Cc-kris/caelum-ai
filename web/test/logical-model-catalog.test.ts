@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { logicalModelCatalogChannels } from "../src/lib/user-session";
+import { groupModelsForPicker } from "../src/lib/model-picker-groups";
 import type { CapabilitySpec, PublicLogicalModel } from "../src/services/api/logical-models";
-import { PUBLIC_MODEL_CATALOG_ID } from "../src/stores/use-config-store";
+import { defaultConfig, normalizeConfigSnapshot, PUBLIC_MODEL_CATALOG_ID, selectableModelsByCapability } from "../src/stores/use-config-store";
 
 function spec(capability: CapabilitySpec["capability"], overrides: Partial<CapabilitySpec> = {}): CapabilitySpec {
     return { version: 1, capability, ...overrides };
@@ -70,6 +71,7 @@ describe("前台模型目录转换为前端渠道", () => {
         expect(cost?.model).toBe("seedream");
         expect(cost?.displayName).toBe("Seedream 4.0");
         expect(cost?.logicalModelId).toBe("logical-a");
+        expect(cost?.sortOrder).toBe(10);
         expect(cost?.directoryCategoryId).toBe("child-1");
         expect(cost?.directoryParentId).toBe("root-1");
         expect(cost?.capability).toBe("image");
@@ -86,5 +88,24 @@ describe("前台模型目录转换为前端渠道", () => {
     test("不可用模型不进入目录", () => {
         const channels = logicalModelCatalogChannels([logicalModel({ available: false })]);
         expect(channels).toEqual([]);
+    });
+
+    test("全链路排序严格遵循 sortOrder 升序（而非 ID 字典序）", () => {
+        // ID 与 sortOrder 故意相反：id="aaa" sortOrder=20，id="zzz" sortOrder=5
+        const channels = logicalModelCatalogChannels([
+            logicalModel({ id: "aaa", code: "model-late", name: "后置模型", capability: "video", sortOrder: 20, directoryCategoryId: "cat-1", capabilitySpec: spec("video") }),
+            logicalModel({ id: "zzz", code: "model-early", name: "前置模型", capability: "video", sortOrder: 5, directoryCategoryId: "cat-1", capabilitySpec: spec("video") }),
+        ]);
+        const config = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                channels,
+                directoryGroups: [{ id: "cat-1", name: "视频目录", sortOrder: 0 }],
+            },
+        }).config;
+        const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
+        expect(groups).toHaveLength(1);
+        expect(groups[0].kind).toBe("directory");
+        expect(groups[0].models.map((item) => item.label)).toEqual(["前置模型", "后置模型"]);
     });
 });
