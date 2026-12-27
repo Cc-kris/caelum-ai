@@ -30,10 +30,7 @@ func (s *Service) PublicLogicalModels(access *userGroupAccess, intent *ModelRequ
 	if err != nil {
 		return nil, err
 	}
-	categoryByID := make(map[string]model.ModelDirectoryCategory, len(categories))
-	for _, category := range categories {
-		categoryByID[category.ID] = category
-	}
+	categoryByID := indexModelDirectoryCategories(categories)
 	for _, id := range snapshot.Ordered {
 		cached, visible, groupErr := s.groupLogicalModel(policy, access, snapshot.Models[id])
 		if groupErr != nil || !visible {
@@ -61,14 +58,7 @@ func (s *Service) PublicLogicalModels(access *userGroupAccess, intent *ModelRequ
 			}
 		}
 		publicModel := publicLogicalModel(cached, available)
-		if category, ok := categoryByID[publicModel.DirectoryCategoryID]; ok {
-			publicModel.DirectoryCategoryName, publicModel.DirectoryCategoryIcon = category.Name, category.Icon
-			if parent, parentOK := categoryByID[category.ParentID]; parentOK {
-				publicModel.DirectoryParentName, publicModel.DirectoryParentIcon = parent.Name, parent.Icon
-			} else {
-				publicModel.DirectoryParentName, publicModel.DirectoryParentIcon = category.Name, category.Icon
-			}
-		}
+		applyLogicalModelDirectoryMetadata(&publicModel, categoryByID)
 		result = append(result, publicModel)
 	}
 	return result, nil

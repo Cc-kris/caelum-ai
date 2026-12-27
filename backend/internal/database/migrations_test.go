@@ -982,3 +982,70 @@ func TestToolsUpgradeFromMain29PreservesMigrationChecksums(t *testing.T) {
 		t.Fatal("tools tables missing")
 	}
 }
+
+type modelDirectoryCategoryV128 struct {
+	ID        string `gorm:"primaryKey;size:36"`
+	ParentID  string `gorm:"size:36;index"`
+	Name      string `gorm:"size:80;not null"`
+	Icon      string `gorm:"size:80"`
+	SortOrder int    `gorm:"index"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (modelDirectoryCategoryV128) TableName() string { return "model_directory_categories" }
+
+func TestMigrateSchemaV129AddsModelDirectoryCategoryDescription(t *testing.T) {
+	db, err := Open(Config{Driver: "sqlite", DSN: "file:" + t.Name() + "?mode=memory&cache=shared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateSchema(db); err != nil {
+		t.Fatalf("bootstrap MigrateSchema() error = %v", err)
+	}
+	// 还原到 v128 边界：移除 v129 迁移记录并将 model_directory_categories 重建为无 description 列的旧表结构。
+	if err := db.Delete(&schemaMigration{}, "version = ?", 129).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropTable(&model.ModelDirectoryCategory{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&modelDirectoryCategoryV128{}); err != nil {
+		t.Fatal(err)
+	}
+	existing := modelDirectoryCategoryV128{
+		ID: "MDIR_1", Name: "视频模型", Icon: "video", SortOrder: 10, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if err := db.Create(&existing).Error; err != nil {
+		t.Fatal(err)
+	}
+	if db.Migrator().HasColumn(&model.ModelDirectoryCategory{}, "description") {
+		t.Fatal("description column must not exist before v129")
+	}
+
+	for range 2 {
+		if err := MigrateSchema(db); err != nil {
+			t.Fatalf("MigrateSchema() error = %v", err)
+		}
+	}
+	status, err := ReadSchemaStatus(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Ready || status.Current != CurrentSchemaVersion || CurrentSchemaVersion != 129 {
+		t.Fatalf("unexpected schema status: %#v", status)
+	}
+	if !db.Migrator().HasColumn(&model.ModelDirectoryCategory{}, "description") {
+		t.Fatal("v129 did not add description column")
+	}
+	var loaded model.ModelDirectoryCategory
+	if err := db.First(&loaded, "id = ?", existing.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Name != existing.Name || loaded.Icon != existing.Icon || loaded.Description != "" {
+		t.Fatalf("existing category after v129 = %#v", loaded)
+	}
+	if err := db.Model(&loaded).Update("description", "高频短剧视频模型").Error; err != nil {
+		t.Fatalf("update description after v129 failed: %v", err)
+	}
+}

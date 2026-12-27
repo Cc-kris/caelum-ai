@@ -56,6 +56,7 @@ type PublicLogicalModel struct {
 	DirectoryCategoryID         string                        `json:"directoryCategoryId,omitempty"`
 	DirectoryCategoryName       string                        `json:"directoryCategoryName,omitempty"`
 	DirectoryCategoryIcon       string                        `json:"directoryCategoryIcon,omitempty"`
+	DirectoryParentID           string                        `json:"directoryParentId,omitempty"`
 	DirectoryParentName         string                        `json:"directoryParentName,omitempty"`
 	DirectoryParentIcon         string                        `json:"directoryParentIcon,omitempty"`
 	ID                          string                        `json:"id"`
@@ -177,6 +178,11 @@ func (s *Service) AdminLogicalModels(actor *model.User) ([]AdminLogicalModel, er
 	for _, channel := range systemChannels {
 		systemChannelByID[channel.ID] = channel
 	}
+	categories, err := s.repo.ModelDirectoryCategories()
+	if err != nil {
+		return nil, err
+	}
+	categoryByID := indexModelDirectoryCategories(categories)
 	result := make([]AdminLogicalModel, 0, len(items))
 	for _, item := range items {
 		graph := graphs[item.ID]
@@ -186,20 +192,64 @@ func (s *Service) AdminLogicalModels(actor *model.User) ([]AdminLogicalModel, er
 		admin, buildErr := s.buildAdminLogicalModel(item, graph, systemChannelByID)
 		if buildErr != nil {
 			// Keep invalid entries visible for repair without hiding healthy stage
-			// models from the ecommerce administrator's model catalog.
-			result = append(result, AdminLogicalModel{
-				PublicLogicalModel: PublicLogicalModel{ID: item.ID, Code: item.Code, Name: item.Name, Capability: item.Capability, Available: false},
-				Enabled:            item.Enabled,
-				ActiveRevisionID:   graph.Revision.ID,
-				RevisionVersion:    graph.Revision.Version,
-				ConfigurationError: buildErr.Error(),
-				Routes:             []AdminLogicalRoute{},
-			})
+			// models from the administrator's model catalog.
+			result = append(result, degradedAdminLogicalModel(item, graph.Revision, buildErr, categoryByID))
 			continue
 		}
+		applyLogicalModelDirectoryMetadata(&admin.PublicLogicalModel, categoryByID)
 		result = append(result, *admin)
 	}
 	return result, nil
+}
+
+func degradedAdminLogicalModel(item model.LogicalModel, revision *model.LogicalModelRevision, buildErr error, categoryByID map[string]model.ModelDirectoryCategory) AdminLogicalModel {
+	capability := normalizeCapability(item.Capability)
+	spec, specErr := DecodeCapabilitySpec(revision.CapabilitySpecJSON)
+	if specErr != nil || normalizeCapability(spec.Capability) == "" {
+		spec = CapabilitySpec{Version: 1, Capability: capability}
+	}
+	defaults, defaultsErr := decodeLogicalDefaults(revision.DefaultOptionsJSON, spec)
+	if defaultsErr != nil || defaults == nil {
+		defaults = map[string]any{}
+	}
+	priceTiers := []PublicLogicalModelPriceTier{}
+	pricingMode, displayPrice, priceLabel := computeModelPriceDisplay(item, priceTiers)
+	publicModel := PublicLogicalModel{
+		ImagePricing:                item.ImagePricing,
+		DirectoryCategoryID:         item.DirectoryCategoryID,
+		ID:                          item.ID,
+		Code:                        item.Code,
+		Name:                        item.Name,
+		Icon:                        item.Icon,
+		Description:                 item.Description,
+		Capability:                  firstNonEmpty(capability, item.Capability),
+		SortOrder:                   item.SortOrder,
+		PricePolicy:                 item.PricePolicy,
+		PricingMode:                 pricingMode,
+		DisplayPrice:                displayPrice,
+		PriceLabel:                  priceLabel,
+		BillingMode:                 item.BillingMode,
+		UnitPriceMicrocredits:       item.UnitPriceMicrocredits,
+		InputPriceMicrocredits:      item.InputPriceMicrocredits,
+		OutputPriceMicrocredits:     item.OutputPriceMicrocredits,
+		CachedPriceMicrocredits:     item.CachedPriceMicrocredits,
+		CacheWritePriceMicrocredits: item.CacheWritePriceMicrocredits,
+		PriceTiers:                  priceTiers,
+		LegacyModelIDs:              decodeLegacyModelIDs(item.LegacyModelIDsJSON),
+		CapabilitySpec:              spec,
+		CapabilityProfiles:          []CapabilitySpec{},
+		DefaultOptions:              defaults,
+		Available:                   false,
+	}
+	applyLogicalModelDirectoryMetadata(&publicModel, categoryByID)
+	return AdminLogicalModel{
+		PublicLogicalModel: publicModel,
+		Enabled:            item.Enabled,
+		ActiveRevisionID:   revision.ID,
+		RevisionVersion:    revision.Version,
+		ConfigurationError: buildErr.Error(),
+		Routes:             []AdminLogicalRoute{},
+	}
 }
 
 func (s *Service) buildAdminLogicalModel(item model.LogicalModel, graph *repository.LogicalModelGraph, systemChannelByID map[string]model.ModelChannel) (*AdminLogicalModel, error) {
@@ -357,7 +407,16 @@ func (s *Service) SaveAdminLogicalModel(actor *model.User, id string, req Logica
 	for _, channel := range systemChannels {
 		systemChannelByID[channel.ID] = channel
 	}
-	return s.buildAdminLogicalModel(*item, graph, systemChannelByID)
+	admin, err := s.buildAdminLogicalModel(*item, graph, systemChannelByID)
+	if err != nil {
+		return nil, err
+	}
+	categories, err := s.repo.ModelDirectoryCategories()
+	if err != nil {
+		return nil, err
+	}
+	applyLogicalModelDirectoryMetadata(&admin.PublicLogicalModel, indexModelDirectoryCategories(categories))
+	return admin, nil
 }
 
 func (s *Service) DeleteAdminLogicalModel(actor *model.User, id string) error {

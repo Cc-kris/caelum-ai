@@ -21,13 +21,25 @@ const (
 	ModelCatalogSourceLogical ModelCatalogSource = "logical"
 )
 
+// PublicModelDirectoryGroup 是创作端可见的前台模型目录节点（最多两级）。
+type PublicModelDirectoryGroup struct {
+	ID          string `json:"id"`
+	ParentID    string `json:"parentId,omitempty"`
+	Name        string `json:"name"`
+	Icon        string `json:"icon,omitempty"`
+	Description string `json:"description,omitempty"`
+	SortOrder   int    `json:"sortOrder"`
+}
+
 // ModelCatalogResponse 是创作端模型选择的统一读模型。
-// Channels 为唯一数据源；Models 固定为空，两个集合始终序列化为数组。
+// Models 与 Channels 始终序列化为数组；source 为 logical 时同时下发两级目录配置。
 type ModelCatalogResponse struct {
 	Source   ModelCatalogSource     `json:"source"`
 	Models   []PublicLogicalModel   `json:"models"`
 	Channels []PublicChannelCatalog `json:"channels"`
-	// DisplayGroupOrder 是一级目录的展示顺序；未配置时为空，前台按名称排序。
+	// DisplayGroups 是逻辑模型模式下的两级目录配置；系统渠道模式下为空。
+	DisplayGroups []PublicModelDirectoryGroup `json:"displayGroups,omitempty"`
+	// DisplayGroupOrder 是一级/二级目录的展示顺序；未配置时为空，前台按名称排序。
 	DisplayGroupOrder []string `json:"displayGroupOrder,omitempty"`
 }
 
@@ -131,9 +143,13 @@ func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestInte
 		if err != nil {
 			return nil, err
 		}
+		categories, err := s.repo.ModelDirectoryCategories()
+		if err != nil {
+			return nil, err
+		}
 		response.Source = ModelCatalogSourceLogical
 		response.Models = models
-		// 逻辑模型目录不需要渠道级展示顺序；前台按模型自身排序字段排列。
+		response.DisplayGroups, response.DisplayGroupOrder = buildPublicModelDirectoryGroups(categories)
 		return response, nil
 	}
 	channels, err := s.publicSystemChannelCatalog(access, intent)

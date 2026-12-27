@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 128
+const CurrentSchemaVersion int64 = 129
 
 const baselineSchemaChecksum = "sha256:caelum-ai-schema-v1-20260830"
 
@@ -491,6 +491,15 @@ var schemaMigrations = []migration{
 	}},
 	{version: 128, name: "model_directory_categories", checksum: "sha256:model-directory-categories-v128", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.ModelDirectoryCategory{}, &model.LogicalModel{})
+	}},
+	{version: 129, name: "model_directory_category_description", checksum: "sha256:model-directory-category-description-v129", apply: func(tx *gorm.DB) error {
+		if tx.Migrator().HasTable(&model.ModelDirectoryCategory{}) {
+			if !tx.Migrator().HasColumn(&model.ModelDirectoryCategory{}, "description") {
+				return tx.Migrator().AddColumn(&model.ModelDirectoryCategory{}, "Description")
+			}
+			return nil
+		}
+		return tx.AutoMigrate(&model.ModelDirectoryCategory{})
 	}},
 }
 

@@ -412,6 +412,7 @@ func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *
 				"icon":                           item.Icon,
 				"description":                    item.Description,
 				"capability":                     item.Capability,
+				"directory_category_id":          item.DirectoryCategoryID,
 				"enabled":                        item.Enabled,
 				"sort_order":                     item.SortOrder,
 				"source_channel_model_id":        item.SourceChannelModelID,

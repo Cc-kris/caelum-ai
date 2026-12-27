@@ -34,12 +34,31 @@ func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("目录参数格式错误"))
 			return
 		}
+		req.ID = ""
 		item, err := svc.SaveAdminModelDirectoryCategory(actor, req)
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"category": item})
+	})
+	r.PUT("/admin/model-directory/categories/order", func(c *gin.Context) {
+		actor, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var req service.ModelDirectoryCategoryOrderRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, errors.New("目录排序参数格式错误"))
+			return
+		}
+		items, err := svc.ReorderAdminModelDirectoryCategories(actor, req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"categories": items})
 	})
 	r.PATCH("/admin/model-directory/categories/:id", func(c *gin.Context) {
 		actor, err := currentUser(c, svc)
@@ -66,11 +85,16 @@ func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		if err := svc.DeleteAdminModelDirectoryCategory(actor, c.Param("id")); err != nil {
+		result, err := svc.DeleteAdminModelDirectoryCategory(actor, c.Param("id"))
+		if err != nil {
 			failService(c, err)
 			return
 		}
-		ok(c, gin.H{"ok": true})
+		ok(c, gin.H{
+			"ok":                   true,
+			"deletedCategoryIds":   result.DeletedCategoryIDs,
+			"unassignedModelCount": result.UnassignedModelCount,
+		})
 	})
 	r.GET("/models", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
@@ -136,6 +160,24 @@ func RegisterLogicalModelRoutes(r *gin.RouterGroup, svc *service.Service) {
 	})
 	r.POST("/admin/logical-models", func(c *gin.Context) {
 		saveAdminLogicalModel(c, svc, "")
+	})
+	r.PATCH("/admin/logical-models/directory", func(c *gin.Context) {
+		actor, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var req service.BatchLogicalModelDirectoryRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, errors.New("批量归组参数格式错误"))
+			return
+		}
+		updatedCount, err := svc.BatchUpdateAdminLogicalModelsDirectory(actor, req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"updatedCount": updatedCount})
 	})
 	r.PATCH("/admin/logical-models/:id", func(c *gin.Context) {
 		saveAdminLogicalModel(c, svc, c.Param("id"))

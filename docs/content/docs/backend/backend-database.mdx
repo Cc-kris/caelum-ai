@@ -7,7 +7,7 @@ description: Caelum AI后端核心持久化表与状态边界
 
 ## Caelum AI Commerce 独立扩展账本（`caelum_commerce_schema_migrations` v1–v7）
 
-电商、工作流、爆款复刻、带货剧本、抖音热点与多平台营销扩展使用独立迁移账本 `caelum_commerce_schema_migrations`（版本 `v1`–`v7`），不占用上游 `schema_migrations`（`CurrentSchemaVersion = 127`）或 `yingce_schema_migrations`（版本 `1`–`5`）版本号。
+电商、工作流、爆款复刻、带货剧本、抖音热点与多平台营销扩展使用独立迁移账本 `caelum_commerce_schema_migrations`（版本 `v1`–`v7`），不占用上游 `schema_migrations`（`CurrentSchemaVersion = 129`）或 `yingce_schema_migrations`（版本 `1`–`5`）版本号。
 
 - **薄钩子挂载**：`backend/internal/database/schema.go` 在 `Models()` 中追加 `commerceModels()`（共 31 个持久化模型）；`backend/internal/database/migrations.go` 的事务迁移与 `ReadSchemaStatus` 分别调用 `migrateCaelumCommerceSchema(tx)` 和 `readCaelumCommerceSchemaStatus(db)`。`SchemaStatus` 同步返回 `commerceCurrent` 与 `commerceExpected`。
 - **CLI 子命令**：`backend/cmd/server/commerce_bootstrap.go` 提供 `commerce-health`、`marketing-migrate`、`douyin-migrate`。生产受管部署仍由独立 `migrate` 服务执行迁移（后端 `CANVAS_AUTO_MIGRATE=false`）。

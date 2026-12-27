@@ -70,6 +70,7 @@ type (
 	AdminListQuery                         = app.AdminListQuery
 	AdminLogicalModel                      = app.AdminLogicalModel
 	AdminLogicalRoute                      = app.AdminLogicalRoute
+	AdminModelDirectoryCategory            = app.AdminModelDirectoryCategory
 	AdminPaymentOrderPage                  = app.AdminPaymentOrderPage
 	AdminPaymentProviderView               = app.AdminPaymentProviderView
 	AdminPaymentReconciliationItemPage     = app.AdminPaymentReconciliationItemPage
@@ -239,8 +240,12 @@ type (
 	LinkShotAssetRequest                   = app.LinkShotAssetRequest
 	LinuxDOCallbackResult                  = app.LinuxDOCallbackResult
 	LinuxDOSettingRequest                  = app.LinuxDOSettingRequest
+	BatchLogicalModelDirectoryRequest      = app.BatchLogicalModelDirectoryRequest
 	LogicalModelQuote                      = app.LogicalModelQuote
 	LogicalModelRequest                    = app.LogicalModelRequest
+	ModelDirectoryCategoryDeleteResult     = app.ModelDirectoryCategoryDeleteResult
+	ModelDirectoryCategoryOrderItem        = app.ModelDirectoryCategoryOrderItem
+	ModelDirectoryCategoryOrderRequest     = app.ModelDirectoryCategoryOrderRequest
 	ModelDirectoryCategoryRequest          = app.ModelDirectoryCategoryRequest
 	LogicalRouteRequest                    = app.LogicalRouteRequest
 	LoginRequest                           = app.LoginRequest
@@ -309,6 +314,7 @@ type (
 	PublicModelAvailabilityDataState       = app.PublicModelAvailabilityDataState
 	PublicModelAvailabilityDay             = app.PublicModelAvailabilityDay
 	PublicModelChannel                     = app.PublicModelChannel
+	PublicModelDirectoryGroup              = app.PublicModelDirectoryGroup
 	PublicOSSSetting                       = app.PublicOSSSetting
 	PublicRegistrationSetting              = app.PublicRegistrationSetting
 	PublicCaptchaSetting                   = app.PublicCaptchaSetting

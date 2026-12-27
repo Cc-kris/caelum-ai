@@ -12,13 +12,14 @@ type IDSequence struct {
 
 // ModelDirectoryCategory 是管理端配置的前台模型目录项，最多支持一级与二级。
 type ModelDirectoryCategory struct {
-	ID        string    `json:"id" gorm:"primaryKey;size:36"`
-	ParentID  string    `json:"parentId,omitempty" gorm:"size:36;index"`
-	Name      string    `json:"name" gorm:"size:80;not null"`
-	Icon      string    `json:"icon" gorm:"size:80"`
-	SortOrder int       `json:"sortOrder" gorm:"index"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID          string    `json:"id" gorm:"primaryKey;size:36"`
+	ParentID    string    `json:"parentId,omitempty" gorm:"size:36;index"`
+	Name        string    `json:"name" gorm:"size:80;not null"`
+	Icon        string    `json:"icon" gorm:"size:80"`
+	Description string    `json:"description" gorm:"size:200;not null;default:''"`
+	SortOrder   int       `json:"sortOrder" gorm:"index"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 type LogicalModel struct {

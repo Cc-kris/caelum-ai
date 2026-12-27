@@ -308,22 +308,11 @@ func (r *Repository) DeleteChannelModels(channelID string, ids []string, now tim
 		if existing != int64(len(ids)) {
 			return gorm.ErrRecordNotFound
 		}
-		var activeReferences int64
-		if err := tx.Table("logical_model_routes AS route").
-			Joins("JOIN logical_models AS logical_model ON logical_model.active_revision_id = route.logical_model_revision_id").
-			Where("route.channel_model_id IN ?", ids).
-			Count(&activeReferences).Error; err != nil {
+		inUse, err := hasActiveChannelModelReferences(tx, ids)
+		if err != nil {
 			return err
 		}
-		if activeReferences > 0 {
-			return ErrChannelModelInUse
-		}
-		if err := tx.Model(&model.Task{}).
-			Where("channel_model_id IN ? AND status IN ?", ids, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
-			Count(&activeReferences).Error; err != nil {
-			return err
-		}
-		if activeReferences > 0 {
+		if inUse {
 			return ErrChannelModelInUse
 		}
 		result := tx.Model(&model.ChannelModel{}).
@@ -367,6 +356,36 @@ func (r *Repository) lockSystemChannelForModelMutation(tx *gorm.DB, channelID st
 	}
 	var channel model.ModelChannel
 	return query.First(&channel).Error
+}
+
+func hasActiveChannelModelReferences(tx *gorm.DB, ids []string) (bool, error) {
+	if len(ids) == 0 {
+		return false, nil
+	}
+	if tx.Migrator().HasTable(&model.LogicalModelRoute{}) && tx.Migrator().HasTable(&model.LogicalModel{}) {
+		var activeReferences int64
+		if err := tx.Table("logical_model_routes AS route").
+			Joins("JOIN logical_models AS logical_model ON logical_model.active_revision_id = route.logical_model_revision_id").
+			Where("route.channel_model_id IN ? AND logical_model.archived_at IS NULL", ids).
+			Count(&activeReferences).Error; err != nil {
+			return false, err
+		}
+		if activeReferences > 0 {
+			return true, nil
+		}
+	}
+	if tx.Migrator().HasTable(&model.Task{}) {
+		var activeTasks int64
+		if err := tx.Model(&model.Task{}).
+			Where("channel_model_id IN ? AND status IN ?", ids, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).
+			Count(&activeTasks).Error; err != nil {
+			return false, err
+		}
+		if activeTasks > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func refreshChannelModelNames(tx *gorm.DB, channelID string, now time.Time) error {
