@@ -773,6 +773,29 @@ func (s *Service) ApproveCreationSubmissions(userID, id string, req CreationRequ
 		if e := validateCreationGuard(run, req.CreationGuard); e != nil {
 			return e
 		}
+		// 预先收集整批涉及的系统渠道并按 ID 升序共享加锁，避免多渠道批量审批与
+		// SaveLogicalModelBundle / DeleteSystemChannel 发生反向等锁死锁。
+		channelIDs := make([]string, 0, len(req.SubmissionIDs))
+		for _, sid := range req.SubmissionIDs {
+			task := prepared[sid]
+			if task == nil {
+				continue
+			}
+			var input map[string]any
+			_ = json.Unmarshal([]byte(task.InputJSON), &input)
+			config, _ := input["config"].(map[string]any)
+			if chID := strings.TrimSpace(stringValue(config["channelId"])); chID != "" {
+				channelIDs = append(channelIDs, chID)
+			}
+		}
+		if len(channelIDs) > 0 {
+			if e := repo.LockSystemChannelsForShare(channelIDs); e != nil {
+				if errors.Is(e, gorm.ErrRecordNotFound) {
+					return creationConflict("模型或价格配置已更新，请重新确认")
+				}
+				return e
+			}
+		}
 		now := time.Now()
 		for _, sid := range req.SubmissionIDs {
 			item, e := repo.CreationSubmission(userID, id, sid)

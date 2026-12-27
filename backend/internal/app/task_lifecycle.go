@@ -111,6 +111,9 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	if errors.Is(err, repository.ErrTaskNotRetryable) {
 		return nil, BadAuthRequest("任务已被其他请求重新入队，请勿重复重试")
 	}
+	if errors.Is(err, repository.ErrLogicalModelUnavailable) {
+		return nil, BadAuthRequest("所选模型已停用或已删除，请重新选择")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -118,35 +121,45 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	return taskForOutput(*task), nil
 }
 
-// prepareDirectSystemTaskRetry 为系统渠道直连任务补齐 channel_model_id（兼容历史空值任务），
-// 确保重新入队后的任务同样受渠道模型/渠道删除保护约束。
+// prepareDirectSystemTaskRetry 为系统渠道直连任务补齐并复核 channel_model_id（含关闭积分计费路径），
+// 确保已删除/停用的渠道模型不会再次入队，同时重新入队后的任务继续受删除保护约束。
 func (s *Service) prepareDirectSystemTaskRetry(task *model.Task, input map[string]any) error {
-	if task == nil || task.LogicalModelID != "" || task.ChannelModelID != "" {
+	if task == nil || task.LogicalModelID != "" {
 		return nil
 	}
 	if taskInputUsesCustomChannel(input) || taskInputUsesWorkflowProvider(input) {
 		return nil
 	}
-	if strings.TrimSpace(task.ProtocolBindingJSON) != "" {
-		if binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON); err == nil && strings.TrimSpace(binding.ChannelModelID) != "" {
-			task.ChannelModelID = strings.TrimSpace(binding.ChannelModelID)
-			return nil
+	if strings.TrimSpace(task.ChannelModelID) == "" {
+		if strings.TrimSpace(task.ProtocolBindingJSON) != "" {
+			if binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON); err == nil && strings.TrimSpace(binding.ChannelModelID) != "" {
+				task.ChannelModelID = strings.TrimSpace(binding.ChannelModelID)
+			}
 		}
 	}
-	config, _ := input["config"].(map[string]any)
-	channelID := strings.TrimSpace(stringValue(config["channelId"]))
-	modelKey := firstNonEmpty(
-		strings.TrimSpace(stringValue(config["channelModelKey"])),
-		strings.TrimPrefix(strings.TrimSpace(stringValue(config["model"])), "models/"),
-	)
-	if channelID == "" || modelKey == "" {
-		return nil
+	if strings.TrimSpace(task.ChannelModelID) == "" {
+		config, _ := input["config"].(map[string]any)
+		channelID := strings.TrimSpace(stringValue(config["channelId"]))
+		modelKey := firstNonEmpty(
+			strings.TrimSpace(stringValue(config["channelModelKey"])),
+			strings.TrimPrefix(strings.TrimSpace(stringValue(config["model"])), "models/"),
+		)
+		if channelID == "" || modelKey == "" {
+			return nil
+		}
+		channelModel, err := s.repo.ChannelModelByKey(channelID, modelKey)
+		if err != nil {
+			return InvalidModelSelection("所选模型已停用或已删除，请重新选择")
+		}
+		task.ChannelModelID = channelModel.ID
 	}
-	channelModel, err := s.repo.ChannelModelByKey(channelID, modelKey)
-	if err != nil {
-		return InvalidModelSelection("指定的模型不存在")
+	channelModel, err := s.repo.ChannelModel(strings.TrimSpace(task.ChannelModelID))
+	if err != nil || !channelModel.Enabled {
+		return InvalidModelSelection("所选模型已停用或已删除，请重新选择")
 	}
-	task.ChannelModelID = channelModel.ID
+	if _, err := s.repo.SystemChannel(channelModel.ChannelID); err != nil {
+		return InvalidModelSelection("所选模型已停用或已删除，请重新选择")
+	}
 	return nil
 }
 

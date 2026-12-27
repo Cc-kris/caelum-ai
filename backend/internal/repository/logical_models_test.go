@@ -57,7 +57,7 @@ func TestSaveLogicalModelBundleAllocatesMonotonicRevisionSequence(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}); err != nil {
+	if err := db.AutoMigrate(&model.ModelDirectoryCategory{}, &model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}); err != nil {
 		t.Fatal(err)
 	}
 	repo := New(db)
@@ -96,7 +96,7 @@ func TestArchiveLogicalModelPreservesPublishedHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.ModelChannel{}, &model.ChannelModel{}, &model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}, &model.Task{}); err != nil {
+	if err := db.AutoMigrate(&model.ModelChannel{}, &model.ChannelModel{}, &model.ModelDirectoryCategory{}, &model.LogicalModel{}, &model.LogicalModelRevision{}, &model.LogicalModelRoute{}, &model.Task{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.ModelChannel{ID: "CH_DELETE", Scope: model.ChannelScopeSystem, Enabled: true, Name: "Delete Channel"}).Error; err != nil {
@@ -262,5 +262,80 @@ func TestSaveLogicalModelBundleRejectsSoftDeletedChannelModelAndMissingDirectory
 	item.DirectoryCategoryID = ""
 	if err := repo.SaveLogicalModelBundle(item, rev, routes, true); !errors.Is(err, ErrLogicalModelRouteChannelModelNotFound) {
 		t.Fatalf("SaveLogicalModelBundle(deleted cm) = %v, want ErrLogicalModelRouteChannelModelNotFound", err)
+	}
+}
+
+func TestTaskCreateAndRetryRejectSoftDeletedOrDisabledChannelModel(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(
+		&model.ModelChannel{},
+		&model.ChannelModel{},
+		&model.LogicalModel{},
+		&model.Task{},
+		&model.TaskResourceReference{},
+		&model.TaskTextDelta{},
+		&model.BillingOrder{},
+		&model.CreditAccount{},
+		&model.CreditLedgerEntry{},
+	); err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db)
+	ch := model.ModelChannel{ID: "CH_TASK_LOCK", Scope: model.ChannelScopeSystem, Enabled: true, Name: "Task Lock Channel"}
+	cm := model.ChannelModel{ID: "CM_TASK_LOCK", ChannelID: ch.ID, ModelKey: "cm-lock", Enabled: true}
+	account := model.CreditAccount{UserID: "USER_LOCK", AvailableMicrocredits: 1000, ReservedMicrocredits: 0}
+	failedTask := model.Task{
+		ID:             "TASK_FAILED_LOCK",
+		UserID:         "USER_LOCK",
+		ChannelModelID: cm.ID,
+		Status:         model.TaskStatusFailed,
+		CreatedAt:      time.Now(),
+		UpdatedAt:      time.Now(),
+	}
+	for _, rec := range []any{&ch, &cm, &account, &failedTask} {
+		if err := db.Create(rec).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Soft-delete the channel model -> CreateTaskWithActiveLimit, CreateTaskWithCreditReservation, and RetryTaskWithBilling MUST all fail without creating tasks or reserving credits!
+	if err := db.Delete(&cm).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	staleNoBilling := &model.Task{ID: "TASK_STALE_FREE", UserID: "USER_LOCK", ChannelModelID: cm.ID, Status: model.TaskStatusQueued, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := repo.CreateTaskWithActiveLimit(staleNoBilling, 10); !errors.Is(err, ErrLogicalModelUnavailable) {
+		t.Fatalf("CreateTaskWithActiveLimit(deleted cm) = %v, want ErrLogicalModelUnavailable", err)
+	}
+
+	staleWithBilling := &model.Task{ID: "TASK_STALE_PAID", UserID: "USER_LOCK", ChannelModelID: cm.ID, Status: model.TaskStatusQueued, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	order := &model.BillingOrder{ID: "ORDER_STALE_PAID", UserID: "USER_LOCK", TaskID: staleWithBilling.ID, IdempotencyKey: "idem-stale-paid", Status: model.BillingStatusReserved, AmountMicrocredits: 200, ReservedAmountMicrocredits: 200}
+	if err := repo.CreateTaskWithCreditReservation(staleWithBilling, order, 10); !errors.Is(err, ErrLogicalModelUnavailable) {
+		t.Fatalf("CreateTaskWithCreditReservation(deleted cm) = %v, want ErrLogicalModelUnavailable", err)
+	}
+
+	retryOrder := &model.BillingOrder{ID: "ORDER_STALE_RETRY", UserID: "USER_LOCK", TaskID: failedTask.ID, IdempotencyKey: "idem-stale-retry", Status: model.BillingStatusReserved, AmountMicrocredits: 200, ReservedAmountMicrocredits: 200}
+	if _, err := repo.RetryTaskWithBilling("USER_LOCK", &failedTask, retryOrder, 10); !errors.Is(err, ErrLogicalModelUnavailable) {
+		t.Fatalf("RetryTaskWithBilling(deleted cm) = %v, want ErrLogicalModelUnavailable", err)
+	}
+
+	// Verify neither stale task was persisted, failedTask stayed failed, and zero credits were reserved
+	var createdCount int64
+	if err := db.Model(&model.Task{}).Where("id IN ?", []string{staleNoBilling.ID, staleWithBilling.ID}).Count(&createdCount).Error; err != nil || createdCount != 0 {
+		t.Fatalf("stale tasks persisted: count=%d err=%v", createdCount, err)
+	}
+	var persistedFailed model.Task
+	if err := db.First(&persistedFailed, "id = ?", failedTask.ID).Error; err != nil || persistedFailed.Status != model.TaskStatusFailed {
+		t.Fatalf("failed task mutated on rejected retry: %#v err=%v", persistedFailed, err)
+	}
+	var refreshedAccount model.CreditAccount
+	if err := db.First(&refreshedAccount, "user_id = ?", "USER_LOCK").Error; err != nil {
+		t.Fatal(err)
+	}
+	if refreshedAccount.AvailableMicrocredits != 1000 || refreshedAccount.ReservedMicrocredits != 0 {
+		t.Fatalf("credits mutated on rejected create/retry: %#v", refreshedAccount)
 	}
 }

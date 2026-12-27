@@ -129,6 +129,9 @@ func (r *Repository) CreateTaskWithCreditReservation(task *model.Task, order *mo
 		if err := New(tx).requireExclusiveCanvasAgent(task); err != nil {
 			return err
 		}
+		if err := r.requireActiveChannelModelForTask(tx, task); err != nil {
+			return err
+		}
 		if err := r.requireActiveLogicalModelForTask(tx, task); err != nil {
 			return err
 		}
@@ -163,6 +166,9 @@ func (r *Repository) CreateTaskWithActiveLimit(task *model.Task, activeTaskLimit
 		if err := New(tx).requireExclusiveCanvasAgent(task); err != nil {
 			return err
 		}
+		if err := r.requireActiveChannelModelForTask(tx, task); err != nil {
+			return err
+		}
 		if err := r.requireActiveLogicalModelForTask(tx, task); err != nil {
 			return err
 		}
@@ -192,6 +198,9 @@ func (r *Repository) RetryTaskWithBilling(userID string, prepared *model.Task, o
 		}
 		if task.Status != model.TaskStatusFailed && task.Status != model.TaskStatusCancelled {
 			return ErrTaskNotRetryable
+		}
+		if err := r.requireActiveChannelModelForTask(tx, prepared); err != nil {
+			return err
 		}
 		if task.BillingOrderID != "" {
 			var previous model.BillingOrder

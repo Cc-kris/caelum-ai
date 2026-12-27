@@ -3,6 +3,7 @@ package repository
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"yingce/backend/internal/model"
@@ -409,8 +410,8 @@ func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *
 	}
 	routeChannelModelIDs = uniqueStrings(routeChannelModelIDs)
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		// 统一锁顺序：先按排序后的 system channel ID 获取渠道配置锁，再按需获取目录写锁，
-		// 避免与 DeleteSystemChannel / DeleteChannelModels / 目录级联删除产生并发竞态或死锁。
+		// 统一锁顺序：先按排序后的 system channel ID 获取渠道配置锁，再无条件获取目录写锁，
+		// 确保保存（含清空目录）与 DeleteSystemChannel / DeleteChannelModels / 目录级联删除 / 批量归组严格串行且无死锁。
 		if len(routeChannelModelIDs) > 0 {
 			var refs []struct {
 				ID        string
@@ -446,10 +447,10 @@ func (r *Repository) SaveLogicalModelBundle(item *model.LogicalModel, revision *
 				return ErrLogicalModelRouteChannelModelNotFound
 			}
 		}
+		if err := r.lockModelDirectoryWrite(tx); err != nil {
+			return err
+		}
 		if item.DirectoryCategoryID != "" {
-			if err := r.lockModelDirectoryWrite(tx); err != nil {
-				return err
-			}
 			var category model.ModelDirectoryCategory
 			if err := tx.Select("id").First(&category, "id = ?", item.DirectoryCategoryID).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -564,6 +565,54 @@ func (r *Repository) ArchiveLogicalModel(id string, audit *model.AdminAuditEvent
 		}
 		return nil
 	})
+}
+
+// requireActiveChannelModelForTask 在任务入库与重试事务内先按统一锁序锁定所属系统渠道，
+// 再复核渠道与渠道模型未软删且处于启用状态，与 DeleteSystemChannel / DeleteChannelModels 互斥。
+func (r *Repository) requireActiveChannelModelForTask(tx *gorm.DB, task *model.Task) error {
+	if task == nil || strings.TrimSpace(task.ChannelModelID) == "" {
+		return nil
+	}
+	var lookup struct {
+		ChannelID string
+	}
+	if err := tx.Model(&model.ChannelModel{}).
+		Select("channel_id").
+		Where("id = ?", task.ChannelModelID).
+		First(&lookup).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrLogicalModelUnavailable
+		}
+		return err
+	}
+	if err := New(tx).LockSystemChannelsForShare([]string{lookup.ChannelID}); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrLogicalModelUnavailable
+		}
+		return err
+	}
+	var channel model.ModelChannel
+	if err := tx.Select("id", "enabled").First(&channel, "id = ? AND scope = ?", lookup.ChannelID, model.ChannelScopeSystem).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrLogicalModelUnavailable
+		}
+		return err
+	}
+	if !channel.Enabled {
+		return ErrLogicalModelUnavailable
+	}
+	var cm model.ChannelModel
+	cmQuery := tx.Select("id").Where("id = ? AND channel_id = ? AND enabled = ?", task.ChannelModelID, lookup.ChannelID, true)
+	if r.Dialect() != "sqlite" {
+		cmQuery = cmQuery.Clauses(clause.Locking{Strength: "SHARE"})
+	}
+	if err := cmQuery.First(&cm).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrLogicalModelUnavailable
+		}
+		return err
+	}
+	return nil
 }
 
 // requireActiveLogicalModelForTask 与归档共用主体行锁，保证新任务只引用仍在目录中的当前 revision。

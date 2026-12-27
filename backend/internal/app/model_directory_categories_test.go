@@ -989,11 +989,24 @@ func TestDirectSystemChannelTaskSetsChannelModelIDAndBlocksChannelDeletion(t *te
 		t.Fatalf("DeleteSystemChannel while running after retry = %#v, want 400", err)
 	}
 
-	// Once task completes, channel deletion succeeds
-	if err := db.Model(&model.Task{}).Where("id = ?", stored.ID).Update("status", model.TaskStatusSucceeded).Error; err != nil {
+	// Once task fails, deleting the channel model succeeds, and subsequent RetryTask MUST be rejected even with credits disabled (P0-1)!
+	if err := db.Model(&model.Task{}).Where("id = ?", stored.ID).Update("status", model.TaskStatusFailed).Error; err != nil {
 		t.Fatal(err)
 	}
+	if deleted, err := svc.DeleteAdminChannelModels(admin, channel.ID, []string{cm.ID}); err != nil || deleted != 1 {
+		t.Fatalf("DeleteAdminChannelModels after task failed = %d, err = %v", deleted, err)
+	}
+	if _, err := svc.RetryTask(user.ID, stored.ID); err == nil {
+		t.Fatal("RetryTask after channel model deleted (credits disabled) must be rejected")
+	}
+	var afterRejectedRetry model.Task
+	if err := db.First(&afterRejectedRetry, "id = ?", stored.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if afterRejectedRetry.Status != model.TaskStatusFailed {
+		t.Fatalf("rejected retry mutated task status to %q", afterRejectedRetry.Status)
+	}
 	if err := svc.DeleteSystemChannel(admin, channel.ID); err != nil {
-		t.Fatalf("DeleteSystemChannel after direct task succeeded = %v", err)
+		t.Fatalf("DeleteSystemChannel after direct task failed and channel model deleted = %v", err)
 	}
 }
