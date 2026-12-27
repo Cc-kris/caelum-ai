@@ -54,14 +54,24 @@ describe("前台模型目录转换为前端渠道", () => {
         expect(channel!.models).toEqual(["seedream", "veo"]);
     });
 
-    test("模型成本带上逻辑模型标识与档位，供选择器按逻辑模型下单", () => {
+    test("模型成本带上逻辑模型标识、父目录 ID 与档位，供选择器按逻辑模型下单", () => {
         const capabilitySpec = spec("image", { inputs: { image: { min: 0, max: 3 } }, options: { size: { values: ["1:1", "16:9"] } } });
-        const [channel] = logicalModelCatalogChannels([logicalModel({ capabilitySpec })]);
+        const [channel] = logicalModelCatalogChannels([
+            logicalModel({
+                capabilitySpec,
+                directoryCategoryId: "child-1",
+                directoryCategoryName: "写实",
+                directoryParentId: "root-1",
+                directoryParentName: "生图",
+            }),
+        ]);
         const cost = channel!.modelCosts?.[0];
 
         expect(cost?.model).toBe("seedream");
         expect(cost?.displayName).toBe("Seedream 4.0");
         expect(cost?.logicalModelId).toBe("logical-a");
+        expect(cost?.directoryCategoryId).toBe("child-1");
+        expect(cost?.directoryParentId).toBe("root-1");
         expect(cost?.capability).toBe("image");
         expect(cost?.capabilityConfig?.image?.references.maxImages).toBe(3);
         expect(cost?.capabilityConfig?.image?.size.values).toEqual(["1:1", "16:9"]);

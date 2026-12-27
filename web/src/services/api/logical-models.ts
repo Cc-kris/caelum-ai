@@ -36,6 +36,7 @@ export type PublicLogicalModel = {
     directoryCategoryId?: string;
     directoryCategoryName?: string;
     directoryCategoryIcon?: string;
+    directoryParentId?: string;
     directoryParentName?: string;
     directoryParentIcon?: string;
     code: string;
@@ -89,7 +90,37 @@ export type AdminLogicalRoute = {
     capabilitySpec: CapabilitySpec;
 };
 
-export type ModelDirectoryCategory = { id: string; parentId?: string; name: string; icon: string; sortOrder: number };
+export type PublicModelDirectoryGroup = {
+    id: string;
+    parentId?: string;
+    name: string;
+    icon?: string;
+    description?: string;
+    sortOrder: number;
+};
+
+export type ModelDirectoryCategory = {
+    id: string;
+    parentId?: string;
+    name: string;
+    icon: string;
+    description?: string;
+    sortOrder: number;
+    modelCount?: number;
+    createdAt?: string;
+    updatedAt?: string;
+};
+
+export type ModelDirectoryCategoryDeleteResult = {
+    ok: boolean;
+    deletedCategoryIds: string[];
+    unassignedModelCount: number;
+};
+
+export type BatchLogicalModelDirectoryResult = {
+    updatedCount: number;
+    skippedIds: string[];
+};
 
 export type AdminLogicalModel = PublicLogicalModel & {
     directoryCategoryId?: string;
@@ -101,14 +132,36 @@ export type AdminLogicalModel = PublicLogicalModel & {
     routes: AdminLogicalRoute[];
 };
 
+const VALID_CAPABILITIES = new Set<CapabilitySpec["capability"]>(["text", "image", "video", "audio"]);
+
 /**
  * Keep admin model responses usable when a server is upgraded before its
  * existing process or historical response shape has caught up with the
  * current contract. Collection fields must always be arrays for the page.
  */
 export function normalizeAdminLogicalModel(model: AdminLogicalModel): AdminLogicalModel {
+    const fallbackCapability: CapabilitySpec["capability"] = VALID_CAPABILITIES.has(model.capability) ? model.capability : "text";
+    const rawSpec = model.capabilitySpec;
+    const capabilitySpec: CapabilitySpec =
+        rawSpec && typeof rawSpec === "object" && VALID_CAPABILITIES.has(rawSpec.capability)
+            ? {
+                  ...rawSpec,
+                  version: 1,
+                  operations: Array.isArray(rawSpec.operations) ? rawSpec.operations : [],
+                  inputs: rawSpec.inputs && typeof rawSpec.inputs === "object" ? rawSpec.inputs : {},
+                  options: rawSpec.options && typeof rawSpec.options === "object" ? rawSpec.options : {},
+              }
+            : {
+                  version: 1,
+                  capability: fallbackCapability,
+                  operations: [],
+                  inputs: {},
+                  options: {},
+              };
     return {
         ...model,
+        capability: fallbackCapability,
+        capabilitySpec,
         priceTiers: Array.isArray(model.priceTiers) ? model.priceTiers : [],
         legacyModelIds: Array.isArray(model.legacyModelIds) ? model.legacyModelIds : [],
         capabilityProfiles: Array.isArray(model.capabilityProfiles) ? model.capabilityProfiles : [],
@@ -256,6 +309,7 @@ export type ModelCatalogResponse = {
     source: ModelCatalogSource;
     models?: PublicLogicalModel[];
     channels?: PublicChannelCatalog[];
+    displayGroups?: PublicModelDirectoryGroup[];
     displayGroupOrder?: string[];
 };
 
@@ -274,17 +328,44 @@ export function quoteModel(request: ModelQuoteRequest, signal?: AbortSignal) {
     return http.post<{ quote: LogicalModelQuote }>("/model-catalog/quote", { channelId: request.channelId, modelKey: request.modelKey, intent: request.intent }, { signal });
 }
 
+export type ModelDirectoryCategoryInput = {
+    id?: string;
+    parentId?: string;
+    name: string;
+    icon?: string;
+    description?: string;
+    sortOrder?: number;
+};
+
 export function listAdminModelDirectoryCategories() {
     return http.get<{ categories?: ModelDirectoryCategory[] }>("/admin/model-directory/categories").then((result) => (Array.isArray(result?.categories) ? result.categories : []));
 }
 
-export function saveAdminModelDirectoryCategory(input: Omit<ModelDirectoryCategory, "id"> & { id?: string }) {
-    if (input.id) return http.patch<{ category: ModelDirectoryCategory }>(`/admin/model-directory/categories/${encodeURIComponent(input.id)}`, input);
-    return http.post<{ category: ModelDirectoryCategory }>("/admin/model-directory/categories", input);
+export function saveAdminModelDirectoryCategory(input: ModelDirectoryCategoryInput) {
+    const payload = {
+        parentId: input.parentId || "",
+        name: input.name,
+        icon: input.icon || "",
+        description: input.description || "",
+        sortOrder: input.sortOrder ?? 0,
+    };
+    if (input.id) return http.patch<{ category: ModelDirectoryCategory }>(`/admin/model-directory/categories/${encodeURIComponent(input.id)}`, payload);
+    return http.post<{ category: ModelDirectoryCategory }>("/admin/model-directory/categories", payload);
 }
 
 export function deleteAdminModelDirectoryCategory(id: string) {
-    return http.delete<{ ok: boolean }>(`/admin/model-directory/categories/${encodeURIComponent(id)}`);
+    return http.delete<ModelDirectoryCategoryDeleteResult>(`/admin/model-directory/categories/${encodeURIComponent(id)}`);
+}
+
+export function reorderAdminModelDirectoryCategories(items: Array<{ id: string; sortOrder: number }>) {
+    return http.put<{ categories?: ModelDirectoryCategory[] }>("/admin/model-directory/categories/order", { items }).then((result) => (Array.isArray(result?.categories) ? result.categories : []));
+}
+
+export function batchUpdateAdminLogicalModelsDirectory(modelIds: string[], directoryCategoryId: string) {
+    return http.patch<BatchLogicalModelDirectoryResult>("/admin/logical-models/directory", {
+        modelIds,
+        directoryCategoryId: directoryCategoryId ?? "",
+    });
 }
 
 export function listAdminLogicalModels() {

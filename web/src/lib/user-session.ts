@@ -184,15 +184,25 @@ export function refreshSystemChannels(): Promise<void> {
             const catalog = await getModelCatalog();
             if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
             const channels = modelCatalogChannels(catalog);
+            const nextDisplayGroupOrder = Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
+            const nextDirectoryGroups = catalog.source === "logical" && Array.isArray(catalog.displayGroups) ? catalog.displayGroups : [];
             if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
                 // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
-                const initialSystemConfig = { ...defaultConfig, channels, imageModels: undefined, videoModels: undefined, textModels: undefined, audioModels: undefined };
+                const initialSystemConfig = {
+                    ...defaultConfig,
+                    channels,
+                    displayGroupOrder: nextDisplayGroupOrder,
+                    directoryGroups: nextDirectoryGroups,
+                    imageModels: undefined,
+                    videoModels: undefined,
+                    textModels: undefined,
+                    audioModels: undefined,
+                };
                 useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: initialSystemConfig }).config);
             } else {
                 useConfigStore.getState().mergeSystemChannels(channels);
-            }
-            if (Array.isArray(catalog.displayGroupOrder)) {
-                useConfigStore.getState().updateConfig("displayGroupOrder", catalog.displayGroupOrder);
+                useConfigStore.getState().updateConfig("displayGroupOrder", nextDisplayGroupOrder);
+                useConfigStore.getState().updateConfig("directoryGroups", nextDirectoryGroups);
             }
             catalogInitialConfig = undefined;
             useModelCatalogStore.setState({ status: "ready" });
@@ -261,6 +271,7 @@ export function logicalModelCatalogChannels(models: PublicLogicalModel[]): Model
                     directoryCategoryId: model.directoryCategoryId,
                     directoryCategoryName: model.directoryCategoryName,
                     directoryCategoryIcon: model.directoryCategoryIcon,
+                    directoryParentId: model.directoryParentId,
                     directoryParentName: model.directoryParentName,
                     directoryParentIcon: model.directoryParentIcon,
                     logicalCapabilitySpec: model.capabilitySpec,

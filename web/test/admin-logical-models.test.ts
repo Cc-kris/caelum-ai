@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { normalizeAdminLogicalModel, type AdminLogicalModel } from "../src/services/api/logical-models";
+import { CapabilitySummary } from "../src/pages/admin/logical-models/model-routing-capabilities";
 
 function legacyModel() {
     return {
@@ -44,5 +47,38 @@ describe("后台前台模型响应归一化", () => {
 
         expect(model.routes).toHaveLength(1);
         expect(model.priceTiers).toHaveLength(1);
+    });
+
+    test("归一化损坏或空 capabilitySpec（闭环 Issue #64）", () => {
+        const input = {
+            ...legacyModel(),
+            capability: "image" as const,
+            capabilitySpec: { version: 0, capability: "" } as unknown as AdminLogicalModel["capabilitySpec"],
+        };
+        const normalized = normalizeAdminLogicalModel(input);
+        expect(normalized.capabilitySpec).toEqual({
+            version: 1,
+            capability: "image",
+            operations: [],
+            inputs: {},
+            options: {},
+        });
+
+        const missing = { ...legacyModel(), capability: "audio" as const, capabilitySpec: undefined as unknown as AdminLogicalModel["capabilitySpec"] };
+        expect(normalizeAdminLogicalModel(missing).capabilitySpec).toEqual({
+            version: 1,
+            capability: "audio",
+            operations: [],
+            inputs: {},
+            options: {},
+        });
+    });
+
+    test("CapabilitySummary 面对空或非法 capability 不抛异常", () => {
+        const htmlEmpty = renderToStaticMarkup(createElement(CapabilitySummary, { spec: { version: 0, capability: "" } as unknown as AdminLogicalModel["capabilitySpec"] }));
+        expect(htmlEmpty).toContain("基础能力");
+
+        const htmlMissing = renderToStaticMarkup(createElement(CapabilitySummary, { spec: undefined }));
+        expect(htmlMissing).toContain("基础能力");
     });
 });

@@ -172,14 +172,15 @@ test("each channel keeps its own capability restrictions", () => {
     expect(groupModelsForPicker(config, selectableModelsByCapability(config, "video"))[0].models).toHaveLength(3);
 });
 
-test("managed logical models and personal channels never become system product routes", () => {
+test("managed logical models route to directory groups and personal channels stay last", () => {
     const config = fixture();
     config.channels[1].id = "managed";
     config.channels[1].modelCosts![0].logicalModelId = "logical-test";
     config.channels[2].scope = "user";
     const groups = groupModelsForPicker(config, ["a::seedance-2.0", "managed::seedance-2.0", "c::seedance-2.0"]);
-    expect(groups.map((item) => item.kind)).toEqual(["product", "channel", "channel"]);
-    expect(groups[0].models).toHaveLength(1);
+    expect(groups.map((item) => item.kind)).toEqual(["directory", "product", "channel"]);
+    expect(groups[0]).toMatchObject({ label: "未分类", isUncategorized: true });
+    expect(groups[1].models).toHaveLength(1);
     expect(groupModelsForPicker(config, [])).toEqual([]);
 });
 
@@ -193,4 +194,110 @@ test("new models share 未分类 while explicit groups equal to model IDs remain
         ["upstream-b", ["upstream::b"]],
     ]);
     expect(groups[1].models[0].models).toEqual(["upstream::c"]);
+});
+
+test("logical model directory scheme B builds two-level tree, hides empty groups, and orders uncategorized before user channels", () => {
+    const logicalChannel = {
+        id: "managed",
+        name: "平台模型",
+        baseUrl: "/api/managed",
+        apiKey: "system",
+        apiFormat: "openai" as const,
+        scope: "system" as const,
+        enabled: true,
+        models: ["m-flagship", "m-fast", "m-root-direct", "m-standalone", "m-uncat", "m-stale"],
+        modelCosts: [
+            {
+                model: "m-flagship",
+                displayName: "旗舰视频",
+                capability: "video" as const,
+                billingMode: "fixed_request" as const,
+                unitPriceMicrocredits: 100,
+                logicalModelId: "lm-1",
+                directoryCategoryId: "c-flagship",
+                directoryParentId: "p-video",
+                sortOrder: 2,
+            },
+            { model: "m-fast", displayName: "极速视频", capability: "video" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 100, logicalModelId: "lm-2", directoryCategoryId: "c-fast", directoryParentId: "p-video", sortOrder: 1 },
+            { model: "m-root-direct", displayName: "直挂视频", capability: "video" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 100, logicalModelId: "lm-3", directoryCategoryId: "p-video", sortOrder: 3 },
+            { model: "m-standalone", displayName: "独立模型", capability: "video" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 100, logicalModelId: "lm-4", directoryCategoryId: "p-solo", sortOrder: 1 },
+            { model: "m-uncat", displayName: "未归组模型", capability: "video" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 100, logicalModelId: "lm-5", sortOrder: 1 },
+            { model: "m-stale", displayName: "失效目录模型", capability: "video" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 100, logicalModelId: "lm-6", directoryCategoryId: "deleted-cat", sortOrder: 2 },
+        ],
+    };
+    const userChannel = {
+        id: "user-1",
+        name: "我的自建渠道",
+        baseUrl: "https://example.com",
+        apiKey: "sk-test",
+        apiFormat: "openai" as const,
+        scope: "user" as const,
+        enabled: true,
+        models: ["custom-v"],
+        modelCosts: [{ model: "custom-v", displayName: "Custom Video", capability: "video" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 0 }],
+    };
+    const config = normalizeConfigSnapshot({
+        config: {
+            ...defaultConfig,
+            channels: [logicalChannel, userChannel],
+            directoryGroups: [
+                { id: "p-empty", name: "空目录", sortOrder: 0 },
+                { id: "p-solo", name: "创意实验", icon: "Sparkles", sortOrder: 1 },
+                { id: "p-video", name: "视频模型", icon: "Film", sortOrder: 2 },
+                { id: "c-fast", parentId: "p-video", name: "快速生成", sortOrder: 1 },
+                { id: "c-flagship", parentId: "p-video", name: "电影级", sortOrder: 2 },
+                { id: "c-empty-child", parentId: "p-video", name: "空子目录", sortOrder: 3 },
+            ],
+        },
+    }).config;
+
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
+
+    expect(
+        groups.map((g) => ({
+            kind: g.kind,
+            label: g.label,
+            sectionLabel: g.sectionLabel,
+            isUncategorized: Boolean(g.isUncategorized),
+            models: g.models.map((m) => m.label),
+        })),
+    ).toEqual([
+        { kind: "directory", label: "创意实验", sectionLabel: undefined, isUncategorized: false, models: ["独立模型"] },
+        { kind: "directory", label: "快速生成", sectionLabel: "视频模型", isUncategorized: false, models: ["极速视频"] },
+        { kind: "directory", label: "电影级", sectionLabel: "视频模型", isUncategorized: false, models: ["旗舰视频"] },
+        { kind: "directory", label: "通用", sectionLabel: "视频模型", isUncategorized: false, models: ["直挂视频"] },
+        { kind: "directory", label: "未分类", sectionLabel: undefined, isUncategorized: true, models: ["未归组模型", "失效目录模型"] },
+        { kind: "channel", label: "我的自建渠道", sectionLabel: undefined, isUncategorized: false, models: ["Custom Video"] },
+    ]);
+});
+
+test("logical model directory falls back to model metadata when directoryGroups is absent", () => {
+    const logicalChannel = {
+        id: "managed",
+        name: "平台模型",
+        baseUrl: "/api/managed",
+        apiKey: "system",
+        apiFormat: "openai" as const,
+        scope: "system" as const,
+        enabled: true,
+        models: ["m-a"],
+        modelCosts: [
+            {
+                model: "m-a",
+                displayName: "Model A",
+                capability: "image" as const,
+                billingMode: "fixed_request" as const,
+                unitPriceMicrocredits: 0,
+                logicalModelId: "lm-a",
+                directoryCategoryId: "cat-child",
+                directoryCategoryName: "人像",
+                directoryParentId: "cat-root",
+                directoryParentName: "生图",
+            },
+        ],
+    };
+    const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [logicalChannel], directoryGroups: [] } }).config;
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "image"));
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ kind: "directory", label: "人像", sectionLabel: "生图", categoryId: "cat-child" });
 });

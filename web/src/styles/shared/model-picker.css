@@ -649,6 +649,65 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     gap: 4px;
     width: 100%;
 }
+/* 两级目录的一级分区标题：克制呈现父目录名、图标与子组数，下属二级目录缩进展示。 */
+.canvas-model-picker-section {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding-top: 4px;
+}
+.canvas-model-picker-section:first-child {
+    padding-top: 0;
+}
+.canvas-model-picker-section-header {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 2px;
+    color: color-mix(in srgb, currentColor 58%, transparent);
+    font-size: var(--fs-tiny);
+    font-weight: 600;
+    line-height: 1.3;
+}
+.canvas-model-picker-section-icon {
+    display: grid;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    place-items: center;
+    opacity: 0.85;
+}
+.canvas-model-picker-section-title {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.canvas-model-picker-section-count {
+    flex: none;
+    color: color-mix(in srgb, currentColor 42%, transparent);
+    font-size: var(--fs-tiny);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.canvas-model-picker-section-items {
+    display: grid;
+    gap: 2px;
+    margin-left: 14px;
+    padding-left: 8px;
+    border-left: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.canvas-model-picker-brand.is-nested {
+    min-height: 44px;
+    padding: 6px 8px;
+}
+.canvas-model-picker-brand.is-nested .canvas-model-picker-brand-icon {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+}
 /* 一级目录（品牌）行：一套几何、一种状态。所有颜色取 currentColor，自动跟随画布或工作台主题；
    当前所在的目录只换一层浅底，不加描边、不改字重、不改文字颜色。 */
 .canvas-model-picker-brand {

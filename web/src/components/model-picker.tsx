@@ -216,6 +216,76 @@ export function ModelPicker({
         const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : event.key === "ArrowUp" ? Math.max(0, activeIndex - 1) : Math.min(buttons.length - 1, activeIndex + 1);
         focusPickerOption(buttons[nextIndex]);
     };
+    const renderGroupButton = (group: ModelPickerGroup, mode: "list" | "rail") => {
+        const isPressed = mode === "list" ? group.models.some((item) => item.models.includes(current)) : activeGroupKey === group.key;
+        const subtext = group.kind === "directory" ? `${group.models.length} 个模型` : `${group.models.length} 个${group.kind === "product" ? "渠道" : "模型"}${group.scope ? ` · ${group.scope}` : ""}`;
+        return (
+            <button
+                key={group.key}
+                type="button"
+                data-model-picker-item={mode === "list" ? true : undefined}
+                className={cn("canvas-model-picker-brand", isPressed && "is-active", group.sectionKey && "is-nested")}
+                aria-pressed={isPressed}
+                title={group.description || undefined}
+                onClick={() => {
+                    setActiveGroupKey(group.key);
+                    if (mode === "list") focusMenuOption();
+                }}
+            >
+                <span className="canvas-model-picker-brand-icon">
+                    <ModelLogo icon={group.icon} size={group.sectionKey ? 18 : 22} />
+                </span>
+                <span className="canvas-model-picker-brand-copy">
+                    <span className="flex items-center gap-2 min-w-0">
+                        <strong className="truncate">{group.label}</strong>
+                        {group.scope === "我的模型" ? <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span> : null}
+                    </span>
+                    <small className="canvas-model-picker-brand-meta">
+                        <span className="canvas-model-picker-brand-subtext">{subtext}</span>
+                        <ModelRecentHealthTrack availability={groupAvailability(config, group)} />
+                    </small>
+                </span>
+                <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
+            </button>
+        );
+    };
+    const renderGroupList = (groups: ModelPickerGroup[], mode: "list" | "rail") => {
+        const blocks: Array<{ kind: "single"; group: ModelPickerGroup } | { kind: "section"; sectionKey: string; sectionLabel: string; sectionIcon: string; items: ModelPickerGroup[] }> = [];
+        for (const group of groups) {
+            if (group.kind === "directory" && group.sectionKey) {
+                const last = blocks[blocks.length - 1];
+                if (last && last.kind === "section" && last.sectionKey === group.sectionKey) {
+                    last.items.push(group);
+                } else {
+                    blocks.push({
+                        kind: "section",
+                        sectionKey: group.sectionKey,
+                        sectionLabel: group.sectionLabel || group.sectionKey,
+                        sectionIcon: group.sectionIcon || group.icon,
+                        items: [group],
+                    });
+                }
+            } else {
+                blocks.push({ kind: "single", group });
+            }
+        }
+        return blocks.map((block) =>
+            block.kind === "single" ? (
+                renderGroupButton(block.group, mode)
+            ) : (
+                <div key={`section:${block.sectionKey}`} className="canvas-model-picker-section" role="group" aria-label={block.sectionLabel}>
+                    <div className="canvas-model-picker-section-header">
+                        <span className="canvas-model-picker-section-icon">
+                            <ModelLogo icon={block.sectionIcon} size={14} />
+                        </span>
+                        <span className="canvas-model-picker-section-title">{block.sectionLabel}</span>
+                        <span className="canvas-model-picker-section-count">{block.items.length}</span>
+                    </div>
+                    <div className="canvas-model-picker-section-items">{block.items.map((item) => renderGroupButton(item, mode))}</div>
+                </div>
+            ),
+        );
+    };
     const renderMenu = () => (
         <div
             ref={menuRef}
@@ -241,71 +311,12 @@ export function ModelPicker({
             {optionGroups.length ? (
                 activeGroupKey === null ? (
                     <div className="canvas-model-picker-brands" aria-label="选择产品模型">
-                        {optionGroups.map((group) => {
-                            const groupCurrent = group.models.find((item) => item.models.includes(current));
-                            return (
-                                <button
-                                    key={group.key}
-                                    type="button"
-                                    data-model-picker-item
-                                    className={cn("canvas-model-picker-brand", groupCurrent && "is-active")}
-                                    aria-pressed={Boolean(groupCurrent)}
-                                    onClick={() => {
-                                        setActiveGroupKey(group.key);
-                                        focusMenuOption();
-                                    }}
-                                >
-                                    <span className="canvas-model-picker-brand-icon">
-                                        <ModelLogo icon={group.icon} size={22} />
-                                    </span>
-                                    <span className="canvas-model-picker-brand-copy">
-                                        <span className="flex items-center gap-2 min-w-0">
-                                            <strong className="truncate">{group.label}</strong>
-                                            {group.scope === "我的模型" ? (
-                                                <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span>
-                                            ) : null}
-                                        </span>
-                                        <small className="canvas-model-picker-brand-meta">
-                                            <span className="canvas-model-picker-brand-subtext">
-                                                {group.models.length} 个{group.kind === "product" ? "渠道" : "模型"}
-                                                {group.scope ? ` · ${group.scope}` : ""}
-                                            </span>
-                                            <ModelRecentHealthTrack availability={groupAvailability(config, group)} />
-                                        </small>
-                                    </span>
-                                    <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
-                                </button>
-                            );
-                        })}
+                        {renderGroupList(optionGroups, "list")}
                     </div>
                 ) : (
                     <div className="canvas-model-picker-two-pane">
                         <div className="canvas-model-picker-brand-rail" aria-label="产品模型">
-                            {optionGroups.map((group) => {
-                                return (
-                                    <button key={group.key} type="button" className={cn("canvas-model-picker-brand", activeGroupKey === group.key && "is-active")} aria-pressed={activeGroupKey === group.key} onClick={() => setActiveGroupKey(group.key)}>
-                                        <span className="canvas-model-picker-brand-icon">
-                                            <ModelLogo icon={group.icon} size={22} />
-                                        </span>
-                                        <span className="canvas-model-picker-brand-copy">
-                                            <span className="flex items-center gap-2 min-w-0">
-                                                <strong className="truncate">{group.label}</strong>
-                                                {group.scope === "我的模型" ? (
-                                                    <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span>
-                                                ) : null}
-                                            </span>
-                                            <small className="canvas-model-picker-brand-meta">
-                                                <span className="canvas-model-picker-brand-subtext">
-                                                    {group.models.length} 个{group.kind === "product" ? "渠道" : "模型"}
-                                                    {group.scope ? ` · ${group.scope}` : ""}
-                                                </span>
-                                                <ModelRecentHealthTrack availability={groupAvailability(config, group)} />
-                                            </small>
-                                        </span>
-                                        <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
-                                    </button>
-                                );
-                            })}
+                            {renderGroupList(optionGroups, "rail")}
                         </div>
                         {optionGroups
                             .filter((group) => group.key === activeGroupKey)
@@ -623,14 +634,15 @@ function logicalCapabilitySummary(spec: NonNullable<NonNullable<AiConfig["channe
         audioSpeed: "语速",
     };
     const values: string[] = [];
-    values.push(...(spec.operations || []).map((operation) => operationLabels[operation] || operation));
+    values.push(...(Array.isArray(spec.operations) ? spec.operations : []).map((operation) => operationLabels[operation] || operation));
     for (const [name, constraint] of Object.entries(spec.inputs || {})) {
-        if (constraint.max <= 0) continue;
+        if (!constraint || constraint.max <= 0) continue;
         const definition = inputLabels[name];
         if (!definition) continue;
         values.push(spec.capability === "text" ? `支持${definition.label}` : `${definition.label}最多 ${constraint.max}${definition.unit}`);
     }
     for (const [name, constraint] of Object.entries(spec.options || {})) {
+        if (!constraint) continue;
         const label = optionLabels[name];
         if (!label) continue;
         if (constraint.values?.length) values.push(`${label} ${constraint.values.map(publicScalarLabel).join("/")}`);

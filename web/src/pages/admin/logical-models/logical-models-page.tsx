@@ -12,16 +12,15 @@ import { ModelIconPicker, ModelLogo } from "@/components/model-logo";
 import { ChoiceBrowser } from "@/components/choice-browser";
 import { ModelEditorModal } from "@/components/model-editor-modal";
 import { AdminPageFrame } from "@/pages/admin/components/admin-shell";
-import { AdminDataTable, AdminFilterChip, AdminRowActions, AdminStatusBadge, AdminTableEmpty } from "@/pages/admin/components/admin-ui";
+import { AdminDataTable, AdminBatchBar, AdminFilterChip, AdminRowActions, AdminStatusBadge, AdminTableEmpty } from "@/pages/admin/components/admin-ui";
 import { AdminFieldTag, AdminRecordCell } from "@/pages/admin/ui/record";
 import { listAdminChannels } from "@/services/api/auth";
 import { listAdminChannelModels, type ChannelModel } from "@/services/api/wallet";
 import { Select } from "@/components/ui/base/select";
 import {
+    batchUpdateAdminLogicalModelsDirectory,
     createAdminLogicalModel,
     deleteAdminLogicalModel,
-    deleteAdminModelDirectoryCategory,
-    saveAdminModelDirectoryCategory,
     listAdminLogicalModels,
     listAdminModelDirectoryCategories,
     type ModelDirectoryCategory,
@@ -33,6 +32,7 @@ import {
     type ModelRequestIntent,
     type RouteSimulationResult,
 } from "@/services/api/logical-models";
+import { ModelDirectoryDrawer, buildDirectorySelectOptions } from "./model-directory-drawer";
 import {
     CapabilityRequestEditor,
     CapabilityScopeEditor,
@@ -82,16 +82,19 @@ export default function LogicalModelsPage() {
         else setEditingModel(undefined);
     };
     const [keyword, setKeyword] = useState("");
+    const [capabilityFilter, setCapabilityFilter] = useState<CapabilityKind | undefined>();
+    const [directoryFilter, setDirectoryFilter] = useState<string | undefined>();
+    const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
+    const [batchDirectoryId, setBatchDirectoryId] = useState<string>("");
+    const [batchAssigning, setBatchAssigning] = useState(false);
+    const [updatingModelDirectoryId, setUpdatingModelDirectoryId] = useState<string>();
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const deferredKeyword = useDeferredValue(keyword.trim().toLowerCase());
     const [loading, setLoading] = useState(true);
     const [models, setModels] = useState<AdminLogicalModel[]>([]);
     const [directoryCategories, setDirectoryCategories] = useState<ModelDirectoryCategory[]>([]);
-    const [directorySettingsOpen, setDirectorySettingsOpen] = useState(false);
-    const [editingDirectoryId, setEditingDirectoryId] = useState<string>();
-    const [directoryIcon, setDirectoryIcon] = useState("");
-    const [directoryForm] = Form.useForm<{ parentId?: string; name: string; sortOrder: number }>();
+    const [directoryDrawerOpen, setDirectoryDrawerOpen] = useState(false);
     const [channelModels, setChannelModels] = useState<ChannelModel[]>([]);
     const [channelNames, setChannelNames] = useState<Record<string, string>>({});
     const [channelEnabled, setChannelEnabled] = useState<Record<string, boolean>>({});
@@ -131,7 +134,24 @@ export default function LogicalModelsPage() {
         void reload();
     }, []);
 
-    const filteredModels = useMemo(() => models.filter((item) => !deferredKeyword || [item.name, item.code, item.capability].some((value) => value.toLowerCase().includes(deferredKeyword))), [models, deferredKeyword]);
+    const directoryOptions = useMemo(() => buildDirectorySelectOptions(directoryCategories), [directoryCategories]);
+    const directoryIdSet = useMemo(() => new Set(directoryCategories.map((item) => item.id)), [directoryCategories]);
+    const directoryLabelById = useMemo(() => new Map(directoryOptions.map((item) => [item.value, item.label])), [directoryOptions]);
+
+    const filteredModels = useMemo(() => {
+        return models.filter((item) => {
+            if (deferredKeyword && ![item.name, item.code, item.capability].some((value) => value.toLowerCase().includes(deferredKeyword))) return false;
+            if (capabilityFilter && item.capability !== capabilityFilter) return false;
+            if (directoryFilter === "__uncategorized__") {
+                const catId = item.directoryCategoryId?.trim() || "";
+                if (catId && directoryIdSet.has(catId)) return false;
+            } else if (directoryFilter) {
+                if ((item.directoryCategoryId?.trim() || "") !== directoryFilter) return false;
+            }
+            return true;
+        });
+    }, [models, deferredKeyword, capabilityFilter, directoryFilter, directoryIdSet]);
+    const hasActiveFilters = Boolean(keyword || capabilityFilter || directoryFilter);
     const paginatedModels = useMemo(() => filteredModels.slice((page - 1) * pageSize, page * pageSize), [filteredModels, page, pageSize]);
     const modelChannelModels = useMemo(() => channelModels.filter((item) => item.capability === modelCapability), [channelModels, modelCapability]);
     const modelSourceSpecs = useMemo(
@@ -174,27 +194,48 @@ export default function LogicalModelsPage() {
         setEditingModel(item || null);
     };
 
-    const saveDirectory = async () => {
-        const values = await directoryForm.validateFields();
+    const refreshDirectoryAndModels = async (deletedIds?: string[]) => {
+        if (deletedIds?.length) {
+            const deletedSet = new Set(deletedIds);
+            setDirectoryFilter((current) => (current && deletedSet.has(current) ? undefined : current));
+            setBatchDirectoryId((current) => (current && deletedSet.has(current) ? "" : current));
+        }
         try {
-            await saveAdminModelDirectoryCategory({ id: editingDirectoryId, name: values.name.trim(), parentId: values.parentId || "", icon: directoryIcon, sortOrder: values.sortOrder || 0 });
-            directoryForm.resetFields();
-            setEditingDirectoryId(undefined);
-            setDirectoryIcon("");
-            setDirectoryCategories(await listAdminModelDirectoryCategories());
-            message.success("目录已保存");
+            const [modelResult, categories] = await Promise.all([listAdminLogicalModels(), listAdminModelDirectoryCategories()]);
+            setModels(modelResult.models);
+            setDirectoryCategories(categories);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "保存目录失败");
+            message.error(error instanceof Error ? error.message : "刷新模型与目录失败");
         }
     };
 
-    const removeDirectory = async (id: string) => {
+    const assignSingleModelDirectory = async (modelItem: AdminLogicalModel, nextDirectoryId: string) => {
+        setUpdatingModelDirectoryId(modelItem.id);
         try {
-            await deleteAdminModelDirectoryCategory(id);
-            setDirectoryCategories(await listAdminModelDirectoryCategories());
-            message.success("目录已删除");
+            await batchUpdateAdminLogicalModelsDirectory([modelItem.id], nextDirectoryId);
+            await refreshDirectoryAndModels();
+            const label = nextDirectoryId ? directoryLabelById.get(nextDirectoryId) || "目标目录" : "未分类";
+            message.success(`已将“${modelItem.name}”移至${label}`);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "删除目录失败");
+            message.error(error instanceof Error ? error.message : "更新模型目录失败");
+        } finally {
+            setUpdatingModelDirectoryId(undefined);
+        }
+    };
+
+    const batchAssignDirectory = async () => {
+        if (!selectedModelIds.length) return;
+        setBatchAssigning(true);
+        try {
+            const result = await batchUpdateAdminLogicalModelsDirectory(selectedModelIds, batchDirectoryId);
+            setSelectedModelIds([]);
+            await refreshDirectoryAndModels();
+            const label = batchDirectoryId ? directoryLabelById.get(batchDirectoryId) || "目标目录" : "未分类";
+            message.success(`已将 ${result.updatedCount} 个模型归入${label}`);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "批量归组失败");
+        } finally {
+            setBatchAssigning(false);
         }
     };
 
@@ -311,6 +352,26 @@ export default function LogicalModelsPage() {
                 </div>
             ),
         },
+        {
+            title: "所属目录",
+            width: 210,
+            render: (_, item) => {
+                const rawCatId = item.directoryCategoryId?.trim() || "";
+                const currentValue = rawCatId && directoryIdSet.has(rawCatId) ? rawCatId : "";
+                return (
+                    <AntSelect
+                        size="small"
+                        className="w-full"
+                        aria-label={`${item.name} 所属目录`}
+                        value={currentValue}
+                        loading={updatingModelDirectoryId === item.id}
+                        disabled={updatingModelDirectoryId === item.id || batchAssigning}
+                        options={[{ value: "", label: "未分类" }, ...directoryOptions]}
+                        onChange={(nextValue) => void assignSingleModelDirectory(item, String(nextValue ?? ""))}
+                    />
+                );
+            },
+        },
         { title: "状态", width: 138, render: (_, item) => logicalModelStatusTag(item) },
         {
             title: "供应线路",
@@ -352,12 +413,6 @@ export default function LogicalModelsPage() {
 
     const configMenuItems: MenuProps["items"] = [
         {
-            key: "directory",
-            icon: <Layers3 className="size-4" />,
-            label: directorySettingsOpen ? "收起目录级别设置" : "目录级别设置",
-            onClick: () => setDirectorySettingsOpen((open) => !open),
-        },
-        {
             key: "image-params",
             icon: <SlidersHorizontal className="size-4" />,
             label: <Link to={channelParametersPaths.image}>渠道图片参数</Link>,
@@ -378,9 +433,12 @@ export default function LogicalModelsPage() {
                     <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void reload()}>
                         刷新
                     </Button>
+                    <Button icon={<Layers3 className="size-4" />} onClick={() => setDirectoryDrawerOpen(true)}>
+                        管理目录（{directoryCategories.length}）
+                    </Button>
                     <Dropdown menu={{ items: configMenuItems }} trigger={["click"]} placement="bottomRight">
                         <Button icon={<SlidersHorizontal className="size-4" />}>
-                            参数与目录配置
+                            渠道参数
                             <ChevronDown className="size-3.5 opacity-60" />
                         </Button>
                     </Dropdown>
@@ -390,54 +448,6 @@ export default function LogicalModelsPage() {
                 </>
             }
         >
-            {directorySettingsOpen ? (
-                <section className="mb-4 rounded-lg border border-border bg-card p-4" aria-label="目录级别设置">
-                    <div className="mb-3 text-sm font-semibold">目录级别设置（最多两级）</div>
-                    <Form form={directoryForm} layout="inline" className="mb-4 flex flex-wrap gap-2">
-                        <Form.Item name="name" rules={[{ required: true, whitespace: true, message: "请输入目录名称" }]}>
-                            <Input placeholder="目录名称" aria-label="目录名称" />
-                        </Form.Item>
-                        <Form.Item name="parentId">
-                            <AntSelect allowClear placeholder="一级目录（留空则新增一级）" aria-label="上级目录" className="min-w-56" options={directoryCategories.filter((item) => !item.parentId).map((item) => ({ value: item.id, label: item.name }))} />
-                        </Form.Item>
-                        <Form.Item name="sortOrder" initialValue={directoryCategories.length}>
-                            <InputNumber min={0} placeholder="排序" aria-label="目录排序" />
-                        </Form.Item>
-                        <ModelIconPicker value={directoryIcon} onChange={setDirectoryIcon} />
-                        <Button type="primary" onClick={() => void saveDirectory()}>
-                            新增目录
-                        </Button>
-                    </Form>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {directoryCategories.map((item) => {
-                            const parent = directoryCategories.find((candidate) => candidate.id === item.parentId);
-                            return (
-                                <div key={item.id} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                                    <ModelLogo icon={item.icon} />
-                                    <span className="min-w-0 flex-1 truncate">
-                                        {parent ? `${parent.name} / ` : ""}
-                                        {item.name}
-                                    </span>
-                                    <Button
-                                        size="small"
-                                        onClick={() => {
-                                            setEditingDirectoryId(item.id);
-                                            directoryForm.setFieldsValue({ name: item.name, parentId: item.parentId || undefined, sortOrder: item.sortOrder });
-                                            setDirectoryIcon(item.icon || "");
-                                        }}
-                                    >
-                                        编辑
-                                    </Button>
-                                    <Button size="small" danger onClick={() => void removeDirectory(item.id)}>
-                                        删除
-                                    </Button>
-                                </div>
-                            );
-                        })}
-                        {!directoryCategories.length ? <span className="text-sm text-foreground/50">尚未配置目录</span> : null}
-                    </div>
-                </section>
-            ) : null}
             <AdminDataTable
                 toolbar={
                     <Input
@@ -453,30 +463,118 @@ export default function LogicalModelsPage() {
                         className="app-list-search"
                     />
                 }
-                toolbarActiveFilters={
-                    keyword ? (
-                        <AdminFilterChip
-                            label={`搜索：${keyword}`}
-                            onRemove={() => {
-                                setKeyword("");
+                toolbarFilters={
+                    <>
+                        <AntSelect
+                            allowClear
+                            value={capabilityFilter}
+                            placeholder="全部能力"
+                            aria-label="按能力筛选"
+                            className="min-w-32"
+                            options={[
+                                { value: "text", label: "文本" },
+                                { value: "image", label: "图片" },
+                                { value: "video", label: "视频" },
+                                { value: "audio", label: "音频" },
+                            ]}
+                            onChange={(value) => {
+                                setCapabilityFilter(value);
                                 setPage(1);
                             }}
                         />
-                    ) : null
+                        <AntSelect
+                            allowClear
+                            showSearch
+                            optionFilterProp="label"
+                            value={directoryFilter}
+                            placeholder="全部目录"
+                            aria-label="按目录筛选"
+                            className="min-w-44"
+                            options={[{ value: "__uncategorized__", label: "未分类" }, ...directoryOptions]}
+                            onChange={(value) => {
+                                setDirectoryFilter(value);
+                                setPage(1);
+                            }}
+                        />
+                    </>
                 }
-                toolbarActive={Boolean(keyword)}
+                toolbarActiveFilters={
+                    <>
+                        {keyword ? (
+                            <AdminFilterChip
+                                label={`搜索：${keyword}`}
+                                onRemove={() => {
+                                    setKeyword("");
+                                    setPage(1);
+                                }}
+                            />
+                        ) : null}
+                        {capabilityFilter ? (
+                            <AdminFilterChip
+                                label={`能力：${capabilityLabel(capabilityFilter)}`}
+                                onRemove={() => {
+                                    setCapabilityFilter(undefined);
+                                    setPage(1);
+                                }}
+                            />
+                        ) : null}
+                        {directoryFilter ? (
+                            <AdminFilterChip
+                                label={`目录：${directoryFilter === "__uncategorized__" ? "未分类" : directoryLabelById.get(directoryFilter) || directoryFilter}`}
+                                onRemove={() => {
+                                    setDirectoryFilter(undefined);
+                                    setPage(1);
+                                }}
+                            />
+                        ) : null}
+                    </>
+                }
+                toolbarActive={hasActiveFilters}
                 onReset={() => {
                     setKeyword("");
+                    setCapabilityFilter(undefined);
+                    setDirectoryFilter(undefined);
                     setPage(1);
                 }}
-                table={{ className: "admin-logical-model-table", rowKey: "id", size: "small", loading, pagination: false, columns: modelColumns, dataSource: paginatedModels, tableLayout: "fixed", scroll: { x: 1106 } }}
+                batchActions={
+                    <AdminBatchBar count={selectedModelIds.length} onClear={() => setSelectedModelIds([])}>
+                        <AntSelect
+                            showSearch
+                            optionFilterProp="label"
+                            value={batchDirectoryId}
+                            aria-label="选择批量归组目标目录"
+                            className="min-w-48"
+                            options={[{ value: "", label: "未分类（移回）" }, ...directoryOptions]}
+                            onChange={(value) => setBatchDirectoryId(String(value ?? ""))}
+                        />
+                        <Button type="primary" size="small" loading={batchAssigning} onClick={() => void batchAssignDirectory()}>
+                            批量归组
+                        </Button>
+                    </AdminBatchBar>
+                }
+                table={{
+                    className: "admin-logical-model-table",
+                    rowKey: "id",
+                    size: "small",
+                    loading,
+                    pagination: false,
+                    columns: modelColumns,
+                    dataSource: paginatedModels,
+                    tableLayout: "fixed",
+                    scroll: { x: 1316 },
+                    rowSelection: {
+                        selectedRowKeys: selectedModelIds,
+                        preserveSelectedRowKeys: true,
+                        onChange: (keys) => setSelectedModelIds(keys.map(String)),
+                    },
+                }}
                 empty={
                     <AdminTableEmpty
-                        filtered={Boolean(deferredKeyword)}
-                        title={deferredKeyword ? "没有匹配的前台模型" : "暂无前台模型"}
-                        description={deferredKeyword ? "请尝试更换关键词或清除筛选条件。" : "创建前台逻辑模型并绑定渠道供应线路后，用户即可在创作端选择使用。"}
+                        filtered={hasActiveFilters}
+                        title={hasActiveFilters ? "没有匹配的前台模型" : "暂无前台模型"}
+                        description={hasActiveFilters ? "请尝试更换关键词或清除筛选条件。" : "创建前台逻辑模型并绑定渠道供应线路后，用户即可在创作端选择使用。"}
                         action={
-                            !deferredKeyword ? (
+                            !hasActiveFilters ? (
                                 <Button type="primary" icon={<Plus className="size-4" />} onClick={() => openModel()}>
                                     新增模型
                                 </Button>
@@ -558,15 +656,8 @@ export default function LogicalModelsPage() {
                                         <Form.Item name="icon" label="模型 Logo">
                                             <ModelIconPicker />
                                         </Form.Item>
-                                        <Form.Item name="directoryCategoryId" label="目录级别">
-                                            <AntSelect
-                                                allowClear
-                                                placeholder="选择一级或二级目录"
-                                                options={directoryCategories.map((item) => ({
-                                                    value: item.id,
-                                                    label: `${directoryCategories.find((parent) => parent.id === item.parentId)?.name ? `${directoryCategories.find((parent) => parent.id === item.parentId)?.name} / ` : ""}${item.name}`,
-                                                }))}
-                                            />
+                                        <Form.Item name="directoryCategoryId" label="所属目录">
+                                            <AntSelect allowClear showSearch optionFilterProp="label" placeholder="留空归入「未分类」" options={directoryOptions} />
                                         </Form.Item>
                                     </div>
                                     <Form.Item name="description" label="简短说明">
@@ -701,6 +792,7 @@ export default function LogicalModelsPage() {
                     </div>
                 ) : null}
             </AdminModal>
+            <ModelDirectoryDrawer open={directoryDrawerOpen} categories={directoryCategories} loading={loading} onClose={() => setDirectoryDrawerOpen(false)} onChanged={refreshDirectoryAndModels} />
         </AdminPageFrame>
     );
 }

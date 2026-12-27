@@ -64,13 +64,19 @@ const optionDefinitions: Record<CapabilityKind, Array<{ name: string; label: str
     ],
 };
 
-function definitionsFor(capability: CapabilityKind, specs: CapabilitySpec[] = []): Array<{ name: string; label: string; unit?: string }> {
-    if (capability !== "image" || !specs.some((spec) => spec.imageParameters)) return optionDefinitions[capability];
+function inputDefinitionsFor(capability?: CapabilityKind): Array<{ name: string; label: string; unit: string }> {
+    return (capability && inputDefinitions[capability]) || [];
+}
+
+function definitionsFor(capability?: CapabilityKind, specs: CapabilitySpec[] = []): Array<{ name: string; label: string; unit?: string }> {
+    if (!capability) return [];
+    if (capability !== "image" || !specs.some((spec) => spec.imageParameters)) return optionDefinitions[capability] || [];
     return [...new Map(specs.flatMap((spec) => spec.imageParameters || []).map((p) => [p.name, { name: p.name, label: p.label }])).values()];
 }
 
-export function capabilityLabel(value: CapabilityKind) {
-    return { text: "文本", image: "图片", video: "视频", audio: "音频" }[value];
+export function capabilityLabel(value?: CapabilityKind) {
+    if (!value) return "未知";
+    return { text: "文本", image: "图片", video: "视频", audio: "音频" }[value] || value;
 }
 
 export function emptyCapabilitySpec(capability: CapabilityKind): CapabilitySpec {
@@ -172,7 +178,7 @@ export function mergeCapabilitySpecs(capability: CapabilityKind, specs: Capabili
     if (matching.length === 0) return emptyCapabilitySpec(capability);
     const result = emptyCapabilitySpec(capability);
     result.operations = Array.from(new Set(matching.flatMap((item) => item.operations || [])));
-    for (const definition of inputDefinitions[capability]) {
+    for (const definition of inputDefinitionsFor(capability)) {
         const declared = matching.some((item) => item.inputs?.[definition.name]);
         if (declared) {
             const constraints = matching.map((item) => item.inputs?.[definition.name] || { min: 0, max: 0 });
@@ -297,7 +303,7 @@ export function CapabilityScopeEditor({ capability, sourceSpecs, value, onChange
     const source = mergeCapabilitySpecs(capability, sourceSpecs);
     const current = value?.capability === capability ? normalizeCapabilitySpecForSources(value, sourceSpecs)! : emptyCapabilitySpec(capability);
     const hasSource = sourceSpecs.some((item) => item.capability === capability);
-    const sourceInputs = inputDefinitions[capability].filter((item) => source.inputs?.[item.name]);
+    const sourceInputs = inputDefinitionsFor(capability).filter((item) => source.inputs?.[item.name]);
     const sourceOptions = definitionsFor(capability, [source]).filter((item) => source.options?.[item.name]);
     const sourceError = capabilitySourceError(capability, sourceSpecs, current);
 
@@ -448,15 +454,16 @@ export function CapabilityRequestEditor({
     onInputsChange: (value: Record<string, number>) => void;
     onOptionsChange: (value: Record<string, unknown>) => void;
 }) {
-    const inputItems = inputDefinitions[spec.capability].filter((item) => spec.inputs?.[item.name]);
-    const optionItems = definitionsFor(spec.capability, [spec]).filter((item) => spec.options?.[item.name]);
+    const safeSpec = spec && typeof spec === "object" ? spec : emptyCapabilitySpec("text");
+    const inputItems = inputDefinitionsFor(safeSpec.capability).filter((item) => safeSpec.inputs?.[item.name]);
+    const optionItems = definitionsFor(safeSpec.capability, [safeSpec]).filter((item) => safeSpec.options?.[item.name]);
     return (
         <div className="space-y-4">
             {inputItems.length ? (
                 <CapabilityBlock title="实际输入数量">
                     <div className="grid gap-2 sm:grid-cols-2">
                         {inputItems.map((definition) => {
-                            const constraint = spec.inputs![definition.name];
+                            const constraint = safeSpec.inputs![definition.name];
                             return (
                                 <NumberInput
                                     key={definition.name}
@@ -476,7 +483,7 @@ export function CapabilityRequestEditor({
                 <CapabilityBlock title="请求参数">
                     <div className="grid gap-2 sm:grid-cols-2">
                         {optionItems.map((definition) => {
-                            const constraint = spec.options![definition.name];
+                            const constraint = safeSpec.options![definition.name];
                             return (
                                 <label key={definition.name} className="min-w-0">
                                     <span className="mb-1 block text-xs text-foreground/45">
@@ -484,7 +491,7 @@ export function CapabilityRequestEditor({
                                         {definition.unit ? ` (${definition.unit})` : ""}
                                     </span>
                                     <ConstraintValueInput
-                                        field={spec.imageParameters?.find((p) => p.name === definition.name)}
+                                        field={safeSpec.imageParameters?.find((p) => p.name === definition.name)}
                                         constraint={constraint}
                                         value={options[definition.name] as Scalar | undefined}
                                         allowClear
@@ -506,9 +513,10 @@ export function CapabilityRequestEditor({
     );
 }
 
-export function CapabilitySummary({ spec }: { spec: CapabilitySpec }) {
+export function CapabilitySummary({ spec }: { spec?: CapabilitySpec | null }) {
+    if (!spec || typeof spec !== "object") return <span className="text-xs text-foreground/45">基础能力</span>;
     const labels: string[] = [];
-    for (const definition of inputDefinitions[spec.capability]) {
+    for (const definition of inputDefinitionsFor(spec.capability)) {
         const input = spec.inputs?.[definition.name];
         if (input) {
             const minimum = Number.isFinite(input.min) ? input.min : 0;
@@ -521,7 +529,7 @@ export function CapabilitySummary({ spec }: { spec: CapabilitySpec }) {
         if (!option) continue;
         labels.push(option.values ? `${definition.label} ${option.values.map(scalarLabel).join("/")}` : `${definition.label} ${option.min}-${option.max}${definition.unit || ""}`);
     }
-    if (spec.operations?.length) labels.unshift(spec.operations.map(operationLabel).join("/"));
+    if (Array.isArray(spec.operations) && spec.operations.length) labels.unshift(spec.operations.map(operationLabel).join("/"));
     if (!labels.length) return <span className="text-xs text-foreground/45">基础能力</span>;
     return (
         <div className="flex min-w-0 max-w-full flex-wrap gap-1">
@@ -737,11 +745,11 @@ export function operationLabel(value: string) {
 }
 
 function inputLabel(capability: CapabilityKind, name: string) {
-    return inputDefinitions[capability].find((item) => item.name === name)?.label || name;
+    return inputDefinitionsFor(capability).find((item) => item.name === name)?.label || name;
 }
 
 function optionLabel(capability: CapabilityKind, name: string) {
-    return optionDefinitions[capability].find((item) => item.name === name)?.label || name;
+    return (optionDefinitions[capability] || []).find((item) => item.name === name)?.label || name;
 }
 
 function constraintSummary(constraint: OptionConstraint, unit = "") {

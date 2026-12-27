@@ -9,7 +9,7 @@ import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-ge
 import { type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { useUserStore } from "@/stores/use-user-store";
 import { workspaceTeamId } from "@/lib/workspace-routes";
-import type { CapabilitySpec, PublicChannelModelAvailability, PublicLogicalModelPriceTier } from "@/services/api/logical-models";
+import type { CapabilitySpec, PublicChannelModelAvailability, PublicLogicalModelPriceTier, PublicModelDirectoryGroup } from "@/services/api/logical-models";
 import { type WorkflowFieldMapping, normalizeRunningHubCapability, normalizeRunningHubWorkflowKind, normalizeSavedWorkflowFields, mergeWorkflowFieldMappings, normalizeWorkflowFieldMappings } from "./config-workflow-fields";
 import {
     decodeChannelModel,
@@ -120,6 +120,7 @@ export type ModelChannel = {
         directoryCategoryId?: string;
         directoryCategoryName?: string;
         directoryCategoryIcon?: string;
+        directoryParentId?: string;
         directoryParentName?: string;
         directoryParentIcon?: string;
         logicalCapabilitySpec?: CapabilitySpec;
@@ -181,6 +182,7 @@ export type AiConfig = {
     videoModels: string[];
     textModels: string[];
     audioModels: string[];
+    directoryGroups?: PublicModelDirectoryGroup[];
     displayGroupOrder: string[];
     quality: string;
     imageResolution: string;
@@ -239,6 +241,7 @@ export const defaultConfig: AiConfig = {
     videoModels: [],
     textModels: [],
     audioModels: [],
+    directoryGroups: [],
     displayGroupOrder: [],
     quality: "auto",
     imageResolution: "auto",

@@ -119,3 +119,42 @@ test("首次目录仍在加载时修改设置，结果到达不覆盖用户编�
     expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["initial-after-edit"]);
     expect(get).toHaveBeenCalledTimes(1);
 });
+
+test("从 logical 切回无排序的 system 模式时清空残留的 displayGroupOrder 与 directoryGroups", async () => {
+    get.mockResolvedValueOnce({
+        source: "logical",
+        models: [],
+        displayGroups: [{ id: "root-1", name: "视频模型", sortOrder: 1 }],
+        displayGroupOrder: ["视频模型"],
+    });
+    await refreshSystemChannels();
+    expect(useConfigStore.getState().config.displayGroupOrder).toEqual(["视频模型"]);
+    expect(useConfigStore.getState().config.directoryGroups).toEqual([{ id: "root-1", name: "视频模型", sortOrder: 1 }]);
+
+    get.mockResolvedValueOnce({
+        source: "system",
+        channels: [{ id: "sys-1", name: "sys", displayName: "sys", models: [] }],
+    });
+    await refreshSystemChannels();
+    expect(useConfigStore.getState().config.displayGroupOrder).toEqual([]);
+    expect(useConfigStore.getState().config.directoryGroups).toEqual([]);
+});
+
+test("logical 模式清空最后一个目录时同步清空旧排序", async () => {
+    useConfigStore.setState({
+        config: {
+            ...defaultConfig,
+            displayGroupOrder: ["旧目录"],
+            directoryGroups: [{ id: "old", name: "旧目录", sortOrder: 0 }],
+        },
+    });
+    get.mockResolvedValueOnce({
+        source: "logical",
+        models: [],
+        displayGroups: [],
+        displayGroupOrder: [],
+    });
+    await refreshSystemChannels();
+    expect(useConfigStore.getState().config.displayGroupOrder).toEqual([]);
+    expect(useConfigStore.getState().config.directoryGroups).toEqual([]);
+});
