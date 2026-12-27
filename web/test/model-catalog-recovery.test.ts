@@ -176,3 +176,25 @@ test("logical 模式清空最后一个目录时同步清空旧排序", async () 
     expect(useConfigStore.getState().config.displayGroupOrder).toEqual([]);
     expect(useConfigStore.getState().config.directoryGroups).toEqual([]);
 });
+
+test("在途刷新期间收到 force:true 调用时，结束后自动补拉一次最新目录", async () => {
+    const firstPending = deferred<ModelCatalogResponse>();
+    const secondPending = deferred<ModelCatalogResponse>();
+    get.mockReturnValueOnce(firstPending.promise).mockReturnValueOnce(secondPending.promise);
+
+    const inFlight = refreshSystemChannels();
+    const forced = refreshSystemChannels({ force: true });
+    expect(forced).toBe(inFlight);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    firstPending.resolve(catalog("stale"));
+    await Promise.resolve();
+    await Promise.resolve();
+    // 第一次返回后应立即自动补拉第二次
+    expect(get).toHaveBeenCalledTimes(2);
+
+    secondPending.resolve(catalog("fresh"));
+    await inFlight;
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["fresh"]);
+    expect(useModelCatalogStore.getState().status).toBe("ready");
+});

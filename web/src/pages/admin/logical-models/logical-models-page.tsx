@@ -88,8 +88,9 @@ export default function LogicalModelsPage() {
     const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
     const [batchDirectoryId, setBatchDirectoryId] = useState<string | undefined>(undefined);
     const [batchAssigning, setBatchAssigning] = useState(false);
-    const [updatingModelDirectoryIds, setUpdatingModelDirectoryIds] = useState<Set<string>>(() => new Set());
+    const [busyModelIds, setBusyModelIds] = useState<Set<string>>(() => new Set());
     const reloadSeqRef = useRef(0);
+    const fullReloadInFlightRef = useRef(0);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const deferredKeyword = useDeferredValue(keyword.trim().toLowerCase());
@@ -102,7 +103,6 @@ export default function LogicalModelsPage() {
     const [channelEnabled, setChannelEnabled] = useState<Record<string, boolean>>({});
     const [editingModel, setEditingModel] = useState<AdminLogicalModel | null | undefined>();
     const [saving, setSaving] = useState(false);
-    const [deletingModelId, setDeletingModelId] = useState<string>();
     const [simulatingModel, setSimulatingModel] = useState<AdminLogicalModel>();
     const [simulationIntent, setSimulationIntent] = useState<ModelRequestIntent>();
     const [simulationResult, setSimulationResult] = useState<RouteSimulationResult>();
@@ -120,8 +120,27 @@ export default function LogicalModelsPage() {
         setSelectedModelIds((current) => current.filter((id) => validIds.has(id)));
     };
 
+    const markModelBusy = (id: string) => {
+        setBusyModelIds((current) => {
+            if (current.has(id)) return current;
+            const next = new Set(current);
+            next.add(id);
+            return next;
+        });
+    };
+
+    const unmarkModelBusy = (id: string) => {
+        setBusyModelIds((current) => {
+            if (!current.has(id)) return current;
+            const next = new Set(current);
+            next.delete(id);
+            return next;
+        });
+    };
+
     const reload = async () => {
         const seq = ++reloadSeqRef.current;
+        fullReloadInFlightRef.current += 1;
         setLoading(true);
         try {
             const [modelResult, firstChannelPage, categories] = await Promise.all([listAdminLogicalModels(), listAdminChannels({ page: 1, pageSize: 100 }), listAdminModelDirectoryCategories()]);
@@ -136,7 +155,8 @@ export default function LogicalModelsPage() {
         } catch (error) {
             if (seq === reloadSeqRef.current) message.error(error instanceof Error ? error.message : "读取前台模型配置失败");
         } finally {
-            if (seq === reloadSeqRef.current) setLoading(false);
+            fullReloadInFlightRef.current = Math.max(0, fullReloadInFlightRef.current - 1);
+            if (fullReloadInFlightRef.current === 0) setLoading(false);
         }
     };
 
@@ -226,7 +246,7 @@ export default function LogicalModelsPage() {
             const [modelResult, categories] = await Promise.all([listAdminLogicalModels(), listAdminModelDirectoryCategories()]);
             if (seq !== reloadSeqRef.current) return undefined;
             applyModelsAndCategories(modelResult.models, categories);
-            void refreshSystemChannels().catch(() => {});
+            void refreshSystemChannels({ force: true }).catch(() => {});
             return categories;
         } catch (error) {
             if (seq === reloadSeqRef.current) message.error(error instanceof Error ? error.message : "刷新模型与目录失败");
@@ -235,11 +255,8 @@ export default function LogicalModelsPage() {
     };
 
     const assignSingleModelDirectory = async (modelItem: AdminLogicalModel, nextDirectoryId: string) => {
-        setUpdatingModelDirectoryIds((current) => {
-            const next = new Set(current);
-            next.add(modelItem.id);
-            return next;
-        });
+        if (batchAssigning || busyModelIds.has(modelItem.id)) return;
+        markModelBusy(modelItem.id);
         try {
             await batchUpdateAdminLogicalModelsDirectory([modelItem.id], nextDirectoryId);
             await refreshDirectoryAndModels();
@@ -248,17 +265,14 @@ export default function LogicalModelsPage() {
         } catch (error) {
             message.error(error instanceof Error ? error.message : "更新模型目录失败");
         } finally {
-            setUpdatingModelDirectoryIds((current) => {
-                if (!current.has(modelItem.id)) return current;
-                const next = new Set(current);
-                next.delete(modelItem.id);
-                return next;
-            });
+            unmarkModelBusy(modelItem.id);
         }
     };
 
+    const hasBusySelected = useMemo(() => selectedModelIds.some((id) => busyModelIds.has(id)), [selectedModelIds, busyModelIds]);
+
     const batchAssignDirectory = async () => {
-        if (!selectedModelIds.length || batchDirectoryId === undefined) return;
+        if (!selectedModelIds.length || batchDirectoryId === undefined || batchAssigning || hasBusySelected) return;
         setBatchAssigning(true);
         try {
             const result = await batchUpdateAdminLogicalModelsDirectory(selectedModelIds, batchDirectoryId);
@@ -311,7 +325,7 @@ export default function LogicalModelsPage() {
             await (editingModel ? updateAdminLogicalModel(editingModel.id, payload) : createAdminLogicalModel(payload));
             setEditingModel(undefined);
             await reload();
-            void refreshSystemChannels().catch(() => {});
+            void refreshSystemChannels({ force: true }).catch(() => {});
             message.success(editingModel ? "前台模型已更新" : "前台模型已创建");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "保存前台模型失败");
@@ -321,30 +335,36 @@ export default function LogicalModelsPage() {
     };
 
     const toggleModel = async (item: AdminLogicalModel) => {
+        if (batchAssigning || busyModelIds.has(item.id)) return;
+        markModelBusy(item.id);
         try {
             await updateAdminLogicalModel(item.id, logicalModelPayload({ ...logicalModelToForm(item), enabled: !item.enabled }));
             await reload();
-            void refreshSystemChannels().catch(() => {});
+            void refreshSystemChannels({ force: true }).catch(() => {});
             message.success(item.enabled ? "前台模型已停用" : "前台模型已启用");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "更新模型状态失败");
+        } finally {
+            unmarkModelBusy(item.id);
         }
     };
 
     const removeModel = async (item: AdminLogicalModel) => {
-        setDeletingModelId(item.id);
+        if (batchAssigning || busyModelIds.has(item.id)) return;
+        markModelBusy(item.id);
         try {
             await deleteAdminLogicalModel(item.id);
+            reloadSeqRef.current += 1;
             setModels((current) => current.filter((model) => model.id !== item.id));
             setSelectedModelIds((current) => current.filter((id) => id !== item.id));
-            void refreshSystemChannels().catch(() => {});
+            void refreshSystemChannels({ force: true }).catch(() => {});
             if (paginatedModels.length === 1 && page > 1) setPage(page - 1);
             message.success("前台模型已归档");
         } catch (error) {
             message.error(error instanceof Error ? error.message : "归档前台模型失败");
             throw error;
         } finally {
-            setDeletingModelId(undefined);
+            unmarkModelBusy(item.id);
         }
     };
 
@@ -403,7 +423,7 @@ export default function LogicalModelsPage() {
             render: (_, item) => {
                 const rawCatId = item.directoryCategoryId?.trim() || "";
                 const currentValue = rawCatId && directoryIdSet.has(rawCatId) ? rawCatId : "";
-                const isRowUpdating = updatingModelDirectoryIds.has(item.id);
+                const isRowUpdating = busyModelIds.has(item.id);
                 return (
                     <AntSelect
                         size="small"
@@ -432,7 +452,7 @@ export default function LogicalModelsPage() {
             align: "right",
             fixed: screens.md ? "right" : undefined,
             render: (_, item) => {
-                const rowBusy = batchAssigning || updatingModelDirectoryIds.has(item.id);
+                const rowBusy = batchAssigning || busyModelIds.has(item.id);
                 return (
                     <AdminRowActions
                         primary={{ label: "编辑", icon: <Pencil className="size-3.5" />, disabled: rowBusy, onClick: () => openModel(item) }}
@@ -445,7 +465,7 @@ export default function LogicalModelsPage() {
                                 label: "归档",
                                 icon: <Archive className="size-3.5" />,
                                 danger: true,
-                                disabled: deletingModelId === item.id || rowBusy,
+                                disabled: rowBusy,
                                 confirm: {
                                     title: `归档前台模型“${item.name}”？`,
                                     description: "归档后模型将从公开目录中移除，不能在页面恢复；历史任务和版本记录会保留。排队中或进行中的任务仍在使用时无法归档。",
@@ -605,7 +625,7 @@ export default function LogicalModelsPage() {
                             options={[{ value: "", label: "未分类（移回）" }, ...directoryOptions]}
                             onChange={(value) => setBatchDirectoryId(value === undefined ? undefined : String(value))}
                         />
-                        <Button type="primary" size="small" loading={batchAssigning} disabled={batchDirectoryId === undefined || batchAssigning} onClick={() => void batchAssignDirectory()}>
+                        <Button type="primary" size="small" loading={batchAssigning} disabled={batchDirectoryId === undefined || batchAssigning || hasBusySelected} onClick={() => void batchAssignDirectory()}>
                             批量归组
                         </Button>
                     </AdminBatchBar>

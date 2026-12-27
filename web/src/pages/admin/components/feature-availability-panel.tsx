@@ -371,7 +371,7 @@ export default function FeatureAvailabilityPanel() {
             setSavedFeatures(value);
             setDraftFeatures(value);
             setGlobalFeatures(value);
-            void refreshSystemChannels().catch(() => {});
+            void refreshSystemChannels({ force: true }).catch(() => {});
             const title = key === "frontendModelsEnabled" ? "模型来源" : featureByKey.get(key)?.title || "功能";
             message.success(key === "frontendModelsEnabled" ? `${title}已切换为${enabled ? "前台模型目录" : "系统渠道"}` : `${title}已${enabled ? "开启" : "关闭"}，前台立即生效`);
         } catch (error) {

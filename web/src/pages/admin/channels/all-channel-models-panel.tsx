@@ -24,6 +24,7 @@ import { ChannelModelBatchEditDialog } from "../components/channel-model-batch-e
 import { ModelGroupOrderDialog } from "./model-group-order-dialog";
 import { GroupModelOrderDialog } from "./group-model-order-dialog";
 import { useConfigStore } from "@/stores/use-config-store";
+import { useUserStore } from "@/stores/use-user-store";
 import { getModelGroupOrder, saveModelGroupOrder } from "@/services/api/model-group-order";
 
 type StatusFilter = "all" | "enabled" | "disabled" | "unhealthy";
@@ -81,8 +82,11 @@ export function AllChannelModelsPanel({
     const [movingGroup, setMovingGroup] = useState("");
     const [orderOpen, setOrderOpen] = useState(false);
     const [sortingGroup, setSortingGroup] = useState("");
-    // 独立拉取系统渠道排序真源，避免前台逻辑模型模式清空或污染系统渠道分组顺序。
+    // 独立拉取系统渠道排序真源，避免前台逻辑模型模式清空或污染系统渠道分组顺序；
+    // 只有成功读取（ready）后才允许新建分组或修改排序，防止失败后以空数组覆盖服务端真实顺序。
     const [groupOrder, setGroupOrder] = useState<string[]>([]);
+    const [groupOrderState, setGroupOrderState] = useState<"loading" | "ready" | "error">("loading");
+    const [groupOrderRetry, setGroupOrderRetry] = useState(0);
     const { references } = useAdminContext();
     const groupNames = useMemo(() => {
         const names = Array.from(new Set([...groupOrder, "未分类", ...items.map((item) => item.displayName?.trim() || "未分类"), ...references.channels.flatMap((channel) => channel.modelDisplayNames ?? [])]));
@@ -91,6 +95,7 @@ export function AllChannelModelsPanel({
     }, [groupOrder, items, references.channels]);
 
     const createGroup = () => {
+        if (groupOrderState !== "ready") return;
         let name = "";
         modal.confirm({
             title: "新建模型分组",
@@ -108,6 +113,10 @@ export function AllChannelModelsPanel({
             okText: "创建",
             cancelText: "取消",
             onOk: async () => {
+                if (groupOrderState !== "ready") {
+                    message.error("系统分组排序尚未加载完成，请稍后重试");
+                    throw new Error("系统分组排序未就绪");
+                }
                 const group = name.trim();
                 if (!group || groupNames.includes(group)) {
                     message.error(group ? "该分组已存在" : "请输入分组名称");
@@ -115,7 +124,7 @@ export function AllChannelModelsPanel({
                 }
                 const result = await saveModelGroupOrder([...groupNames, group]);
                 setGroupOrder(result.order);
-                if (!useConfigStore.getState().config.directoryGroups?.length) {
+                if (!useUserStore.getState().features.frontendModelsEnabled) {
                     useConfigStore.getState().updateConfig("displayGroupOrder", result.order);
                 }
                 setSelectedIds([]);
@@ -207,17 +216,20 @@ export function AllChannelModelsPanel({
 
     useEffect(() => {
         let active = true;
+        setGroupOrderState("loading");
         void getModelGroupOrder()
             .then((result) => {
-                if (active) setGroupOrder(Array.isArray(result?.order) ? result.order : []);
+                if (!active) return;
+                setGroupOrder(Array.isArray(result?.order) ? result.order : []);
+                setGroupOrderState("ready");
             })
             .catch(() => {
-                // 排序读取失败不影响模型列表本身，保留当前顺序。
+                if (active) setGroupOrderState("error");
             });
         return () => {
             active = false;
         };
-    }, [retry]);
+    }, [retry, groupOrderRetry]);
 
     const loadProtocols = async () => {
         setProtocolLoading(true);
@@ -370,9 +382,14 @@ export function AllChannelModelsPanel({
                         {group} ({items.filter((item) => (item.displayName?.trim() || "未分类") === group).length})
                     </Button>
                 ))}
-                <Button size="small" onClick={createGroup}>
+                <Button size="small" disabled={groupOrderState !== "ready"} onClick={createGroup}>
                     新建分组
                 </Button>
+                {groupOrderState === "error" ? (
+                    <Button size="small" type="text" danger onClick={() => setGroupOrderRetry((value) => value + 1)}>
+                        分组排序加载失败，重试
+                    </Button>
+                ) : null}
             </div>
             <AdminDataTable
                 toolbarFiltersAlwaysVisible={false}
@@ -415,7 +432,13 @@ export function AllChannelModelsPanel({
                         <Button size="small" disabled={!groupFilter} title={groupFilter ? "调整当前组的模型顺序" : "请先选择一个分组"} icon={<ListOrdered className="size-3.5" />} onClick={() => setSortingGroup(groupFilter)}>
                             组内排序
                         </Button>
-                        <Button size="small" icon={<ListOrdered className="size-3.5" />} onClick={() => setOrderOpen(true)}>
+                        <Button
+                            size="small"
+                            disabled={groupOrderState !== "ready"}
+                            title={groupOrderState === "error" ? "系统分组排序加载失败，请先重试" : groupOrderState === "loading" ? "正在加载系统分组排序" : undefined}
+                            icon={<ListOrdered className="size-3.5" />}
+                            onClick={() => setOrderOpen(true)}
+                        >
                             目录排序
                         </Button>
                     </>
@@ -537,7 +560,7 @@ export function AllChannelModelsPanel({
                 onClose={() => setOrderOpen(false)}
                 onSaved={(order) => {
                     setGroupOrder(order);
-                    if (!useConfigStore.getState().config.directoryGroups?.length) {
+                    if (!useUserStore.getState().features.frontendModelsEnabled) {
                         useConfigStore.getState().updateConfig("displayGroupOrder", order);
                     }
                 }}

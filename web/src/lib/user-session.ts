@@ -41,10 +41,12 @@ export async function switchUserStorageScope(userId?: string | null, expectedSes
 let sessionGeneration = 0;
 let catalogRequest: { generation: number; promise: Promise<void> } | undefined;
 let catalogInitialConfig: typeof defaultConfig | undefined;
+let pendingSystemChannelRefresh = false;
 
 function resetModelCatalog() {
     catalogRequest = undefined;
     catalogInitialConfig = undefined;
+    pendingSystemChannelRefresh = false;
     useModelCatalogStore.setState({ status: "idle" });
 }
 
@@ -173,45 +175,53 @@ function safeScopedStorageGet(key: string) {
     }
 }
 
-export function refreshSystemChannels(): Promise<void> {
+export function refreshSystemChannels(options?: { force?: boolean }): Promise<void> {
     const generation = sessionGeneration;
     const userId = useUserStore.getState().user?.id || "";
     if (!isCurrentSession(generation, userId)) return Promise.reject(new DOMException("账号已切换，请重新加载", "AbortError"));
-    if (catalogRequest?.generation === generation) return catalogRequest.promise;
+    if (catalogRequest?.generation === generation) {
+        if (options?.force) pendingSystemChannelRefresh = true;
+        return catalogRequest.promise;
+    }
     useModelCatalogStore.setState({ status: "loading" });
     const promise = (async () => {
         try {
-            const catalog = await getModelCatalog();
-            if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
-            const channels = modelCatalogChannels(catalog);
-            // 隔离两种来源的排序状态：logical 模式只写 directoryGroups 并清空 displayGroupOrder，
-            // 避免把逻辑目录名混入系统渠道排序配置；system 模式只写 displayGroupOrder 并清空 directoryGroups。
-            const nextDisplayGroupOrder = catalog.source === "system" && Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
-            const nextDirectoryGroups = catalog.source === "logical" && Array.isArray(catalog.displayGroups) ? catalog.displayGroups : [];
-            if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
-                // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
-                const initialSystemConfig = {
-                    ...defaultConfig,
-                    channels,
-                    displayGroupOrder: nextDisplayGroupOrder,
-                    directoryGroups: nextDirectoryGroups,
-                    imageModels: undefined,
-                    videoModels: undefined,
-                    textModels: undefined,
-                    audioModels: undefined,
-                };
-                useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: initialSystemConfig }).config);
-            } else {
-                useConfigStore.getState().mergeSystemChannels(channels);
-                useConfigStore.getState().updateConfig("displayGroupOrder", nextDisplayGroupOrder);
-                useConfigStore.getState().updateConfig("directoryGroups", nextDirectoryGroups);
+            while (true) {
+                pendingSystemChannelRefresh = false;
+                const catalog = await getModelCatalog();
+                if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
+                const channels = modelCatalogChannels(catalog);
+                // 隔离两种来源的排序状态：logical 模式只写 directoryGroups 并清空 displayGroupOrder，
+                // 避免把逻辑目录名混入系统渠道排序配置；system 模式只写 displayGroupOrder 并清空 directoryGroups。
+                const nextDisplayGroupOrder = catalog.source === "system" && Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
+                const nextDirectoryGroups = catalog.source === "logical" && Array.isArray(catalog.displayGroups) ? catalog.displayGroups : [];
+                if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
+                    // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
+                    const initialSystemConfig = {
+                        ...defaultConfig,
+                        channels,
+                        displayGroupOrder: nextDisplayGroupOrder,
+                        directoryGroups: nextDirectoryGroups,
+                        imageModels: undefined,
+                        videoModels: undefined,
+                        textModels: undefined,
+                        audioModels: undefined,
+                    };
+                    useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: initialSystemConfig }).config);
+                } else {
+                    useConfigStore.getState().mergeSystemChannels(channels);
+                    useConfigStore.getState().updateConfig("displayGroupOrder", nextDisplayGroupOrder);
+                    useConfigStore.getState().updateConfig("directoryGroups", nextDirectoryGroups);
+                }
+                catalogInitialConfig = undefined;
+                if (!pendingSystemChannelRefresh || !isCurrentSession(generation, userId)) break;
             }
-            catalogInitialConfig = undefined;
             useModelCatalogStore.setState({ status: "ready" });
         } catch (error) {
             if (isCurrentSession(generation, userId)) useModelCatalogStore.setState({ status: "error" });
             throw error;
         } finally {
+            pendingSystemChannelRefresh = false;
             if (catalogRequest?.generation === generation) catalogRequest = undefined;
         }
     })();
