@@ -12,10 +12,12 @@ function catalog(id: string): ModelCatalogResponse {
 }
 function deferred<T>() {
     let resolve!: (value: T) => void;
-    const promise = new Promise<T>((done) => {
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((done, fail) => {
         resolve = done;
+        reject = fail;
     });
-    return { promise, resolve };
+    return { promise, resolve, reject };
 }
 function enter(id: string) {
     suspendUserSession();
@@ -196,5 +198,51 @@ test("在途刷新期间收到 force:true 调用时，结束后自动补拉一�
     secondPending.resolve(catalog("fresh"));
     await inFlight;
     expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["fresh"]);
+    expect(useModelCatalogStore.getState().status).toBe("ready");
+});
+
+test("首轮在途请求 reject 前收到 force:true 时仍继续执行尾随补拉并恢复目录", async () => {
+    const firstPending = deferred<ModelCatalogResponse>();
+    const secondPending = deferred<ModelCatalogResponse>();
+    get.mockReturnValueOnce(firstPending.promise).mockReturnValueOnce(secondPending.promise);
+
+    const inFlight = refreshSystemChannels();
+    refreshSystemChannels({ force: true });
+    expect(get).toHaveBeenCalledTimes(1);
+
+    firstPending.reject(new Error("transient-failure"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(get).toHaveBeenCalledTimes(2);
+
+    secondPending.resolve(catalog("recovered-after-force"));
+    await inFlight;
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["recovered-after-force"]);
+    expect(useModelCatalogStore.getState().status).toBe("ready");
+});
+
+test("跨会话切换后，旧会话在途请求结束不会清除新会话的 pendingForce", async () => {
+    const oldPending = deferred<ModelCatalogResponse>();
+    const newFirstPending = deferred<ModelCatalogResponse>();
+    const newSecondPending = deferred<ModelCatalogResponse>();
+    get.mockReturnValueOnce(oldPending.promise).mockReturnValueOnce(newFirstPending.promise).mockReturnValueOnce(newSecondPending.promise);
+
+    const oldRequest = refreshSystemChannels().catch((error) => error);
+    enter("catalog-user-b");
+    const newRequest = refreshSystemChannels();
+    refreshSystemChannels({ force: true });
+
+    // 旧会话请求结束，不得清除新会话 entry 上的 pendingForce
+    oldPending.resolve(catalog("old-account"));
+    expect((await oldRequest).name).toBe("AbortError");
+
+    newFirstPending.resolve(catalog("new-stale"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(get).toHaveBeenCalledTimes(3);
+
+    newSecondPending.resolve(catalog("new-fresh"));
+    await newRequest;
+    expect(useConfigStore.getState().config.channels.map((item) => item.id)).toEqual(["new-fresh"]);
     expect(useModelCatalogStore.getState().status).toBe("ready");
 });

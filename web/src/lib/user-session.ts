@@ -39,14 +39,12 @@ export async function switchUserStorageScope(userId?: string | null, expectedSes
 }
 
 let sessionGeneration = 0;
-let catalogRequest: { generation: number; promise: Promise<void> } | undefined;
+let catalogRequest: { generation: number; promise: Promise<void>; pendingForce: boolean } | undefined;
 let catalogInitialConfig: typeof defaultConfig | undefined;
-let pendingSystemChannelRefresh = false;
 
 function resetModelCatalog() {
     catalogRequest = undefined;
     catalogInitialConfig = undefined;
-    pendingSystemChannelRefresh = false;
     useModelCatalogStore.setState({ status: "idle" });
 }
 
@@ -180,53 +178,62 @@ export function refreshSystemChannels(options?: { force?: boolean }): Promise<vo
     const userId = useUserStore.getState().user?.id || "";
     if (!isCurrentSession(generation, userId)) return Promise.reject(new DOMException("账号已切换，请重新加载", "AbortError"));
     if (catalogRequest?.generation === generation) {
-        if (options?.force) pendingSystemChannelRefresh = true;
+        if (options?.force) catalogRequest.pendingForce = true;
         return catalogRequest.promise;
     }
     useModelCatalogStore.setState({ status: "loading" });
-    const promise = (async () => {
+    const entry = {
+        generation,
+        pendingForce: false,
+        promise: Promise.resolve(),
+    };
+    entry.promise = (async () => {
         try {
             while (true) {
-                pendingSystemChannelRefresh = false;
-                const catalog = await getModelCatalog();
-                if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
-                const channels = modelCatalogChannels(catalog);
-                // 隔离两种来源的排序状态：logical 模式只写 directoryGroups 并清空 displayGroupOrder，
-                // 避免把逻辑目录名混入系统渠道排序配置；system 模式只写 displayGroupOrder 并清空 directoryGroups。
-                const nextDisplayGroupOrder = catalog.source === "system" && Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
-                const nextDirectoryGroups = catalog.source === "logical" && Array.isArray(catalog.displayGroups) ? catalog.displayGroups : [];
-                if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
-                    // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
-                    const initialSystemConfig = {
-                        ...defaultConfig,
-                        channels,
-                        displayGroupOrder: nextDisplayGroupOrder,
-                        directoryGroups: nextDirectoryGroups,
-                        imageModels: undefined,
-                        videoModels: undefined,
-                        textModels: undefined,
-                        audioModels: undefined,
-                    };
-                    useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: initialSystemConfig }).config);
-                } else {
-                    useConfigStore.getState().mergeSystemChannels(channels);
-                    useConfigStore.getState().updateConfig("displayGroupOrder", nextDisplayGroupOrder);
-                    useConfigStore.getState().updateConfig("directoryGroups", nextDirectoryGroups);
+                entry.pendingForce = false;
+                try {
+                    const catalog = await getModelCatalog();
+                    if (!isCurrentSession(generation, userId)) throw new DOMException("账号已切换，请重新加载", "AbortError");
+                    const channels = modelCatalogChannels(catalog);
+                    // 隔离两种来源的排序状态：logical 模式只写 directoryGroups 并清空 displayGroupOrder，
+                    // 避免把逻辑目录名混入系统渠道排序配置；system 模式只写 displayGroupOrder 并清空 directoryGroups。
+                    const nextDisplayGroupOrder = catalog.source === "system" && Array.isArray(catalog.displayGroupOrder) ? catalog.displayGroupOrder : [];
+                    const nextDirectoryGroups = catalog.source === "logical" && Array.isArray(catalog.displayGroups) ? catalog.displayGroups : [];
+                    if (catalogInitialConfig && useConfigStore.getState().config === catalogInitialConfig) {
+                        // 重试仍可初始化首次配置，但不能覆盖等待期间用户做过的编辑。
+                        const initialSystemConfig = {
+                            ...defaultConfig,
+                            channels,
+                            displayGroupOrder: nextDisplayGroupOrder,
+                            directoryGroups: nextDirectoryGroups,
+                            imageModels: undefined,
+                            videoModels: undefined,
+                            textModels: undefined,
+                            audioModels: undefined,
+                        };
+                        useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: initialSystemConfig }).config);
+                    } else {
+                        useConfigStore.getState().mergeSystemChannels(channels);
+                        useConfigStore.getState().updateConfig("displayGroupOrder", nextDisplayGroupOrder);
+                        useConfigStore.getState().updateConfig("directoryGroups", nextDirectoryGroups);
+                    }
+                    catalogInitialConfig = undefined;
+                } catch (error) {
+                    if (entry.pendingForce && isCurrentSession(generation, userId)) continue;
+                    throw error;
                 }
-                catalogInitialConfig = undefined;
-                if (!pendingSystemChannelRefresh || !isCurrentSession(generation, userId)) break;
+                if (!entry.pendingForce || !isCurrentSession(generation, userId)) break;
             }
             useModelCatalogStore.setState({ status: "ready" });
         } catch (error) {
             if (isCurrentSession(generation, userId)) useModelCatalogStore.setState({ status: "error" });
             throw error;
         } finally {
-            pendingSystemChannelRefresh = false;
-            if (catalogRequest?.generation === generation) catalogRequest = undefined;
+            if (catalogRequest === entry) catalogRequest = undefined;
         }
     })();
-    catalogRequest = { generation, promise };
-    return promise;
+    catalogRequest = entry;
+    return entry.promise;
 }
 
 // 目录来源由服务端开关决定：两种来源都要求结构完整，避免畸形响应被当成空目录写入配置。

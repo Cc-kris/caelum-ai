@@ -354,12 +354,13 @@ export default function LogicalModelsPage() {
         markModelBusy(item.id);
         try {
             await deleteAdminLogicalModel(item.id);
-            reloadSeqRef.current += 1;
             setModels((current) => current.filter((model) => model.id !== item.id));
             setSelectedModelIds((current) => current.filter((id) => id !== item.id));
-            void refreshSystemChannels({ force: true }).catch(() => {});
             if (paginatedModels.length === 1 && page > 1) setPage(page - 1);
             message.success("前台模型已归档");
+            // 归档后补发最新刷新：既作废此前在途旧响应，又同步目录 modelCount 与并发归组结果。
+            // refreshDirectoryAndModels 内部独立捕获刷新错误，不覆盖归档成功结果。
+            await refreshDirectoryAndModels();
         } catch (error) {
             message.error(error instanceof Error ? error.message : "归档前台模型失败");
             throw error;
